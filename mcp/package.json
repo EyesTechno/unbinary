@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test client.spec.js"
+    "test": "node --test client.spec.js bundle.spec.js"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0"

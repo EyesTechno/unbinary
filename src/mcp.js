@@ -153,7 +153,7 @@ export async function serve(paths, input, output) {
   process.once("exit", end);
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, close);
   try {
-    for await (const line of readLines(input)) receive(line);
+    await readLines(input, receive);
   } catch (error) {
     if (!stop.signal.aborted) throw error;
   } finally {
@@ -177,18 +177,28 @@ function parse(line) {
   return message;
 }
 
-// Not with node:readline, because it also splits at characters that JSON allows inside a text.
-async function* readLines(input) {
+// Not with node:readline, because it also splits at characters that JSON allows inside a text. And with events and not a
+// loop, because some clients run the server inside their own program and replace the methods of the input. Then a loop
+// waits forever after the first message.
+function readLines(input, receive) {
   let parts = [];
-  for await (const chunk of input) {
-    let from = 0;
-    for (let at; (at = chunk.indexOf(10, from)) !== -1; from = at + 1) {
-      const line = Buffer.concat([...parts, chunk.subarray(from, at)]).toString();
-      parts = [];
-      if (line.trim()) yield line;
-    }
-    parts.push(chunk.subarray(from));
-  }
+  return new Promise((resolve, reject) => {
+    input.on("data", (chunk) => {
+      try {
+        let from = 0;
+        for (let at; (at = chunk.indexOf(10, from)) !== -1; from = at + 1) {
+          const line = Buffer.concat([...parts, chunk.subarray(from, at)]).toString();
+          parts = [];
+          if (line.trim()) receive(line);
+        }
+        parts.push(chunk.subarray(from));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    for (const name of ["end", "close"]) input.once(name, resolve);
+    input.once("error", reject);
+  });
 }
 
 // The settings of a repository are not trusted either. Git must not download what is missing, which could also start

@@ -1,26 +1,33 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Worker } from "node:worker_threads";
+import { parentPort, Worker, workerData } from "node:worker_threads";
 import { escapeUnsafe } from "./escape.js";
 import { File } from "./file.js";
 import { loadFormats } from "./formats.js";
 import { LIMITS, Unreadable } from "./limits.js";
 import { toText } from "./text.js";
 
-// The program that convert.js starts for each file. Prints the text, or the reason if there is none.
-const { path, folder, limits } = JSON.parse(process.argv[2]);
+// What convert.js starts for each file, as a program or as a worker. Gives the text, or the reason if there is none.
+const { path, folder, limits } = parentPort ? workerData : JSON.parse(process.argv[2]);
 Object.assign(LIMITS, limits);
-// Half more, because a large file can need the most of its own objects and also have a lot of bytes.
-const bytes = LIMITS.memoryMegabytes * 1.5 * 1024 * 1024;
-new Worker(new URL("memory-guard.js", import.meta.url), { workerData: { bytes } }).unref();
+if (!parentPort) {
+  // Half more, because a large file can need the most of its own objects and also have a lot of bytes.
+  const bytes = LIMITS.memoryMegabytes * 1.5 * 1024 * 1024;
+  new Worker(new URL("memory-guard.js", import.meta.url), { workerData: { bytes } }).unref();
+}
 
 try {
   if (statSync(path).size > LIMITS.fileBytes) throw new Unreadable("it is too large");
-  process.stdout.write(toText(new File(readFileSync(path), saveCopy), await loadFormats()));
+  finish({ text: toText(new File(readFileSync(path), saveCopy), await loadFormats()) });
 } catch (error) {
-  process.exitCode = 1;
   // The reason can have names from the file.
-  if (error instanceof Unreadable) process.stdout.write(escapeUnsafe(error.message));
+  finish({ problem: error instanceof Unreadable ? escapeUnsafe(error.message) : "" });
+}
+
+function finish({ text, problem }) {
+  if (parentPort) return parentPort.postMessage({ text, problem });
+  if (text === undefined) process.exitCode = 1;
+  process.stdout.write(text ?? problem);
 }
 
 // convert.js deletes the folder afterwards.

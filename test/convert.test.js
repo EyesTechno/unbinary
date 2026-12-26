@@ -4,7 +4,8 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { convert } from "../src/convert.js";
+import { convert, runWorker } from "../src/convert.js";
+import { LIMITS } from "../src/limits.js";
 import { convertBytes, makeOle, makeWord, makeZip, temporaryFolder, wordParts } from "./helpers.js";
 
 const paragraph = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
@@ -70,16 +71,39 @@ test("stops a file that takes too much time or memory", async (t) => {
   assert.match((await convertBytes(t, large, { memoryMegabytes: 20 })).problem, /too much memory/);
 });
 
-test("stops a file that needs too much memory for bytes, which Node does not limit", async (t) => {
+// Its content is small in the file, but not in memory.
+function makeHeavyPdf() {
   const size = 1024 * 1024;
-  const pdf = `%PDF-1.7
+  return `%PDF-1.7
 1 0 obj <</Pages 2 0 R /Type /Catalog>> endobj
 2 0 obj <</Kids [3 0 R]>> endobj
 3 0 obj <</Contents [${"4 0 R ".repeat(300)}]>> endobj
 4 0 obj <</Length ${size}>> stream
 ${" ".repeat(size)}
 endstream endobj`;
-  assert.equal((await convertBytes(t, pdf, { memoryMegabytes: 100 })).problem, "it needs too much memory");
+}
+
+test("stops a file that needs too much memory for bytes, which Node does not limit", async (t) => {
+  assert.equal((await convertBytes(t, makeHeavyPdf(), { memoryMegabytes: 100 })).problem, "it needs too much memory");
+});
+
+test("keeps the same limits in a thread, for clients where it cannot start a process", async (t) => {
+  const folder = temporaryFolder(t);
+  const run = (bytes, limits = {}, signal) => {
+    const path = join(folder, "file");
+    writeFileSync(path, bytes);
+    return runWorker({ path, folder: join(folder, "copy"), limits }, { ...LIMITS, ...limits }, signal);
+  };
+  const large = makeWord(paragraph("a").repeat(300_000));
+  assert.match((await run(makeWord(paragraph("a")))).text, /^a\n/);
+  assert.deepEqual(await run(Buffer.from([0, 1, 2])), { problem: "it is encrypted, damaged or in a format that unbinary does not know" });
+  assert.deepEqual(await run(large, { fileBytes: 10 }), { problem: "it is too large" });
+  assert.deepEqual(await run(large, { seconds: 0.05 }), { problem: "it took more than 0.05 seconds" });
+  assert.deepEqual(await run(large, { memoryMegabytes: 20 }), { problem: "it needs too much memory" });
+  assert.deepEqual(await run(makeHeavyPdf(), { memoryMegabytes: 100 }), { problem: "it needs too much memory" });
+  const before = Date.now();
+  assert.ok((await run(large, {}, AbortSignal.timeout(50))).problem);
+  assert.ok(Date.now() - before < 1000);
 });
 
 test("deletes its temporary files", async (t) => {

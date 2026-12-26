@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.EyesTechno/unbinary",
+  "title": "unbinary",
+  "description": "Reads Office files, PDFs, databases and other binary files as text, and compares their versions",
+  "version": "0.3.0",
+  "websiteUrl": "https://eyestechno.github.io/unbinary/",
+  "repository": {
+    "url": "https://github.com/EyesTechno/unbinary",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/EyesTechno/unbinary/releases/download/v0.3.0/unbinary.mcpb",
+      "version": "0.3.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

@@ -114,6 +114,8 @@ Any MCP client can read and compare these files with it. It has three tools, whi
 }
 ```
 
+For clients that install bundles, there is `unbinary.mcpb` in the [newest version](https://github.com/EyesTechno/unbinary/releases/latest). It asks for the folders.
+
 It only reads inside the folders at the end of `args`, or the current one if there are none, and does not follow links out of them. To compare commits, the `.git` of the repository has to be inside too. It never uses the network. Long results come in pages of 20,000 characters.
 
 The text of a file can try to give orders to the client. The server marks where that text starts and ends and says that it is data, but it cannot stop a client from following it. Be careful with files you do not trust.

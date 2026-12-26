@@ -56,6 +56,8 @@ unbinary adds the checksum of the file at the end, escapes control characters an
 
 `src/mcp.js` has the protocol, `src/mcp-tools.js` the tools and `src/mcp-folders.js` what they can read. It has no dependencies, so `npm test` checks its messages without any. To test it with the official client: `cd mcp`, `npm ci` and `npm test`.
 
+Some clients run the server inside their own program, where it cannot start Node.js again. There, `src/convert.js` reads each file in a thread. `test/inside-client.js` makes Node.js look like one of them for the tests.
+
 ## What makes a good format
 
 - The same file always gives the same text: nothing that depends on the time, the computer or the order in which the file was saved.
@@ -71,6 +73,15 @@ unbinary adds the checksum of the file at the end, escapes control characters an
 Compare it with a program that other people made, on real files, and write the numbers in the docs, also the bad ones. See [verify](verify/README.md).
 
 The tests make their own files. Do not add files from others unless their license allows it.
+
+## Release a version
+
+1. Put the version in `package.json`, `manifest.json`, `server.json`, also in its address, and the examples of the README. `npm test` fails if one is different.
+2. Write what is new in `.github/release-notes/v<version>.md`.
+3. When it is merged and the tests pass, start the `Test` workflow by hand, which also runs on macOS.
+4. Push the tag `v<version>` on that commit, and do not create the release by hand. The `Release` workflow tries the bundle on each system, creates the release and publishes it to the [MCP Registry](https://registry.modelcontextprotocol.io).
+
+A published version cannot be changed or published again. To fix something, release another one.
 
 ## Before you open a pull request
 
