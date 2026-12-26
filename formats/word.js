@@ -8,6 +8,7 @@ import {
   relationships,
   withLabel,
 } from "../src/office.js";
+import { styleLines } from "../src/word-styles.js";
 
 const NOTES = { footnotes: "w:footnote", endnotes: "w:endnote" };
 const TITLES = { header: "Header", footer: "Footer", footnotes: "Footnotes", endnotes: "Endnotes", comments: "Comments" };
@@ -28,7 +29,9 @@ export default {
     const { zip } = file;
     const main = findMainPart(file, "w:document");
     const links = relationships(zip, main);
-    const styles = readStyles(zip, links.find(({ type }) => type === "styles")?.part);
+    const stylesPart = links.find(({ type, part }) => type === "styles" && part && zip.has(part))?.part;
+    const stylesRoot = stylesPart ? readOfficeTree(zip, stylesPart) : { children: [] };
+    const styles = readStyles(stylesRoot);
 
     yield* blocks(readOfficeTree(zip, main), { links, styles });
 
@@ -40,6 +43,12 @@ export default {
       if (!lines.some((line) => line.trim())) continue;
       yield "";
       yield `== ${TITLES[type]} (${part})`;
+      yield* lines;
+    }
+    const lines = styleLines(stylesRoot);
+    if (lines.length > 0) {
+      yield "";
+      yield "== Styles";
       yield* lines;
     }
     yield* listParts(zip);
@@ -144,10 +153,9 @@ function paragraphPrefix(element, styles) {
 }
 
 // For each style, the level if it is a heading and the list if it is an item of one.
-function readStyles(zip, part) {
+function readStyles(root) {
   const styles = new Map();
-  if (!part || !zip.has(part)) return styles;
-  const read = readOfficeTree(zip, part).children.filter(({ name }) => name === "w:style");
+  const read = root.children.filter(({ name }) => name === "w:style");
   const byId = new Map(read.map((style) => [style.attributes["w:styleId"], style]));
   for (const [id, own] of byId) {
     let heading;
