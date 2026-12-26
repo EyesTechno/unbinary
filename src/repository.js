@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,7 +110,7 @@ function openPlace({ git, scope, program, attributes, config, script, setsWindow
 
       const separator = before && !before.endsWith("\n") ? "\n" : "";
       mkdirSync(dirname(attributes), { recursive: true });
-      writeFileSync(attributes, `${before}${separator}${START}${attributeLines(extensions, only).join("\n")}\n${END}${after}`);
+      writeFileSync(attributes, `${before}${separator}${START}${attributeLines(extensions, only).join("\n")}\n${END}${after}`, "latin1");
     },
 
     // What git uses now, or undefined if it is not set up.
@@ -131,8 +131,9 @@ function openPlace({ git, scope, program, attributes, config, script, setsWindow
       const { before, after, found } = readAttributes(attributes);
       const wasSetUp = hasSettings(SECTION);
       if (!found && !wasSetUp && !existsSync(program)) return false;
-      if (found && before + after === "") rmSync(attributes);
-      else if (found) writeFileSync(attributes, before + after);
+      // A link stays, because the file that it goes to can be in a repository of settings.
+      if (found && before + after === "" && !lstatSync(attributes).isSymbolicLink()) rmSync(attributes);
+      else if (found) writeFileSync(attributes, before + after, "latin1");
       if (wasSetUp) git("config", scope, "--remove-section", SECTION);
       if (setsWindows && hasSettings(WINDOWS_SETTING)) git("config", scope, "--unset-all", WINDOWS_SETTING);
       rmSync(program, { recursive: true, force: true });
@@ -167,14 +168,20 @@ const anyCase = (extension) => extension.replace(/[a-z]/g, (letter) => `[${lette
 
 const readExtension = (line) => line.split(" ")[0].slice(2).replace(/\[(.).\]/g, "$1");
 
-// What is around the lines that setup added.
+// What is around the lines that setup added. As latin1, which keeps every byte, because names can be in any encoding.
+// People and their editors can change the file, so a line that is not one of setup always stays.
 function readAttributes(path) {
-  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
-  const start = text.indexOf(START);
-  const end = text.indexOf(END, start);
-  if (start === -1 || end === -1) return { before: text, after: "", found: false, lines: [] };
-  const lines = text.slice(start + START.length, end).split("\n").filter(Boolean);
-  return { before: text.slice(0, start), after: text.slice(end + END.length), found: true, lines };
+  const [before, after, lines] = [[], [], []];
+  let found = false;
+  let isInside = false;
+  for (const line of (existsSync(path) ? readFileSync(path, "latin1") : "").match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    const text = line.trimEnd();
+    if (text === START.trimEnd()) found = isInside = true;
+    else if (isInside && text === END.trimEnd()) isInside = false;
+    else if (isInside && (text === ONLY || /^\*\.\S+ diff=unbinary$/.test(text))) lines.push(text);
+    else (found ? after : before).push(line);
+  }
+  return { before: before.join(""), after: after.join(""), found, lines };
 }
 
 // If the copy has the same files as the program that runs.
