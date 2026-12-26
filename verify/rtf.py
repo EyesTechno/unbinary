@@ -10,11 +10,11 @@ from concurrent.futures import ProcessPoolExecutor
 
 import common
 
-MARKS = re.compile(r"\]\([^()\s]*\)|(?<=\S)\(#?\S*\)$|\[(?:footnote|endnote|comment): |\[(?:\w+) \d+ bytes [\da-f]{16}\]|<br>|\{\+|¶?\+\}|\[-|¶?-\]|\\[nr]|[\[\]|•◦▪·]")
+MARKS = re.compile(r"\]\([^()\s]*\)|(?<=\S)\(#?\S*\)$|\[(?:footnote|endnote|comment): |\[(?:\w+) \d+ bytes [\da-f]{16}\]|<br>(?:#{1,9} )?|(?<=\| )#{1,9} |\{\+|¶?\+\}|\[-|¶?-\]|\\[nr]|[\[\]|•◦▪·]")
 
 
 def letters(text):
-    text = re.sub(r"\\u\{([\da-f]+)\}", lambda match: chr(int(match[1], 16)), re.sub(r"(?m)^\s*- ", "", MARKS.sub("", text)))
+    text = re.sub(r"\\u\{([\da-f]+)\}", lambda match: chr(int(match[1], 16)), re.sub(r"(?m)^(?:\s*- |#{1,9} )", "", MARKS.sub("", text)))
     return re.sub("[\\s\u00ad\ufeff\ufffc\u200b-\u200f\u2028-\u202e\0-\x1f]", "", text).replace("\u2011", "-")
 
 
