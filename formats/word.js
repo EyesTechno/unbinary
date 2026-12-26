@@ -1,3 +1,4 @@
+import { graphicLines } from "../src/graphics.js";
 import {
   child,
   contents,
@@ -35,12 +36,12 @@ export default {
     const stylesRoot = stylesPart ? readOfficeTree(zip, stylesPart) : { children: [] };
     const styles = readStyles(stylesRoot);
 
-    yield* blocks(readOfficeTree(zip, main), { links, styles });
+    yield* blocks(readOfficeTree(zip, main), { zip, links, styles });
 
     const extra = links.filter(({ type, part }) => type in TITLES && part && zip.has(part));
     extra.sort((a, b) => (a.part < b.part ? -1 : 1));
     for (const { type, part } of extra) {
-      const context = { links: relationships(zip, part), styles };
+      const context = { zip, links: relationships(zip, part), styles };
       const lines = [...partLines(type, readOfficeTree(zip, part), context)];
       if (!lines.some((line) => line.trim())) continue;
       yield "";
@@ -81,7 +82,7 @@ function* blocks(element, context) {
 }
 
 function* paragraph(element, context) {
-  // Text boxes hold their own paragraphs, which go after this one.
+  // Text boxes hold their own paragraphs, which go after this one. So does the text of charts.
   const boxes = [];
   const text = inline(element, context, boxes);
   yield* (paragraphPrefix(element, context.styles) + text).split("\n");
@@ -125,7 +126,10 @@ function inline(element, context, boxes) {
     else if (DELETED.has(name)) text += marked("[-", inline(item, context, boxes), "-]");
     else if (name === "w:hyperlink") text += hyperlink(item, inline(item, context, boxes), context);
     else {
-      if (name === "w:drawing" || name === "w:pict" || name === "w:object") text += linkedParts(item, context.links);
+      if (name === "w:drawing" || name === "w:pict" || name === "w:object") {
+        text += linkedParts(item, context.links);
+        boxes.push(...graphicLines(context.zip, item, context.links));
+      }
       text += inline(item, context, boxes);
     }
   }

@@ -16,6 +16,15 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 - Each slide in the order of the presentation, with its title and if it is hidden. It has no numbers, so a new slide does not change the ones after it.
 - One line for each paragraph, with two spaces for each level, and one for each table row.
 - Links, and the names of images, charts, SmartArt, videos and embedded files.
+- The titles, labels and values of charts, and the text of SmartArt as a list, under their name:
+
+  ```diff
+   [ppt/charts/chart1.xml]
+     Sales by region
+  -  2024 (bar): North = 120 | South = 80
+  +  2024 (bar): North = 125 | South = 80
+  ```
+
 - The notes and comments of each slide, with the replies.
 - `[slide number]` and `[date]` for the ones that PowerPoint fills in on its own. A text box with nothing else is left out.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
@@ -24,7 +33,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 ## What it does not show
 
 - Fonts, colors, positions, animations and transitions. You only see that a part changed, not how.
-- Text inside charts and SmartArt.
+- The formats and shapes added to charts, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - Text of the master slides and layouts, the names of sections and the alternative text of images.
 - If a comment is resolved, and what part of the slide it is about.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
@@ -45,6 +54,7 @@ Compared line by line with python-pptx 1.0.2, on the 103 files of the [test coll
 | Neither could | 15 |
 
 - The 8 are templates, files of the Strict variant and files with small faults, which python-pptx does not open. Those have not been compared.
-- python-pptx has no function for comments or for content with two versions, so the script takes those from the XML.
+- python-pptx has no function for comments or for content with two versions, so the script takes those from the XML. The same goes for the text of charts and SmartArt.
+- The values of charts were also compared with the functions of python-pptx: the 164 series that it can read, in 62 files, are the same.
 
 To repeat it, see [verify](../../verify/README.md).

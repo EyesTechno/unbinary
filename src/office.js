@@ -28,6 +28,10 @@ const PREFIXES = {
   "http://schemas.microsoft.com/office/excel/2006/main": "xm",
   [`${OFFICE}/drawingml/2006/main`]: "a",
   [`${STRICT}/drawingml/main`]: "a",
+  [`${OFFICE}/drawingml/2006/chart`]: "c",
+  [`${STRICT}/drawingml/chart`]: "c",
+  [`${OFFICE}/drawingml/2006/diagram`]: "dgm",
+  [`${STRICT}/drawingml/diagram`]: "dgm",
   [`${OFFICE}/markup-compatibility/2006`]: "mc",
   [`${OFFICE}/officeDocument/2006/math`]: "m",
   [`${STRICT}/officeDocument/math`]: "m",
@@ -169,16 +173,21 @@ export function* contents(element, skip) {
   }
 }
 
-// The images, charts and embedded files of a drawing.
-export function linkedParts(drawing, links) {
-  const parts = new Set();
+// What a drawing links to, such as images, charts and embedded files.
+export function drawingLinks(drawing, links) {
+  const found = new Set();
   for (const { attributes } of descendants(drawing)) {
     for (const name of ["r:embed", "r:link", "r:id", "r:dm"]) {
       const link = attributes[name] && links.find(({ id }) => id === attributes[name]);
-      if (link) parts.add(link.part ?? link.url);
+      if (link) found.add(link);
     }
   }
-  return [...parts].map((part) => `[${part}]`).join("");
+  return [...found];
+}
+
+export function linkedParts(drawing, links) {
+  const names = new Set(drawingLinks(drawing, links).map(({ part, url }) => part ?? url));
+  return [...names].map((name) => `[${name}]`).join("");
 }
 
 export function* withLabel(label, lines) {
