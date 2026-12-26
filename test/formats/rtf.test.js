@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { contentOf, convertBytes } from "../helpers.js";
+
+const FONTS = "{\\fonttbl{\\f0\\fcharset0 Arial;}{\\f1\\fcharset204 Arial Cyr;}{\\f2\\fcharset128 MS Mincho{\\*\\falt x};}}";
+const linesOf = (t, body, start = "{\\rtf1\\ansi\\ansicpg1252\\deff0") =>
+  contentOf(t, Buffer.from(`${start}${FONTS}{\\stylesheet{\\s0 Normal;}}${body}}`, "latin1"));
+
+test("shows one line for each paragraph, without the formats", async (t) => {
+  const body = "\\pard\\b Bold\\b0  and\r\n {\\i italic}\\tab x\\par\\par 1\\line 2\\\n\\{\\\\\\}\\~a\\emdash b{\\*\\unknown no}{\\v hidden}\\par";
+  assert.deepEqual(await linesOf(t, body), ["Bold and italic\tx", "", "1", "2", "{\\}\u00a0a—bhidden"]);
+});
+
+test("reads characters of other code pages and of Unicode", async (t) => {
+  const body = `\\'93\\'f1\\'94 {\\f1\\'cc\\'e8\\'f0} {\\f2\\'93\\'fa\\'96{}{\\f2\\'96\\'7b}\\'83A} \\u8364? \\uc2\\u-10179\\'3f\\'3f\\u-8704??{\\uc0\\u241}n`;
+  assert.deepEqual(await linesOf(t, body), ["“ñ” Мир 日\ufffd本ア € 😀ñn"]);
+});
+
+test("shows lists, tables and links", async (t) => {
+  const body = `{\\listtext 1.\\tab}\\ls1 One\\par\\pard{\\listtext a.\\tab}\\ilvl1 Two\\par\\pard
+    \\trowd\\intbl A\\cell B\\par C\\cell\\row \\trowd\\intbl {\\listtext -}D\\cell\\cell\\row\\pard
+    {\\field{\\*\\fldinst{HYPERLINK "https://example.com/" \\\\l "a"}}{\\fldrslt{\\ul site}}} {\\field{\\*\\fldinst PAGE}{\\fldrslt 7}}`.replace(/\n */g, "\n");
+  assert.deepEqual(await linesOf(t, body), ["- One", "  - Two", "| A | B<br>C |", "| - D |  |", "[site](https://example.com/#a) 7"]);
+});
+
+test("shows notes, comments, changes, text boxes and headers", async (t) => {
+  const body = `{\\header Page\\par}{\\headerf Page\\par}{\\footerl End}Text{\\footnote  One\\par Two}
+    {\\*\\atnid AB}{\\*\\atnauthor Ann}\\chatn{\\*\\annotation {\\*\\atnref 1}Why?} {\\deleted old}{\\deleted er}{\\revised new}
+    {\\shp{\\*\\shpinst{\\sp{\\sn a}{\\sv 1}}{\\shptxt Box\\par}}{\\shprslt Box}}\\par After`.replace(/\n */g, "\n");
+  assert.deepEqual(await linesOf(t, body), [
+    "Text[footnote: One<br>Two][comment: Why?] [-older-]{+new+}",
+    "Box",
+    "After",
+    "",
+    "== Header",
+    "Page",
+    "",
+    "== Footer",
+    "End",
+  ]);
+});
+
+test("shows a checksum for each image, and the properties that do not change on every save", async (t) => {
+  const image = "{\\pict{\\*\\blipuid 00ff}\\pngblip\\picw1 6162\r\n63}{\\*\\shppict{\\pict\\jpegblip\\bin3 }{\\}}{\\nonshppict{\\pict 00}}";
+  const info = "{\\info{\\title A \\'f1}{\\author Ann}{\\operator Bob}{\\nofpages3}{\\upr{\\keywords ?}{\\*\\ud{\\keywords \\u8364?}}}{\\*\\company Acme}}";
+  assert.deepEqual(await linesOf(t, `${info}x${image}`), [
+    "x[png 3 bytes ba7816bf8f01cfea][jpeg 3 bytes e8d0fb299adf30c6]",
+    "",
+    "== Properties",
+    "Title: A ñ",
+    "Author: Ann",
+    "Company: Acme",
+    "Keywords: €",
+  ]);
+});
+
+test("reads files that are cut or have too many groups", async (t) => {
+  const read = (text) => convertBytes(t, Buffer.from(text));
+  assert.match((await read("{\\rtf1 One{\\b two")).text, /^One two\n|^Onetwo\n/);
+  assert.match((await read("{\\rtf1 a}}}{\\b no")).text, /^a\n/);
+  assert.match((await read("{\\rtf1 \\bin99999999999999999999 a")).text, /^\n?== File/);
+  assert.match((await read(`{\\rtf1 ${"{".repeat(5000)}`)).text, /too many groups/);
+});
