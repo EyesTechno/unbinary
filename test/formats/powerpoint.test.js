@@ -117,3 +117,58 @@ test("shows the text of charts after their name", async (t) => {
   const file = makePowerPoint([[slide(frame), { rId1: ["chart", "../charts/chart1.xml"] }]], { parts: { "ppt/charts/chart1.xml": chart } });
   assert.deepEqual(await contentOf(t, file), ["== Slide", "[ppt/charts/chart1.xml]", "  Sales"]);
 });
+
+const fill = (color) => `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>`;
+
+test("shows only the formats that do not come from the layout, the master or the theme", async (t) => {
+  const holder = (type, style) =>
+    `<p:sp><p:nvSpPr><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:txBody><a:lstStyle>${style}</a:lstStyle></p:txBody></p:sp>`;
+  const parts = {
+    "ppt/slideLayouts/layout1.xml": xml("p:sldLayout", `<p:cSld><p:spTree>${holder("title", '<a:lvl1pPr algn="ctr"/>')}</p:spTree></p:cSld>`),
+    "ppt/slideLayouts/_rels/layout1.xml.rels": relationshipsXml({ rId1: ["slideMaster", "../slideMasters/master1.xml"] }),
+    "ppt/slideMasters/master1.xml": xml(
+      "p:sldMaster",
+      `<p:cSld><p:spTree/></p:cSld><p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="4400" b="1"/></a:lvl1pPr></p:titleStyle>
+       <p:bodyStyle><a:lvl1pPr><a:defRPr sz="2800"/></a:lvl1pPr></p:bodyStyle></p:txStyles>`,
+    ),
+    "ppt/slideMasters/_rels/master1.xml.rels": relationshipsXml({ rId1: ["theme", "../theme/theme1.xml"] }),
+    "ppt/theme/theme1.xml": xml(
+      "a:theme",
+      '<a:themeElements><a:fontScheme><a:minorFont><a:latin typeface="Aptos"/></a:minorFont></a:fontScheme></a:themeElements>',
+    ),
+  };
+  const text = (content, attributes = "", inside = "") => `<a:r><a:rPr ${attributes}>${inside}</a:rPr><a:t>${content}</a:t></a:r>`;
+  const same = shape(`<a:p><a:pPr algn="ctr"/>${text("Plan", 'sz="4400" b="1" lang="en-IE" dirty="0"')}</a:p>`, "title");
+  const body = shape(
+    `<a:p>${text("Pay in ")}${text("14 ", 'b="1" err="1"')}${text("days", 'b="1" lang="es-ES"')}${text(" or", "", '<a:latin typeface="Aptos"/>')}${text("less", "", fill("ff0000"))}</a:p>
+     <a:p><a:pPr algn="r"/>${text("Total", 'sz="3600"')}</a:p>`,
+  );
+  const links = { rId1: ["slideLayout", "../slideLayouts/layout1.xml"] };
+  assert.deepEqual(await contentOf(t, makePowerPoint([[slide(same + body), links]], { parts })), [
+    "== Slide: Plan",
+    "Pay in 14 days orless",
+    "Total",
+    "",
+    "== Formats of the slide: Plan",
+    '"14 days" in "Pay in 14 days orless": bold',
+    '"less" in "Pay in 14 days orless": color FF0000',
+    '"Total": align right, 36 pt',
+  ]);
+});
+
+test("shows the fill of slides, shapes and cells", async (t) => {
+  const box = `<p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr><p:spPr>${fill("00AA00")}</p:spPr><p:txBody>${p("Box")}</p:txBody></p:sp>`;
+  const cell = `<a:tc><a:txBody>${p("Cell")}</a:txBody><a:tcPr>${fill("D9D9D9")}</a:tcPr></a:tc>`;
+  const table = `<p:graphicFrame><a:graphic><a:tbl><a:tr>${cell}</a:tr></a:tbl></a:graphic></p:graphicFrame>`;
+  const content = xml("p:sld", `<p:cSld><p:bg><p:bgPr>${fill("000080")}</p:bgPr></p:bg><p:spTree>${box}${table}</p:spTree></p:cSld>`);
+  assert.deepEqual(await contentOf(t, makePowerPoint([[content]])), [
+    "== Slide",
+    "Box",
+    "| Cell |",
+    "",
+    "== Formats of the slide",
+    "Background: fill 000080",
+    '"Box": shape fill 00AA00',
+    '"Cell": cell fill D9D9D9',
+  ]);
+});

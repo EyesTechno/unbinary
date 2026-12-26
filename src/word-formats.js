@@ -1,4 +1,4 @@
-import { Formatting, quote } from "./formatting.js";
+import { compare, cutByFont, Formatting, LATIN, quote } from "./formatting.js";
 import { Unreadable } from "./limits.js";
 import { child, contents, readOfficeTree } from "./office.js";
 import { borders, inPoints, isOn, line, points } from "./word-styles.js";
@@ -84,10 +84,6 @@ const TEXT = {
 // Scripts such as Arabic have their own font, size, bold and italic.
 const COMPLEX = { ascii: "csFont", size: "csSize", bold: "csBold", italic: "csItalic" };
 
-const EAST_ASIAN = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef\ud840-\ud8bf]/;
-// Word takes the font of signs and emojis from what is next to them, or from one that has them.
-const ANY_FONT = /[\s\u2000-\u2bff\ud83c-\ud83e\ufe00-\ufe0f]/;
-
 // Fields with a number that Word counts again.
 const NUMBER = /^\s*(page|numpages|sectionpages)\b/i;
 
@@ -137,7 +133,7 @@ export class WordFormats {
   }
 
   lines() {
-    return [...this.#pages.map(({ line: text }) => text), ...this.#found.lines()];
+    return [...this.#pages.map(({ line: text }) => text), ...this.#found.sections().flatMap(({ lines }) => lines)];
   }
 
   #blocks(element, context) {
@@ -166,7 +162,7 @@ export class WordFormats {
     if (!WRITTEN_BY_WORD.test(name)) {
       const list = child(properties, "w:numPr");
       const base = this.#base(id, table, list && `${valueOf(list, "w:numId")} ${valueOf(list, "w:ilvl") ?? 0}`);
-      const { own, says } = compare(PARAGRAPH, base.paragraph, readParagraph(properties), table?.varies);
+      const { own, says } = compareAll(PARAGRAPH, base.paragraph, readParagraph(properties), table?.varies);
       if (table?.name && !COMMON_TABLES.test(table.name)) own.table = `table style ${table.name}`;
       if (cell && cell !== "none") own.cell = `cell fill ${cell}`;
       if (id !== this.#normal) own.style = `style ${name}`;
@@ -215,11 +211,7 @@ export class WordFormats {
     if (!this.#runFormats.has(id)) this.#runFormats.set(id, this.#runFormat(properties, base, varies));
     const { isComplex, isSame, ...formats } = this.#runFormats.get(id);
     if (isComplex) return [{ text, format: formats.complex, skip: LATIN }];
-    return cutByFont(text, isSame).map(({ kind, text: part }) => ({
-      text: part,
-      format: kind === "other" ? formats.other : formats.latin,
-      skip: { any: NO_FONT, asian: ASIAN }[kind] ?? LATIN,
-    }));
+    return cutByFont(text, isSame).map(({ kind, ...piece }) => ({ ...piece, format: kind === "other" ? formats.other : formats.latin }));
   }
 
   // The formats of some words, for each kind of letters.
@@ -232,7 +224,7 @@ export class WordFormats {
     const direct = readText(properties, this.#fonts);
     const { rtl, cs, ascii, hAnsi } = { ...inherited, ...direct };
     const read = (names) => {
-      const { own, says } = compare(TEXT, swap(inherited, names), swap(direct, names), varies);
+      const { own, says } = compareAll(TEXT, swap(inherited, names), swap(direct, names), varies);
       if (name !== undefined && !AUTOMATIC.test(name)) own.character = `style ${name}`;
       // If the style of these words says it, nobody took a format away.
       const byStyle = swap(named, names);
@@ -320,20 +312,7 @@ export class WordFormats {
   }
 }
 
-// The texts of the formats that are not the ones of the style. If the style says one thing for each part of a table, which are
-// in `varies`, it is not known, so it shows all.
-function compare(kinds, base, direct, varies) {
-  const all = merge(base, direct);
-  const own = {};
-  const says = {};
-  for (const [key, [facts, show]] of Object.entries(kinds)) {
-    if (!show) continue;
-    says[key] = show(base);
-    const isKnown = !facts.some((fact) => fact in direct && varies?.has(fact));
-    if (facts.some((fact) => fact in direct) && (!isKnown || show(all) !== says[key])) own[key] = show(all);
-  }
-  return { own, says };
-}
+const compareAll = (kinds, base, direct, varies) => compare(kinds, base, merge(base, direct), direct, varies);
 
 // Later ones win, but a list of tabs only adds to the one before.
 function merge(before, after) {
@@ -481,23 +460,6 @@ function readIndents(root) {
     for (const change of item.children) if (change.name === "w:lvlOverride") read(number, change.children);
   }
   return indents;
-}
-
-const LATIN = new Set(["eastAsia"]);
-const ASIAN = new Set(["font"]);
-const NO_FONT = new Set(["font", "eastAsia"]);
-
-// The parts of a text that take different fonts. `isSame` if the font of "a" is the one of "é" too.
-function cutByFont(text, isSame) {
-  if (!/[^\x00-\x7f]/.test(text)) return [{ text, kind: "latin" }];
-  const pieces = [];
-  for (const letter of text.match(/[\ud800-\udbff][\udc00-\udfff]|[^]/g)) {
-    const isAny = ANY_FONT.test(letter[0]);
-    const kind = isAny ? "any" : EAST_ASIAN.test(letter[0]) ? "asian" : letter > "\x7f" && !isSame ? "other" : "latin";
-    if (pieces.length > 0 && (isAny || pieces.at(-1).kind === kind)) pieces.at(-1).text += letter;
-    else pieces.push({ text: letter, kind });
-  }
-  return pieces;
 }
 
 // The same text for the same formats.

@@ -8,8 +8,10 @@ import {
   propertyLines,
   readOfficeTree,
   relationships,
+  section,
   withLabel,
 } from "../src/office.js";
+import { SlideFormats } from "../src/slide-formats.js";
 
 const SKIP = new Set(["a:pPr", "a:rPr", "a:endParaRPr", "a:tcPr", "a:tblPr"]);
 const TEXT = new Set(["a:t", "m:t"]);
@@ -30,7 +32,9 @@ export default {
     const main = findMainPart(file, "p:presentation");
     const links = relationships(zip, main);
     const authors = readAuthors(zip, links);
-    const slides = child(readOfficeTree(zip, main), "p:sldIdLst")?.children ?? [];
+    const presentation = readOfficeTree(zip, main);
+    const slides = child(presentation, "p:sldIdLst")?.children ?? [];
+    const formats = new SlideFormats(zip, presentation);
 
     let first = true;
     for (const { name, attributes } of slides) {
@@ -38,18 +42,19 @@ export default {
       if (!first) yield "";
       first = false;
       const part = links.find(({ id }) => id === attributes["r:id"])?.part;
-      if (part && zip.has(part)) yield* slideLines(zip, part, authors);
+      if (part && zip.has(part)) yield* slideLines(zip, part, authors, formats);
       else {
         yield "== Slide";
         yield "(its content is missing)";
       }
     }
+    for (const { title, lines } of formats.sections()) yield* section(title, lines);
     yield* propertyLines(zip);
     yield* listParts(zip);
   },
 };
 
-function* slideLines(zip, part, authors) {
+function* slideLines(zip, part, authors, formats) {
   const slide = readOfficeTree(zip, part);
   const links = relationships(zip, part);
   const content = child(slide, "p:cSld");
@@ -60,6 +65,7 @@ function* slideLines(zip, part, authors) {
   const heading = title ? `: ${textOf(title, links).join("<br>")}` : "";
   const hidden = ["0", "false"].includes(slide.attributes.show) ? " (hidden)" : "";
   yield `== Slide${heading}${hidden}`;
+  formats.read(part, slide, links, `Formats of the slide${heading}`);
 
   const background = child(content, "p:bg");
   const image = background ? linkedParts(background, links) : "";

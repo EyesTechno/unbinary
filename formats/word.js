@@ -1,3 +1,4 @@
+import { LARGEST_WITH_FORMATS, TOO_LARGE } from "../src/formatting.js";
 import { graphicLines } from "../src/graphics.js";
 import {
   child,
@@ -14,8 +15,6 @@ import {
 import { WordFormats } from "../src/word-formats.js";
 import { styleLines } from "../src/word-styles.js";
 
-// Past this size, the formats could take the time or the memory that the text needs.
-const LARGEST_WITH_FORMATS = 50 * 1024 * 1024;
 const NOTES = { footnotes: "w:footnote", endnotes: "w:endnote" };
 const TITLES = { header: "Header", footer: "Footer", footnotes: "Footnotes", endnotes: "Endnotes", comments: "Comments" };
 const SKIP = new Set(["w:pPr", "w:rPr", "w:tblPr", "w:tcPr", "w:sectPr", "w:sdtPr", "w:instrText", "w:delInstrText"]);
@@ -57,7 +56,7 @@ export default {
       yield* lines;
       if (type !== "comments" && !isLarge) formats.read(root);
     }
-    yield* section("Formats", isLarge ? ["(not shown: the document is too large)"] : formats.lines());
+    yield* section("Formats", isLarge ? [TOO_LARGE] : formats.lines());
     yield* section("Styles", styleLines(stylesRoot));
     yield* propertyLines(zip);
     yield* listParts(zip);

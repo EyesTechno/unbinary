@@ -26,13 +26,27 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
   ```
 
 - The notes and comments of each slide, with the replies.
+- Formats that do not come from the layout, the master or the theme, in one section for each slide, after all the text (from version 0.3.0):
+
+  ```diff
+   == Formats of the slide: Results of 2024
+  +Background: fill 000080
+   "Sales by region": align center
+  -"south" in "The south is late": bold
+  +"south" in "The south is late": bold, color FF0000
+  ```
+
+  - Font, size, color, bold and the like, alignment, bullets, indents, spacing, and the fill of slides, shapes with text and cells.
+  - What most of the text has, in presentations with 10 paragraphs or more of its kind, is said once in `== Formats`, with the size of the slides.
 - `[slide number]` and `[date]` for the ones that PowerPoint fills in on its own. A text box with nothing else is left out.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. If only a color changes, the slide's own part is what you see.
+- Every part of the file with its size and checksum. If only the position of a shape changes, the slide's own part is what you see.
 
 ## What it does not show
 
-- Fonts, colors, positions, animations and transitions. You only see that a part changed, not how.
+- Positions, sizes and lines of shapes, animations and transitions. You only see that a part changed, not how.
+- In the formats, what PowerPoint writes on its own: the language, spelling marks, how the text is cut in pieces, the smaller size of text that does not fit, and a format that is equal to the one of the layout.
+- The formats of notes and comments, of the master slides and layouts, and of presentations with more than 50 MB of slides once unpacked. What the style of a table says is not known, so the formats of its text are always shown.
 - The formats and shapes added to charts, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - Text of the master slides and layouts, the names of sections and the alternative text of images.
 - If a comment is resolved, and what part of the slide it is about.
@@ -55,6 +69,9 @@ Compared line by line with python-pptx 1.0.2, on the 103 files of the [test coll
 
 - The 8 are templates, files of the Strict variant and files with small faults, which python-pptx does not open. Those have not been compared.
 - python-pptx has no function for comments or for content with two versions, so the script takes those from the XML. The same goes for the text of charts and SmartArt.
+- For the formats, the script works letter by letter with python-pptx and follows the rules of the [specification](https://ecma-international.org/publications-and-standards/standards/ecma-376/) for layouts and masters. In half of the files they add 3 lines or fewer, and 14% more lines in all.
+- In 54 pairs of versions of the same file, from the history of public repositories, where the text changed, the formats add nothing to 32 of the diffs. In all they add 36% more lines, most of it where slides were rewritten.
+- 150 of these files were changed with python-pptx in one thing: bold, font, size, color or alignment. All showed it, except where nothing changes on the slide, such as bold in a title that is already bold. Cutting the text in pieces and adding languages and spelling marks showed nothing.
 - The values of charts were also compared with the functions of python-pptx: the 164 series that it can read, in 62 files, are the same.
 
 To repeat it, see [verify](../../verify/README.md).
