@@ -92,6 +92,39 @@ test("shows dates and times instead of their numbers", async (t) => {
   assert.deepEqual(mac.slice(0, 2), ["== Sheet: Mac", "A: 1904-01-02"]);
 });
 
+test("shows comments with replies, and not the copy for old versions of Excel", async (t) => {
+  const threads = `<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">
+    <threadedComment ref="B2" dT="2024-05-01T10:00:00.00" personId="{P1}" id="{C1}"><text>Is this right?</text></threadedComment>
+    <threadedComment ref="B2" personId="{P2}" id="{C2}" parentId="{C1}"><text>Yes &amp; checked</text><mentions/></threadedComment>
+  </ThreadedComments>`;
+  const people = `<personList xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">
+    <person displayName="Ann" id="{P1}" userId="1" providerId="AD"/><person displayName="Ben" id="{P2}"/></personList>`;
+  const copy =
+    "[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment.\n\nComment:\n    Is this right?";
+  const note = (cell, author, text) =>
+    `<comment ref="${cell}" authorId="${author}"><text><t>${text}</t></text></comment>`;
+  // The one of A3 has no thread, so its text is all that there is.
+  const notes = `<authors><author>tc={C1}</author><author>Ann</author></authors>
+    <commentList>${note("A1", 1, "A note")}${note("B2", 0, copy)}${note("A3", 0, "Lost")}</commentList>`;
+  const parts = {
+    "xl/persons/person.xml": people,
+    "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({
+      rId1: ["comments", "../comments1.xml"],
+      rId2: ["threadedComment", "../threadedComments/threadedComment1.xml"],
+    }),
+    "xl/comments1.xml": xml("comments", notes),
+    "xl/threadedComments/threadedComment1.xml": threads,
+  };
+  const links = { rId9: ["person", "persons/person.xml"] };
+  const lines = await contentOf(t, makeExcel(`<row>${number("A1", 1)}</row>`, { links, parts }));
+  assert.deepEqual(lines.slice(2), [
+    "[comment A1] Ann: A note",
+    "[comment A3] tc={C1}: Lost",
+    "[comment B2] Ann: Is this right?",
+    "[comment B2] Ben: Yes & checked",
+  ]);
+});
+
 test("shows hidden sheets, names and comments", async (t) => {
   const workbook = `<sheets><sheet name="A" r:id="rId1" state="veryHidden"/><sheet name="Gone" r:id="rId9"/></sheets>
     <definedNames><definedName name="Tax">0.21</definedName><definedName name="Area" localSheetId="0">A!$A$1</definedName></definedNames>`;

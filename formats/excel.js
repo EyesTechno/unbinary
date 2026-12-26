@@ -1,3 +1,4 @@
+import { commentLines, readPeople } from "../src/excel-comments.js";
 import { tableLines } from "../src/excel-rules.js";
 import { workbookLocks } from "../src/excel-settings.js";
 import { sheetLines } from "../src/excel-sheet.js";
@@ -40,6 +41,7 @@ export default {
       strings: readStrings(zip, partOf("sharedStrings")),
       styles: new Styles(zip, partOf("styles")),
     };
+    const people = readPeople(zip, partOf("person"));
 
     let first = true;
     for (const { name, state, id } of sheets) {
@@ -54,7 +56,7 @@ export default {
       }
       yield* sheetLines(book, link.part);
       yield* tableLines(zip, link.part);
-      yield* commentLines(zip, link.part);
+      yield* commentLines(zip, link.part, people);
     }
     yield* section("Names", names);
     yield* section("Protection", locks);
@@ -98,27 +100,4 @@ function readStrings(zip, part) {
     } else current?.add(event);
   }
   return strings;
-}
-
-function* commentLines(zip, sheet) {
-  for (const { type, part } of relationships(zip, sheet)) {
-    if (type !== "comments" || !part || !zip.has(part)) continue;
-    const authors = [];
-    let inAuthor = false;
-    let comment;
-    for (const event of readOfficeXml(zip, part)) {
-      const { open, close, attributes, text } = event;
-      if (open === "s:author") {
-        inAuthor = true;
-        authors.push("");
-      } else if (close === "s:author") inAuthor = false;
-      else if (inAuthor && text) authors[authors.length - 1] += text;
-      else if (open === "s:comment") {
-        comment = { cell: attributes.ref, author: authors[Number(attributes.authorId)] ?? "", content: new RichText() };
-      } else if (close === "s:comment") {
-        yield say`[comment ${comment.cell}] ${comment.author}: ${comment.content.text}`;
-        comment = undefined;
-      } else comment?.content.add(event);
-    }
-  }
 }

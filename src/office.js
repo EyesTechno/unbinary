@@ -27,6 +27,7 @@ const PREFIXES = {
   "http://schemas.microsoft.com/office/powerpoint/2018/8/main": "p188",
   "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main": "x14",
   "http://schemas.microsoft.com/office/excel/2006/main": "xm",
+  "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments": "tc",
   [`${OFFICE}/drawingml/2006/main`]: "a",
   [`${STRICT}/drawingml/main`]: "a",
   [`${OFFICE}/drawingml/2006/chart`]: "c",
