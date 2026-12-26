@@ -80,3 +80,44 @@ test("says when it is damaged", async (t) => {
   const groups = make("drawing", `<draw:page>${"<draw:g>".repeat(600)}${"</draw:g>".repeat(600)}</draw:page>`);
   assert.equal((await convertBytes(t, groups)).problem, "its XML is nested too deeply");
 });
+
+test("shows the formats of each slide that are not in a style with a name", async (t) => {
+  const FO = 'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+  const style = (name, family, properties, parent = "") =>
+    `<style:style style:name="${name}" style:family="${family}" ${parent && `style:parent-style-name="${parent}"`}>${properties}</style:style>`;
+  const text = (attributes) => `<style:text-properties ${attributes}/>`;
+  const shape = (attributes) => `<style:graphic-properties ${attributes}/>`;
+  const automatic =
+    style("dp1", "drawing-page", '<style:drawing-page-properties draw:fill="solid" draw:fill-color="#000080"/>') +
+    style("pr1", "presentation", shape('draw:fill-color="#ffffff"'), "Default-outline1") +
+    style("gr1", "graphic", shape('draw:fill="solid" draw:fill-color="#00aa00"')) +
+    style("T1", "text", text('fo:font-size="20pt"')) +
+    style("T2", "text", text('fo:font-size="28pt" fo:font-weight="bold"'));
+  const span = (name, content) => p(`<text:span text:style-name="${name}">${content}</text:span>`);
+  const list = `<text:list><text:list-item>${span("T2", "One")}<text:list><text:list-item>${span("T1", "Two")}</text:list-item></text:list></text:list-item></text:list>`;
+  const body = `<draw:page draw:style-name="dp1" draw:master-page-name="Default">${title("Plan")}
+    ${box(list, 'presentation:style-name="pr1" presentation:class="outline"')}<draw:rect draw:style-name="gr1">${p("Box")}</draw:rect></draw:page>`;
+  const file = makeZip({
+    mimetype: "application/vnd.oasis.opendocument.presentation",
+    "content.xml": `<office:document-content ${NAMESPACES} ${FO}><office:automatic-styles>${automatic}</office:automatic-styles>
+      <office:body><office:presentation>${body}</office:presentation></office:body></office:document-content>`,
+    "styles.xml": `<office:document-styles ${NAMESPACES} ${FO}><office:styles>${style("Default-outline1", "presentation", text('fo:font-size="28pt"'))}
+      ${style("Default-outline2", "presentation", text('fo:font-size="20pt"'), "Default-outline1")}</office:styles><office:automatic-styles>
+      <style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="15.75cm"/></style:page-layout></office:automatic-styles>
+      <office:master-styles><style:master-page style:name="Default" style:page-layout-name="PM1"/></office:master-styles></office:document-styles>`,
+  });
+  assert.deepEqual(await contentOf(t, file), [
+    "== Slide: Plan",
+    "- One",
+    "  - Two",
+    "Box",
+    "",
+    "== Formats",
+    "Size of the slides: 28 × 15.75 cm",
+    "",
+    "== Formats of the slide: Plan",
+    "Background: fill 000080",
+    '"One": bold',
+    '"Box": shape fill 00AA00',
+  ]);
+});

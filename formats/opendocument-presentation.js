@@ -1,5 +1,6 @@
-import { child, listParts, withLabel } from "../src/office.js";
+import { child, listParts, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readTree } from "../src/opendocument.js";
+import { OpenDocumentFormats } from "../src/opendocument-formats.js";
 
 // LibreOffice writes these again on its own, for example in all the slides after a new one.
 const FIELDS = {
@@ -30,15 +31,21 @@ export default {
       if (name === "presentation:footer-decl") footers.set(attributes["presentation:name"], children.join(""));
     }
 
+    const formats = new OpenDocumentFormats(zip, document, FIELDS);
+    const isDrawing = body.name === "office:drawing";
     let first = true;
     for (const page of body.children) {
       if (page.name !== "draw:page") continue;
       if (!first) yield "";
       first = false;
       const style = styles.get(page.attributes["draw:style-name"]) ?? {};
-      if (body.name === "office:drawing") yield* drawingLines(page);
-      else yield* slideLines(page, style, footers);
+      const [title, ...lines] = isDrawing ? drawingLines(page) : slideLines(page, style, footers);
+      yield title;
+      yield* lines;
+      const place = title.replace(/^== (Slide|Page)/, (_, kind) => kind.toLowerCase()).replace(/ \(hidden\)$/, "");
+      formats.readPage(page, `Formats of the ${place}`);
     }
+    for (const { title, lines } of formats.sections(isDrawing ? "pages" : "slides")) yield* section(title, lines);
     yield* propertyLines(zip);
     yield* listParts(zip);
   },

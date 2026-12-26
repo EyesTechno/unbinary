@@ -46,7 +46,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 
 - Positions, sizes and lines of shapes, animations and transitions. You only see that a part changed, not how.
 - In the formats, what PowerPoint writes on its own: the language, spelling marks, how the text is cut in pieces, the smaller size of text that does not fit, and a format that is equal to the one of the layout.
-- The formats of notes and comments, of the master slides and layouts, and of presentations with more than 50 MB of slides once unpacked. What the style of a table says is not known, so the formats of its text are always shown.
+- The formats of notes and comments, of the master slides and layouts, and of presentations with more than 50 MB of slides once unpacked or 200,000 lines of formats. What the style of a table says is not known, so the formats of its text are always shown.
 - The formats and shapes added to charts, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - Text of the master slides and layouts, the names of sections and the alternative text of images.
 - If a comment is resolved, and what part of the slide it is about.

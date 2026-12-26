@@ -3,6 +3,7 @@
 import common
 from odf import namespaces as ns
 from opendocument import Text, attribute, find, load, name
+from opendocument_formats import Formats
 from properties import zip_parts
 
 FIELDS = {"text:page-number": "[slide number]", "text:date": "[date]", "text:time": "[time]"}
@@ -42,6 +43,8 @@ def reference(path):
     styles = {attribute(item, ns.STYLENS, "name"): find(item, "style:drawing-page-properties") for item in styles}
     footers = {attribute(item, ns.PRESENTATIONNS, "name"): words(item) for item in body.childNodes if name(item) == "presentation:footer-decl"}
     pages = [item for item in body.childNodes if name(item) == "draw:page"]
+    formats = Formats(path, FIELDS)
+    same_pages = [item for item in formats.body.childNodes if name(item) == "draw:page"]
     for index, page in enumerate(pages):
         if index:
             yield ""
@@ -60,6 +63,7 @@ def reference(path):
                 title = "<br>".join(titles[0][1])
                 found = [item for item in found if item[0] is not titles[0][0]]
         yield f"== {kind}" + (f": {title}" if title else "") + end
+        formats.slide(same_pages[index], f"Formats of the {kind.lower()}" + (f": {title}" if title else ""))
         for _, lines in found:
             yield from lines
         if kind == "Slide":
@@ -74,6 +78,7 @@ def reference(path):
             if name(item) in ("office:annotation", "officeooo:annotation"):
                 author = find(item, "dc:creator")
                 yield from label(f"[comment] {words(author) if author is not None else ''}: ", Text().blocks(item))
+    yield from formats.slides("pages" if name(body) == "office:drawing" else "slides")
     yield from zip_parts(path)
 
 

@@ -1,6 +1,7 @@
 import { compare, cutByFont, Formatting, LATIN, quote } from "./formatting.js";
 import { Unreadable } from "./limits.js";
 import { child, contents, readOfficeTree } from "./office.js";
+import { paper } from "./paper.js";
 import { borders, inPoints, isOn, line, points } from "./word-styles.js";
 
 // The styles that Word puts on its own. Their names are in English in every language.
@@ -466,9 +467,6 @@ function readIndents(root) {
 const signature = (properties) =>
   properties?.children.map(({ name, attributes }) => (name ? `${name} ${Object.entries(attributes).join(" ")}` : "")).join("\n") ?? "";
 
-// Names of paper, by width and height in centimeters.
-const PAPERS = { "21 29.7": "A4", "29.7 42": "A3", "14.8 21": "A5", "21.59 27.94": "Letter", "21.59 35.56": "Legal", "18.2 25.7": "B5" };
-
 const centimeters = (value) => {
   const size = inPoints(value, 20);
   return size === undefined ? value : Number((size * (2.54 / 72)).toFixed(2));
@@ -499,15 +497,4 @@ function pageText(section) {
   const frame = child(section, "w:pgBorders");
   if (frame) texts.push(...borders(frame).filter((text) => !text.endsWith(" none")));
   return texts.join(", ");
-}
-
-// Programs do not agree in the last tenth of a millimeter of a paper.
-function paper(width, height) {
-  for (const [size, name] of Object.entries(PAPERS)) {
-    const [short, long] = size.split(" ").map(Number);
-    const isNear = (a, b) => Math.abs(a - b) < 0.05;
-    if (isNear(width, short) && isNear(height, long)) return name;
-    if (isNear(width, long) && isNear(height, short)) return `${name} landscape`;
-  }
-  return `${width} × ${height} cm`;
 }

@@ -4,6 +4,9 @@
 // Past this size of the XML of a document, the formats could take the time or the memory that the text needs.
 export const LARGEST_WITH_FORMATS = 50 * 1024 * 1024;
 export const TOO_LARGE = "(not shown: the document is too large)";
+const TOO_MANY = "(not shown: there are too many)";
+// With more lines than this, nobody reads them and the text could go over the limit.
+const MOST_LINES = 200_000;
 // A style that is used less than this has no usual format: each part says its own.
 const ENOUGH = 10;
 const LONGEST = 40;
@@ -72,8 +75,10 @@ export class Formatting {
     const ends = this.#paragraphs.flatMap(({ pieces, title }, index) => (pieces ? [] : { index, title }));
     let next = 0;
     let lines = [];
+    let total = 0;
     const close = () => sections.push({ title: ends[next++].title, lines });
     for (const { from, place, text } of this.#parts(usual)) {
+      if (++total > MOST_LINES) return [{ lines: [TOO_MANY] }];
       for (; ends[next].index < from; lines = []) close();
       lines.push(`${place}: ${text}`);
     }
