@@ -1,7 +1,11 @@
 const plural = (count, one, many) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
 export default {
-  pageTitle: "Compare two Word, Excel, PowerPoint or PDF files without uploading them",
+  pageTitle: "Compare two Word, Excel or PDF files without uploading them",
+  locale: "en_US",
+  description: "See what changed between two versions of a Word, Excel, PowerPoint, PDF or OpenDocument file. Free, without an account, and the files stay in your browser.",
+  shareAlt: "A contract with the old line in red and the new one in green, and the words that changed marked",
+  noScript: "This page needs JavaScript to read the files in your browser.",
   title: "See what changed between two files",
   lead: "Word, Excel, PowerPoint, PDF, OpenDocument and more. The files are read in your browser: nothing is uploaded.",
   before: "Old version",
@@ -135,7 +139,8 @@ export default {
       [
         "Turn off your connection after the page loads. It works the same.",
         "The page has a rule that makes the browser block every connection, also for its own code: connect-src 'none' in its first lines.",
-        "It has no cookies, no counters of visits and no ads, and the code is open.",
+        "It has no cookies, no counters of visits and no ads, and the code is open. It only remembers the language that you choose, in your browser.",
+        "GitHub hosts the page, so it knows that somebody opened it, as with any page. It does not get your files or their names.",
       ],
     ],
     [

@@ -2,6 +2,8 @@
 // same as the ones of the command line, except for one thing: what they import from Node.js comes from page/node.
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix } from "node:path";
+import { folderOf, makePage } from "./head.js";
+import { TEXTS } from "./i18n.js";
 import { samples } from "./sample.js";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -20,7 +22,12 @@ export async function build() {
   };
   for (const [file, content] of Object.entries(made)) await write(file, content);
   for (const file of await withImports("page/app.js", made)) if (!(file in made)) await write(file, await readFile(join(ROOT, file), "utf8"));
-  for (const name of ["index.html", "style.css"]) await cp(join(ROOT, "page", name), join(SITE, name));
+  await cp(join(ROOT, "page/style.css"), join(SITE, "style.css"));
+  const template = await readFile(join(ROOT, "page/index.html"), "utf8");
+  for (const lang of Object.keys(TEXTS)) {
+    await write(`${folderOf(lang)}index.html`, makePage(template, lang));
+    await cp(join(ROOT, `page/share-${lang}.png`), join(SITE, `share-${lang}.png`));
+  }
   return SITE;
 }
 

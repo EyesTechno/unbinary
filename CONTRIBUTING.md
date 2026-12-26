@@ -49,6 +49,7 @@ unbinary adds the checksum of the file at the end, escapes control characters an
 - `node page/e2e/server.js` builds the page and serves it on http://localhost:8125/unbinary/.
 - To test it in browsers: `cd page`, `npm ci`, `npx playwright install` and `npm test`.
 - Texts are in `page/texts`. A new reason for `Unreadable` needs its Spanish there.
+- `page/head.js` makes the page of each language and what search engines and link previews read. If the result looks different, make their pictures again: with the server on, `node page/share.js`.
 - The page can never connect to anything. Keep `connect-src 'none'`.
 
 ## What makes a good format

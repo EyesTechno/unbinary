@@ -73,12 +73,25 @@ test("works in Spanish, and changes language with files open", async ({ page }) 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mira qué cambió entre dos archivos");
   await expect(rows(page, "title").first()).toHaveText("Hoja: Gastos");
   await expect(status(page)).toHaveText("4 líneas cambiadas, 2 nuevas.");
+  await expect(page).toHaveURL(/\/unbinary\/es\/$/);
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await page.getByLabel("Versión antigua").setInputFiles({ name: "a.docx", mimeType: "", buffer: Buffer.from("PK\x03\x04 cut") });
   await page.getByLabel("Versión nueva").setInputFiles({ name: "b.docx", mimeType: "", buffer: word("a") });
   await expect(status(page)).toHaveText(/^No se pudo leer a\.docx: /);
   await expect(status(page)).not.toHaveText(/ZIP directory|damaged/);
+});
+
+test("the page in Spanish is in Spanish for everybody, and one can leave it", async ({ page }) => {
+  const problems = [];
+  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+  await page.goto("es/");
+  await page.getByRole("button", { name: "PDF" }).click();
+  await expect(status(page)).toHaveText("4 líneas cambiadas, 1 nueva.");
+  await page.getByLabel("Idioma").selectOption("en");
+  await expect(status(page)).toHaveText("4 lines changed, 1 new.");
+  await expect(page).toHaveURL(/\/unbinary\/$/);
+  expect(problems).toEqual([]);
 });
 
 test("cannot connect to anything, and works without a connection", async ({ page, context, browserName }) => {

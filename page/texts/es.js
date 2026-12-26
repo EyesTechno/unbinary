@@ -1,7 +1,11 @@
 const plural = (count, one, many) => `${count.toLocaleString("es")} ${count === 1 ? one : many}`;
 
 export default {
-  pageTitle: "Compara dos archivos de Word, Excel, PowerPoint o PDF sin subirlos",
+  pageTitle: "Compara dos archivos de Word, Excel o PDF sin subirlos",
+  locale: "es_ES",
+  description: "Mira qué cambió entre dos versiones de un archivo de Word, Excel, PowerPoint, PDF u OpenDocument. Gratis, sin cuenta, y los archivos no salen de tu navegador.",
+  shareAlt: "Un contrato con la línea antigua en rojo y la nueva en verde, y las palabras que cambiaron marcadas",
+  noScript: "Esta página necesita JavaScript para leer los archivos en tu navegador.",
   title: "Mira qué cambió entre dos archivos",
   lead: "Word, Excel, PowerPoint, PDF, OpenDocument y más. Los archivos se leen en tu navegador: no se sube nada.",
   before: "Versión antigua",
@@ -194,7 +198,8 @@ export default {
       [
         "Corta tu conexión cuando la página ya esté cargada. Funciona igual.",
         "La página tiene una regla con la que el navegador bloquea cualquier conexión, también para su propio código: connect-src 'none' en sus primeras líneas.",
-        "No tiene cookies, ni contadores de visitas, ni anuncios, y el código es abierto.",
+        "No tiene cookies, ni contadores de visitas, ni anuncios, y el código es abierto. Solo recuerda el idioma que eliges, en tu navegador.",
+        "GitHub aloja la página, así que sabe que alguien la abrió, como con cualquier página. No recibe tus archivos ni sus nombres.",
       ],
     ],
     [
