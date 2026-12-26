@@ -24,6 +24,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
   +Title (paragraph, based on Normal): font Arial, 24 pt, bold, color 2F5496 (theme accent1 shade BF)
   ```
 
+- Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. If only an image changes, its part is what you see.
 
 ## What it does not show
@@ -33,6 +34,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - The numbers of lists, and fields such as page numbers beyond their last result.
 - Text inside charts and SmartArt.
 - The author and date of tracked changes.
+- The properties that change on every save: dates, the last user, and counts of words or versions.
 - Old `.doc` files and files with a password.
 
 ## How it was checked

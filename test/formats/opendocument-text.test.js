@@ -89,3 +89,20 @@ test("stops with tables that repeat themselves without end", async (t) => {
   const { problem } = await convertBytes(t, makeText(content));
   assert.ok(problem);
 });
+
+test("shows the properties, but not the ones that change on every save", async (t) => {
+  const meta = `<office:document-meta ${NAMESPACES} xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"><office:meta>
+    <dc:date>2024-01-31</dc:date><dc:creator>Bob</dc:creator><meta:keyword>law</meta:keyword><meta:keyword>terms</meta:keyword>
+    <meta:initial-creator>Ann</meta:initial-creator><dc:title>Terms</dc:title><meta:editing-cycles>7</meta:editing-cycles>
+    <meta:user-defined meta:name="Client">Acme</meta:user-defined><meta:user-defined meta:name="Empty"/></office:meta></office:document-meta>`;
+  assert.deepEqual(await contentOf(t, makeText(p("Text"), { "meta.xml": meta })), [
+    "Text",
+    "",
+    "== Properties",
+    "Title: Terms",
+    "Author: Ann",
+    "Keyword: law",
+    "Keyword: terms",
+    "Client (custom): Acme",
+  ]);
+});

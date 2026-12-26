@@ -18,6 +18,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 - Links, and the names of images, charts, SmartArt, videos and embedded files.
 - The notes and comments of each slide, with the replies.
 - `[slide number]` and `[date]` for the ones that PowerPoint fills in on its own. A text box with nothing else is left out.
+- Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. If only a color changes, the slide's own part is what you see.
 
 ## What it does not show
@@ -26,6 +27,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 - Text inside charts and SmartArt.
 - Text of the master slides and layouts, the names of sections and the alternative text of images.
 - If a comment is resolved, and what part of the slide it is about.
+- The properties that change on every save: dates, the last user, and counts of words or versions.
 - Old `.ppt` files and files with a password.
 
 The text is in the order of the file, which is from the back of the slide to the front. It can be different from the order on the screen.

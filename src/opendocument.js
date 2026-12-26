@@ -1,8 +1,8 @@
 import { Unreadable } from "./limits.js";
-import { child, isZip, withLabel } from "./office.js";
+import { child, isZip, showProperties, withLabel } from "./office.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
-const names = ["office", "text", "table", "style"];
+const names = ["office", "text", "table", "style", "meta"];
 const PREFIXES = {
   ...Object.fromEntries(names.map((name) => [`urn:oasis:names:tc:opendocument:xmlns:${name}:1.0`, name])),
   "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0": "draw",
@@ -79,6 +79,27 @@ export function* pageLines(zip) {
       yield* lines;
     }
   }
+}
+
+// Without the ones that change on their own, such as dates, counts and the last user.
+const PROPERTIES = {
+  "dc:title": "Title",
+  "dc:subject": "Subject",
+  "meta:initial-creator": "Author",
+  "meta:keyword": "Keyword",
+  "dc:description": "Description",
+  "dc:language": "Language",
+};
+
+// What the document says about itself, and the properties that its author added.
+export function* propertyLines(zip) {
+  if (!zip.has("meta.xml")) return;
+  yield* showProperties(PROPERTIES, () => {
+    const items = child(readTree(zip, "meta.xml"), "office:meta")?.children ?? [];
+    return items.map((item) =>
+      item.name === "meta:user-defined" ? { ...item, custom: item.attributes["meta:name"] ?? "" } : item,
+    );
+  });
 }
 
 // Reads the text inside an element, such as the body of a document or a cell.

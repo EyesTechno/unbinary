@@ -15,6 +15,12 @@ const PREFIXES = {
   [`${OFFICE}/officeDocument/2006/relationships`]: "r",
   [`${STRICT}/officeDocument/relationships`]: "r",
   [`${OFFICE}/package/2006/relationships`]: "rel",
+  [`${OFFICE}/package/2006/metadata/core-properties`]: "core",
+  [`${OFFICE}/officeDocument/2006/extended-properties`]: "app",
+  [`${STRICT}/officeDocument/extendedProperties`]: "app",
+  [`${OFFICE}/officeDocument/2006/custom-properties`]: "custom",
+  [`${STRICT}/officeDocument/customProperties`]: "custom",
+  "http://purl.org/dc/elements/1.1/": "dc",
   [`${OFFICE}/presentationml/2006/main`]: "p",
   [`${STRICT}/presentationml/main`]: "p",
   "http://schemas.microsoft.com/office/powerpoint/2018/8/main": "p188",
@@ -69,6 +75,65 @@ function resolve(from, target) {
   }
   return posix.join("/", path.startsWith("/") ? "" : posix.dirname(from), path).slice(1);
 }
+
+// Without the ones that change on their own: dates, times, counts, the last user and the program.
+const PROPERTIES = {
+  "dc:title": "Title",
+  "dc:subject": "Subject",
+  "dc:creator": "Author",
+  "app:Manager": "Manager",
+  "app:Company": "Company",
+  "core:category": "Category",
+  "core:keywords": "Keywords",
+  "dc:description": "Description",
+  "core:contentStatus": "Status",
+  "core:version": "Version",
+  "dc:language": "Language",
+  "app:HyperlinkBase": "Base of the links",
+};
+
+// What the document says about itself, and the properties that its author added.
+export function propertyLines(zip) {
+  return showProperties(PROPERTIES, function* () {
+    for (const { type, part } of relationships(zip, "")) {
+      if (!/(core|extended|custom)-?properties$/i.test(type) || !part || !zip.has(part)) continue;
+      for (const item of readOfficeTree(zip, part).children) {
+        yield item.name === "custom:property" ? { ...item, custom: item.attributes.name } : item;
+      }
+    }
+  });
+}
+
+// One line for each property that is not empty. `titles` has the known ones, in the order to show them.
+export function* showProperties(titles, readItems) {
+  let lines;
+  try {
+    const items = [...readItems()].filter((item) => item.name && textOf(item));
+    const known = Object.entries(titles).flatMap(([name, title]) =>
+      items.filter((item) => item.name === name).map((item) => `${title}: ${oneLine(item)}`),
+    );
+    const custom = items.filter((item) => item.custom !== undefined);
+    lines = [...known, ...custom.map((item) => `${item.custom} (custom): ${oneLine(item)}`)];
+  } catch (error) {
+    // The rest of the document can still be read.
+    if (!(error instanceof Unreadable)) throw error;
+    lines = [`(not shown: ${error.message})`];
+  }
+  yield* section("Properties", lines);
+}
+
+const oneLine = (item) => textOf(item).replace(/\s*[\r\n]\s*/g, "<br>");
+
+export function* section(title, lines) {
+  if (lines.length === 0) return;
+  yield "";
+  yield `== ${title}`;
+  yield* lines;
+}
+
+// All the text inside an element.
+export const textOf = ({ children }) =>
+  children.map((item) => (typeof item === "string" ? item : textOf(item))).join("").trim();
 
 // Every part with its checksum. Styles, images, macros and settings only show up here.
 export function* listParts(zip) {

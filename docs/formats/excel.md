@@ -36,6 +36,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
    [table Sales A1:C9] Region | Price | Total =[Price]*1.21 (sum)
   ```
 
+- Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. If only a chart changes, its part is what you see.
 
 ## What it does not show
@@ -46,6 +47,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 - The code of macros.
 - How Excel would show a number: it is `0.21`, not `21 %`.
 - The new result of a formula, if the program that changed the file did not calculate it.
+- The properties that change on every save: dates, the last user, and counts of words or versions.
 - Old `.xls` files, binary `.xlsb` files and files with a password.
 
 ## How it was checked

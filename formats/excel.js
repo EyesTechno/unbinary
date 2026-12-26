@@ -1,6 +1,6 @@
 import { decode, RULES, ruleLines, tableLines } from "../src/excel-rules.js";
 import { Styles } from "../src/excel-styles.js";
-import { findMainPart, listParts, readOfficeParts, readOfficeXml, relationships } from "../src/office.js";
+import { findMainPart, listParts, propertyLines, readOfficeParts, readOfficeXml, relationships, section } from "../src/office.js";
 import { columnName, columnNumber, emptyRows, quoteText, Ranges, sortRanges } from "../src/sheet.js";
 
 const KINDS = {
@@ -45,16 +45,9 @@ export default {
       yield* tableLines(zip, link.part);
       yield* commentLines(zip, link.part);
     }
-    if (names.length > 0) {
-      yield "";
-      yield "== Names";
-      yield* names;
-    }
-    if (book.styles.normal) {
-      yield "";
-      yield "== Normal format";
-      yield book.styles.normal;
-    }
+    yield* section("Names", names);
+    yield* section("Normal format", book.styles.normal ? [book.styles.normal] : []);
+    yield* propertyLines(zip);
     yield* listParts(zip);
   },
 };

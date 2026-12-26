@@ -2,6 +2,7 @@
 
 import common
 from opendocument import Text, find, load, pages
+from properties import zip_parts
 
 
 def reference(path):
@@ -9,7 +10,7 @@ def reference(path):
     body = find(document.body, "office:text")
     yield from Text(body).blocks(body)
     yield from pages(document)
-    yield from common.zip_parts(path)
+    yield from zip_parts(path)
 
 
 if __name__ == "__main__":

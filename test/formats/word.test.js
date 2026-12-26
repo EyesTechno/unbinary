@@ -132,3 +132,45 @@ test("lists each part, so a change of style is visible", async (t) => {
   assert.equal(changed.length, 2);
   assert.match(red.find((line) => line.startsWith("word/theme.xml")), /^word\/theme\.xml 10 bytes [\da-f]{16}$/);
 });
+
+const PACKAGE = "http://schemas.openxmlformats.org/package/2006";
+const OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006";
+
+function wordWithProperties(core, added = "") {
+  const links = [
+    ["r1", `${OFFICE}/relationships/officeDocument`, "word/document.xml"],
+    ["r2", `${PACKAGE}/relationships/metadata/core-properties`, "/docProps/core.xml"],
+    ["r3", `${OFFICE}/relationships/extended-properties`, "docProps/app.xml"],
+    ["r4", `${OFFICE}/relationships/custom-properties`, "docProps/custom.xml"],
+  ].map(([id, type, target]) => `<Relationship Id="${id}" Type="${type}" Target="${target}"/>`);
+  return makeZip({
+    ...wordParts(p("Text")),
+    "_rels/.rels": `<Relationships xmlns="${PACKAGE}/relationships">${links.join("")}</Relationships>`,
+    "docProps/core.xml": core,
+    "docProps/app.xml": `<Properties xmlns="${OFFICE}/extended-properties"><Pages>3</Pages><Company>Acme</Company></Properties>`,
+    "docProps/custom.xml": `<Properties xmlns="${OFFICE}/custom-properties">${added}</Properties>`,
+  });
+}
+
+test("shows the properties, but not the ones that change on every save", async (t) => {
+  const core = `<c:coreProperties xmlns:c="${PACKAGE}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:creator>Ann</dc:creator><dc:title>Terms</dc:title><dc:subject/><dc:description>One
+    == Two</dc:description><c:revision>7</c:revision><c:lastModifiedBy>Bob</c:lastModifiedBy></c:coreProperties>`;
+  const added = `<property name="Client"><v:lpwstr xmlns:v="${OFFICE}/docPropsVTypes">Acme &amp; Co</v:lpwstr></property>`;
+  assert.deepEqual(await contentOf(t, wordWithProperties(core, added)), [
+    "Text",
+    "",
+    "== Properties",
+    "Title: Terms",
+    "Author: Ann",
+    "Company: Acme",
+    "Description: One<br>== Two",
+    "Client (custom): Acme & Co",
+  ]);
+});
+
+test("still shows the text if the properties are damaged", async (t) => {
+  const lines = await contentOf(t, wordWithProperties("<broken"));
+  assert.deepEqual(lines.slice(0, 3), ["Text", "", "== Properties"]);
+  assert.match(lines[3], /^\(not shown: .+\)$/);
+});

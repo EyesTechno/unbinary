@@ -13,6 +13,7 @@ from excel_styles import format_lines, normal_format, other_lines
 from openpyxl.chartsheet import Chartsheet
 from openpyxl.worksheet._reader import WorksheetReader
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
+from properties import zip_parts
 
 warnings.filterwarnings("ignore")
 # openpyxl drops what merged cells hide, but it is in the file.
@@ -42,7 +43,7 @@ def reference(path):
         has_styles = any(b"cellXfs" in file.read(name) for name in file.namelist() if name.lower().endswith("styles.xml"))
     if normal := has_styles and normal_format(formulas):
         yield from ["", "== Normal format", normal]
-    yield from common.zip_parts(path)
+    yield from zip_parts(path)
 
 
 def workbook_xml(path, end="workbook.xml"):

@@ -4,8 +4,10 @@ import {
   findMainPart,
   linkedParts,
   listParts,
+  propertyLines,
   readOfficeTree,
   relationships,
+  section,
   withLabel,
 } from "../src/office.js";
 import { styleLines } from "../src/word-styles.js";
@@ -45,12 +47,8 @@ export default {
       yield `== ${TITLES[type]} (${part})`;
       yield* lines;
     }
-    const lines = styleLines(stylesRoot);
-    if (lines.length > 0) {
-      yield "";
-      yield "== Styles";
-      yield* lines;
-    }
+    yield* section("Styles", styleLines(stylesRoot));
+    yield* propertyLines(zip);
     yield* listParts(zip);
   },
 };
