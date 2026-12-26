@@ -98,7 +98,8 @@ export class Zip {
     const packed = bytes.subarray(start, start + entry.packedSize);
     const left = LIMITS.unpackedBytes - this.#unpacked;
     let content;
-    if (entry.method === 0) content = packed;
+    // Some programs say that a part is compressed and leave it empty.
+    if (entry.method === 0 || entry.packedSize === 0) content = packed;
     else if (entry.method === 8) content = inflate(packed, left, entry.name);
     else throw new Unreadable(`${entry.name} uses a compression that is not supported`);
     if (content.length > left) throw tooLarge();
