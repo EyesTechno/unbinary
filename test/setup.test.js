@@ -85,6 +85,30 @@ test("--dry-run writes nothing", async (t) => {
   assert.equal(existsSync(join(folder, ".git", "unbinary")), false);
 });
 
+test("status says if it is on, and if it needs a new setup", async (t) => {
+  const folder = makeRepository(t);
+  const off = { code: 1, out: 'It is off in this repository. To turn it on, use "setup".\n', error: "" };
+  assert.deepEqual(await run(folder, "status"), off);
+
+  await run(folder, "setup");
+  const on = await run(folder, "status");
+  assert.equal(on.code, 0);
+  assert.match(on.out, /^It is on in this repository, for .*\*\.docx/);
+  assert.match(on.out, /, the same as this one\n/);
+  assert.ok(on.out.includes(`${process.execPath.replaceAll("\\", "/")} ${process.version}\n`));
+
+  const program = join(folder, ".git", "unbinary");
+  writeFileSync(join(program, "bin", "node-path"), "/no/such/node\n");
+  assert.match((await run(folder, "status")).out, /\/no\/such\/node is not there\. It uses "node" instead, v\d/);
+  writeFileSync(join(program, "src", "cli.js"), "older");
+  const old = await run(folder, "status");
+  assert.equal(old.code, 1);
+  assert.match(old.out, /not the same version as this one\n[^]*use "setup" again\.\n$/);
+
+  await run(folder, "remove");
+  assert.deepEqual(await run(folder, "status"), off);
+});
+
 test("git diff still works when a file is damaged", async (t) => {
   const folder = makeRepository(t);
   await run(folder, "setup");
@@ -116,7 +140,7 @@ test("explains wrong uses", async (t) => {
   process.env.GIT_CEILING_DIRECTORIES = join(folder, "..");
   t.after(() => delete process.env.GIT_CEILING_DIRECTORIES);
   assert.deepEqual(await run(folder, "setup"), { code: 2, out: "", error: "This folder is not in a git repository.\n" });
-  for (const args of [["show"], ["other"], ["toString"], ["compare", "x"], ["show", "x", "--word-diff"], ["setup", "x"], ["remove", "--dry-run"], ["--wrong"]]) {
+  for (const args of [["show"], ["other"], ["toString"], ["compare", "x"], ["show", "x", "--word-diff"], ["setup", "x"], ["remove", "--dry-run"], ["status", "x"], ["--wrong"]]) {
     assert.equal((await run(folder, ...args)).code, 2, args.join(" "));
   }
   assert.equal((await run(folder)).code, 0);
