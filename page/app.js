@@ -1,6 +1,6 @@
 import { escapeUnsafe } from "../src/escape.js";
 import { make } from "./elements.js";
-import { NAMES, lang, setLang, t, translateReason, translateTitle } from "./i18n.js";
+import { NAMES, isEmbedded, lang, setLang, t, translateReason, translateTitle } from "./i18n.js";
 import { Stopped, ask, start, stop } from "./reader.js";
 import { reportCopy, reportPage } from "./report.js";
 import { makeRow } from "./rows.js";
@@ -347,6 +347,7 @@ $("lang").onchange = ({ target }) => {
   if (example) showExample(example);
   else if (files.before || files.after) compare();
 };
+document.documentElement.classList.toggle("embed", isEmbedded);
 showTexts();
 start();
 // To have them without a connection.
