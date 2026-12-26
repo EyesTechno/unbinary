@@ -6,8 +6,8 @@ import { loadFormats } from "../src/formats.js";
 const folder = (path) => new URL(`../${path}/`, import.meta.url);
 const namesIn = (path, end) =>
   readdirSync(folder(path))
-    .map((name) => name.slice(0, -end.length))
-    .sort();
+    .sort()
+    .map((name) => name.slice(0, -end.length));
 
 const formats = await loadFormats();
 

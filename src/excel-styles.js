@@ -1,12 +1,6 @@
+import { dateKind, NUMBER_FORMATS } from "./excel-dates.js";
 import { child, readOfficeTree } from "./office.js";
 
-// The formats that are not in the file, because every program knows them.
-const NUMBER_FORMATS = {
-  1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00", 12: "# ?/?", 13: "# ??/??",
-  14: "mm-dd-yy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss",
-  22: "m/d/yy h:mm", 37: "#,##0_);(#,##0)", 38: "#,##0_);[Red](#,##0)", 39: "#,##0.00_);(#,##0.00)", 40: "#,##0.00_);[Red](#,##0.00)",
-  45: "mm:ss", 46: "[h]:mm:ss", 47: "mmss.0", 48: "##0.0E+0", 49: "@",
-};
 const FONT_SWITCHES = { "s:b": "bold", "s:i": "italic", "s:strike": "strikethrough" };
 const SIDES = ["left", "right", "top", "bottom", "diagonal"];
 
@@ -166,10 +160,3 @@ export function color(element) {
 }
 
 const withTint = (shown, tint) => (Number(tint ?? 0) ? `${shown} tint ${Number(Number(tint).toFixed(3))}` : shown);
-
-function dateKind(format) {
-  // Only the part for positive numbers, without fixed text, colors and languages.
-  const code = format.replace(/"[^"]*"|\\.|_.|\*./g, "").split(";")[0];
-  if (/\[(h+|m+|s+)\]/i.test(code)) return "duration";
-  return /[dmhys]/i.test(code.replace(/\[[^\]]*\]|General/gi, "")) ? "date" : undefined;
-}

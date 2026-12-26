@@ -87,3 +87,95 @@ export const wordParts = (body, links = {}, parts = {}) => ({
 });
 
 export const makeWord = (...args) => makeZip(wordParts(...args));
+
+const SECTOR = 512;
+const pad = (bytes, size) => Buffer.concat([bytes, Buffer.alloc((size - (bytes.length % size)) % size)]);
+const numbers = (list) => {
+  const bytes = Buffer.alloc(list.length * 4);
+  list.forEach((value, index) => bytes.writeUInt32LE(value >>> 0, index * 4));
+  return bytes;
+};
+
+// Makes the container of the old Office files from { name: bytes }. With "folder/name", the stream goes in a folder.
+export function makeOle(streams) {
+  const [END, FREE] = [-2, -1];
+  const table = [];
+  const sectors = [];
+  const place = (bytes) => {
+    const start = sectors.length;
+    const count = Math.ceil(bytes.length / SECTOR);
+    for (let index = 0; index < count; index++) {
+      sectors.push(pad(bytes.subarray(index * SECTOR, (index + 1) * SECTOR), SECTOR));
+      table.push(index === count - 1 ? END : start + index + 1);
+    }
+    return count === 0 ? END : start;
+  };
+
+  const small = [];
+  const smallTable = [];
+  const entries = [{ name: "Root Entry", type: 5, child: FREE, right: FREE }];
+  const add = (parent, entry) => {
+    entries.push({ right: entries[parent].child, child: FREE, start: 0, size: 0, ...entry });
+    entries[parent].child = entries.length - 1;
+    return entries.length - 1;
+  };
+  const folders = new Map();
+  for (const [path, content] of Object.entries(streams)) {
+    const bytes = Buffer.from(content);
+    const [name, folder] = path.split("/").reverse();
+    if (folder && !folders.has(folder)) folders.set(folder, add(0, { name: folder, type: 1 }));
+    let start;
+    if (bytes.length >= 4096) start = place(bytes);
+    else {
+      start = smallTable.length;
+      const pieces = Math.ceil(bytes.length / 64);
+      for (let index = 0; index < pieces; index++) smallTable.push(index === pieces - 1 ? END : start + index + 1);
+      small.push(pad(bytes, 64));
+    }
+    add(folder ? folders.get(folder) : 0, { name, type: 2, start, size: bytes.length });
+  }
+  const all = Buffer.concat(small);
+  Object.assign(entries[0], { start: place(all), size: all.length });
+  const smallStart = place(numbers(smallTable));
+
+  const directory = entries.map(({ name, type, child, right, start, size }) => {
+    const entry = Buffer.alloc(128);
+    entry.write(name, "utf16le");
+    entry.writeUInt16LE(name.length * 2 + 2, 64);
+    entry[66] = type;
+    numbers([FREE, right, child]).copy(entry, 68);
+    numbers([start, size]).copy(entry, 116);
+    return entry;
+  });
+  const directoryStart = place(Buffer.concat(directory));
+  // The table has a place for itself, and here it always fits in the header.
+  const tableCount = Math.ceil((sectors.length + 109) / 128);
+  const tableStart = sectors.length;
+  for (let index = 0; index < tableCount; index++) table.push(-3);
+  while (table.length % 128) table.push(FREE);
+  const header = Buffer.alloc(SECTOR, 255);
+  Buffer.from("d0cf11e0a1b11ae1", "hex").copy(header);
+  header.fill(0, 8, 76);
+  [0x3e, 3, 0xfffe, 9, 6].forEach((value, index) => header.writeUInt16LE(value, 24 + index * 2));
+  numbers([tableCount, directoryStart, 0, 4096, smallStart, 1, END, 0]).copy(header, 44);
+  numbers(Array.from({ length: tableCount }, (_, index) => tableStart + index)).copy(header, 76);
+  return Buffer.concat([header, ...sectors, numbers(table)]);
+}
+
+// The stream with the properties of an old Office file, from { id: text } or a list of them for each part.
+export function makeProperties(...sets) {
+  const parts = sets.map(({ names = {}, ...values }) => {
+    const items = Object.entries({ 1: 1252, ...values }).map(([id, value]) => {
+      if (typeof value === "string") return [id, Buffer.concat([numbers([30, value.length + 1]), pad(Buffer.from(`${value}\0`, "latin1"), 4)])];
+      return [id, Buffer.concat([numbers([id === "1" ? 2 : 3]), numbers([value])])];
+    });
+    const list = Object.entries(names).flatMap(([id, name]) => [numbers([id, name.length + 1]), Buffer.from(`${name}\0`, "latin1")]);
+    if (list.length > 0) items.push([0, pad(Buffer.concat([numbers([list.length / 2]), ...list]), 4)]);
+    let at = 8 + items.length * 8;
+    const places = items.map(([id, bytes]) => [id, (at += bytes.length) - bytes.length]);
+    return Buffer.concat([numbers([at, items.length, ...places.flat()]), ...items.map(([, bytes]) => bytes)]);
+  });
+  let at = 28 + parts.length * 20;
+  const list = parts.map((part) => Buffer.concat([Buffer.alloc(16), numbers([(at += part.length) - part.length])]));
+  return Buffer.concat([Buffer.from([0xfe, 0xff, 0, 0]), Buffer.alloc(20), numbers([parts.length]), ...list, ...parts]);
+}
