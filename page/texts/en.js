@@ -56,6 +56,10 @@ export default {
   copied: "Copied.",
   notCopied: "The browser did not let the page copy. Download them instead.",
   download: "Download",
+  reportTitle: (before, after) => `Changes between ${before} and ${after}`,
+  fileEnd: "changes",
+  cut: (count) => `There are more changes. Only the first ${count.toLocaleString("en")} lines are here.`,
+  madeWith: "Made with",
 
   partsTitle: (count) => plural(count, "part inside the file is different", "parts inside the file are different"),
   partsText: "A Word, Excel or PowerPoint file is a package of small files. These changed too, for example by a new picture, a color or only by saving. A change that does not show above is in one of them.",

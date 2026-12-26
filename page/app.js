@@ -1,6 +1,7 @@
 import { escapeUnsafe } from "../src/escape.js";
 import { NAMES, lang, setLang, t, translateReason, translateTitle } from "./i18n.js";
 import { Stopped, ask, start, stop } from "./reader.js";
+import { reportCopy, reportPage } from "./report.js";
 
 const EQUAL_ROWS = 300;
 const MOST_SECTIONS = 6;
@@ -79,7 +80,7 @@ async function compare() {
   $("cancel").hidden = false;
   say(t.reading(names[0]));
   try {
-    const result = await ask("compare", { files: SIDES.map((side) => files[side].content), names }, ({ step, index }) =>
+    const result = await ask("compare", { files: SIDES.map((side) => files[side].content) }, ({ step, index }) =>
       say(step === "read" ? t.reading(names[index]) : t.comparing),
     );
     show(result, names);
@@ -101,7 +102,7 @@ function show(result, names) {
     const problems = result.problems.flatMap((problem, index) => (problem ? [t.unreadable(names[index], escapeUnsafe(translateReason(problem)))] : []));
     return say(problems.join(" "));
   }
-  const { rows, isLast, hasNumbers, sections, parts, diff } = result;
+  const { rows, isLast, hasNumbers, sections, parts } = result;
   if (rows.length === 0) {
     say(parts.length > 0 ? t.sameText : t.sameAll);
     if (parts.length > 0) $("result").append(showParts(parts, true));
@@ -111,14 +112,24 @@ function show(result, names) {
   const list = sections.slice(0, MOST_SECTIONS).map(([title, count]) => `${title ? escapeUnsafe(translateTitle(title)) : t.mainText} (${count})`);
   if (sections.length > MOST_SECTIONS) list.push(t.others(sections.length - MOST_SECTIONS));
   const answer = make("span", { role: "status" });
-  const table = make("div", { className: `diff ${hasNumbers ? "numbered" : ""}`, role: "group", ariaLabel: t.result });
+  const makeTable = () => make("div", { className: `diff ${hasNumbers ? "numbered" : ""}`, role: "group", ariaLabel: t.result });
+  const table = makeTable();
+  const where = `${t.where}: ${list.join(", ")}`;
+  // All the rows, also the ones that the page does not show yet.
+  const report = async (write) => {
+    const all = await askAll(table);
+    const whole = makeTable();
+    whole.append(...all.rows.map((row) => (row.kind === "gap" ? make("div", { className: "gap", textContent: t.equal(row.count) }) : makeRow(row))));
+    if (!all.isLast) whole.append(make("div", { className: "gap", textContent: t.cut(all.rows.length) }));
+    return write(t.reportTitle(...names), [t.changes(result), where], whole);
+  };
   $("result").append(
-    make("p", { className: "where", textContent: `${t.where}: ${list.join(", ")}` }),
+    make("p", { className: "where", textContent: where }),
     make(
       "div",
       { className: "buttons" },
-      make("button", { type: "button", textContent: t.copy, onclick: async () => (answer.textContent = (await copy(diff)) ? t.copied : t.notCopied) }),
-      make("button", { type: "button", textContent: t.download, onclick: () => download(diff, `${names[1].replace(/\.[^.]*$/, "")}.diff`) }),
+      make("button", { type: "button", textContent: t.copy, onclick: async () => (answer.textContent = (await copy(report(reportCopy))) ? t.copied : t.notCopied) }),
+      make("button", { type: "button", textContent: t.download, onclick: () => download(report(reportPage), `${names[1].replace(/\.[^.]*$/, "")}-${t.fileEnd}.html`) }),
       answer,
     ),
     make("h2", { className: "hidden", textContent: t.result }),
@@ -195,18 +206,30 @@ function makeGap({ from, count }, hasTitle) {
   return gap;
 }
 
-let isAsking = false;
+let asking;
 
 // Asks for more rows. Another question would stop the worker, which has the comparison, so there is only one at a time.
 async function askMore(action, values, use) {
-  if (isAsking) return;
-  isAsking = true;
+  if (asking) return;
+  asking = ask(action, values);
   try {
-    use(await ask(action, values));
+    use(await asking);
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
   } finally {
-    isAsking = false;
+    asking = undefined;
+  }
+}
+
+async function askAll(table) {
+  while (asking) await asking.catch(() => {});
+  // In the meantime, the person can have chosen other files.
+  if (!table.isConnected) throw new Stopped("replaced");
+  asking = ask("all");
+  try {
+    return await asking;
+  } finally {
+    asking = undefined;
   }
 }
 
@@ -234,19 +257,26 @@ function showParts(parts, isOpen) {
   );
 }
 
-async function copy(diff) {
+async function copy(report) {
   try {
-    // Safari only lets a page copy right after a click, so it gets the promise and not the text.
-    const text = diff.text().then((content) => new Blob([content], { type: "text/plain" }));
-    await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+    // Safari only lets a page copy right after a click, so it gets promises and not the texts.
+    const part = (type, name) => [type, report.then((parts) => new Blob([parts[name]], { type }))];
+    await navigator.clipboard.write([new ClipboardItem(Object.fromEntries([part("text/plain", "text"), part("text/html", "html")]))]);
     return true;
   } catch {
     return false;
   }
 }
 
-function download(diff, name) {
-  const url = URL.createObjectURL(diff);
+async function download(report, name) {
+  let content;
+  try {
+    content = await report;
+  } catch (error) {
+    if (error instanceof Stopped) return;
+    throw error;
+  }
+  const url = URL.createObjectURL(new Blob([content], { type: "text/html" }));
   make("a", { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

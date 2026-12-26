@@ -56,6 +56,10 @@ export default {
   copied: "Copiado.",
   notCopied: "El navegador no dejó copiar a la página. Puedes descargarlos.",
   download: "Descargar",
+  reportTitle: (before, after) => `Cambios entre ${before} y ${after}`,
+  fileEnd: "cambios",
+  cut: (count) => `Hay más cambios. Aquí solo están las primeras ${count.toLocaleString("es")} líneas.`,
+  madeWith: "Hecho con",
 
   partsTitle: (count) => plural(count, "parte de dentro del archivo es distinta", "partes de dentro del archivo son distintas"),
   partsText: "Un archivo de Word, Excel o PowerPoint es un paquete de archivos pequeños. Estos también cambiaron, por ejemplo por una imagen nueva, un color o solo por guardar. Un cambio que no se ve arriba está en uno de ellos.",
