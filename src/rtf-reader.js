@@ -278,9 +278,10 @@ export class Reader {
       this.properties[word] = "";
       return true;
     }
-    // The same text twice, and the second one in Unicode.
+    // The same text twice, and only the second one, inside "ud", is in Unicode.
     if (word === "upr") {
       state.isBeforeUnicode = !state.skipped;
+      state.skipped = true;
       return true;
     }
     if (word === "ud" && state.isBeforeUnicode) {

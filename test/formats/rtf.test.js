@@ -18,6 +18,11 @@ test("reads characters of other code pages and of Unicode", async (t) => {
   assert.deepEqual(await linesOf(t, body), ["“ñ” Мир 日\ufffd本ア € 😀ñn"]);
 });
 
+test("shows once the text that is also there for programs without Unicode", async (t) => {
+  const body = "Price: {\\upr{10 EUR}{\\*\\ud{10 \\u8364?}}} a month{\\footnote {\\upr{a\\par b}{\\*\\ud{\\u241?}}}}";
+  assert.deepEqual(await linesOf(t, body), ["Price: 10 € a month[footnote: ñ]"]);
+});
+
 test("shows lists, tables and links", async (t) => {
   const body = `{\\listtext 1.\\tab}\\ls1 One\\par\\pard{\\listtext a.\\tab}\\ilvl1 Two\\par\\pard
     \\trowd\\intbl A\\cell B\\par C\\cell\\row \\trowd\\intbl {\\listtext -}D\\cell\\cell\\row\\pard
