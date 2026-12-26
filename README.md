@@ -1,6 +1,6 @@
 # unbinary
 
-Readable `git diff` for Word, Excel, SQLite and property list files.
+Readable `git diff` for Office files, databases and other files that git calls binary. [All the formats](docs/formats).
 
 ```bash
 npx github:EyesTechno/unbinary setup

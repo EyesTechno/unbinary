@@ -6,7 +6,7 @@ import { convert } from "./convert.js";
 import { loadFormats } from "./formats.js";
 import { NotARepository, openGlobal, openRepository } from "./repository.js";
 
-const HELP = `Readable git diff for Word, Excel, SQLite and property list files.
+const HELP = `Readable git diff for Office files, databases and other files that git calls binary.
 
   unbinary setup                 Turn it on for the git repository in this folder
   unbinary remove                Turn it off again
