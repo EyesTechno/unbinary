@@ -51,7 +51,7 @@ All of them go after `npx github:EyesTechno/unbinary`.
 
 Setup only writes inside `.git`: a copy of the program, two settings in `config` and the list of files in `info/attributes`. It is not part of the commits, so each person sets up their own copy. To update, run it again, with the same `--only` if you used it.
 
-`setup --global` writes to your own git configuration and attributes file, and copies the program to `~/.local/share/unbinary`. If a repository has rules for these files in its `.gitattributes`, such as `*.docx binary`, git follows those. There, use `setup` without `--global`. `remove --global` undoes it, and `status --global` shows it.
+`setup --global` writes to your own git configuration and attributes file, and copies the program to `~/.local/share/unbinary`. If a repository has rules for these files in its `.gitattributes`, such as `*.docx binary`, git follows those. There, use `setup` without `--global`. The exception is `diff=astextplain`, which many repositories have and only works on Windows: `--global` makes it use unbinary on other systems. `remove --global` undoes it, and `status --global` shows it.
 
 For long paragraphs, `git diff --word-diff` marks just the words that changed. `git diff --no-textconv` skips unbinary once.
 

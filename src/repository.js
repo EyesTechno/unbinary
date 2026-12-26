@@ -10,6 +10,8 @@ const START = "# unbinary: start\n";
 const END = "# unbinary: end\n";
 const ONLY = "# setup --only";
 const SECTION = "diff.unbinary";
+// Many .gitattributes files have "*.docx diff=astextplain", which only Git for Windows defines.
+const WINDOWS_SETTING = "diff.astextplain.textconv";
 
 // The lines that git repeats after each "@@", here the name of the sheet, table or section.
 export const TITLE_PATTERN = "^== .*";
@@ -51,13 +53,23 @@ export function openGlobal(folder) {
     throw error.code === "ENOENT" ? new NotARepository("Git is not installed.") : error;
   }
   const path = join(program, "bin", "textconv.sh").replaceAll("\\", "/");
+  const script = `'${path.replaceAll("'", "'\\''")}'`;
+  const readWindowsSetting = (scope) => {
+    try {
+      return git("config", scope, "--get", WINDOWS_SETTING);
+    } catch {
+      return undefined;
+    }
+  };
+  const current = readWindowsSetting("--global") ?? readWindowsSetting("--system");
   return openPlace({
     git,
     scope: "--global",
     program,
     attributes,
     config: "git config --global",
-    script: `'${path.replaceAll("'", "'\\''")}'`,
+    script,
+    setsWindows: current === undefined || current === `sh ${script}`,
   });
 }
 
@@ -65,15 +77,16 @@ const runGitIn = (folder) => (...args) =>
   execFileSync("git", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).replace(/\r?\n$/, "");
 
 // Where setup writes: the copy of the program, the settings and the list of files.
-function openPlace({ git, scope, program, attributes, config, script }) {
+function openPlace({ git, scope, program, attributes, config, script, setsWindows = false }) {
   const settings = {
     [`${SECTION}.textconv`]: `sh ${script}`,
     [`${SECTION}.xfuncname`]: TITLE_PATTERN,
+    ...(setsWindows && { [WINDOWS_SETTING]: `sh ${script}` }),
   };
 
-  const isSetUp = () => {
+  const hasSettings = (name) => {
     try {
-      git("config", scope, "--get-regexp", "^diff\\.unbinary\\.");
+      git("config", scope, "--get-regexp", `^${name.replaceAll(".", "\\.")}(\\.|$)`);
       return true;
     } catch {
       return false;
@@ -104,7 +117,7 @@ function openPlace({ git, scope, program, attributes, config, script }) {
     // What git uses now, or undefined if it is not set up.
     status() {
       const { found, lines } = readAttributes(attributes);
-      if (!found || !isSetUp()) return undefined;
+      if (!found || !hasSettings(SECTION)) return undefined;
       const path = join(program, "bin", "node-path");
       return {
         extensions: lines.filter((line) => line !== ONLY).map(readExtension),
@@ -117,11 +130,12 @@ function openPlace({ git, scope, program, attributes, config, script }) {
     // Returns false if there was nothing to remove.
     remove() {
       const { before, after, found } = readAttributes(attributes);
-      const wasSetUp = isSetUp();
+      const wasSetUp = hasSettings(SECTION);
       if (!found && !wasSetUp && !existsSync(program)) return false;
       if (found && before + after === "") rmSync(attributes);
       else if (found) writeFileSync(attributes, before + after);
       if (wasSetUp) git("config", scope, "--remove-section", SECTION);
+      if (setsWindows && hasSettings(WINDOWS_SETTING)) git("config", scope, "--unset-all", WINDOWS_SETTING);
       rmSync(program, { recursive: true, force: true });
       return true;
     },

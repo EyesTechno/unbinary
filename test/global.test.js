@@ -26,7 +26,8 @@ function useHome(t) {
     HOME: home,
     USERPROFILE: home,
     GIT_CONFIG_GLOBAL: join(home, ".gitconfig"),
-    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_SYSTEM: join(home, "system"),
+    GIT_CONFIG_NOSYSTEM: undefined,
     XDG_CONFIG_HOME: undefined,
     XDG_DATA_HOME: undefined,
   };
@@ -98,4 +99,33 @@ test("the setup of a repository works on top of --global, also with its own attr
   assert.match(git(folder, "diff"), CHANGE);
   await run(folder, "remove");
   assert.match((await run(folder, "status")).out, /all your repositories/);
+});
+
+test("--global makes diff=astextplain work, unless the system already has it", async (t) => {
+  const home = useHome(t);
+  const folder = makeRepository(t);
+  writeFileSync(join(folder, ".gitattributes"), "*.docx diff=astextplain\n");
+  const windowsLines = () => readFileSync(join(home, ".gitconfig"), "utf8").match(/astextplain/g);
+  assert.match(git(folder, "diff"), /Binary files/);
+  await run(home, "setup", "--global");
+  await run(home, "setup", "--global");
+  assert.match(git(folder, "diff"), CHANGE);
+  await run(home, "remove", "--global");
+  assert.equal(windowsLines(), null);
+
+  writeFileSync(join(home, "system"), '[diff "astextplain"]\n\ttextconv = astextplain\n');
+  await run(home, "setup", "--global");
+  assert.equal(windowsLines(), null);
+  await run(home, "remove", "--global");
+
+  // What the user has stays too.
+  writeFileSync(join(home, "system"), "");
+  git(home, "config", "--global", "diff.astextplain.binary", "true");
+  await run(home, "setup", "--global");
+  await run(home, "remove", "--global");
+  assert.equal(git(home, "config", "--global", "--get-regexp", "astextplain"), "diff.astextplain.binary true\n");
+  git(home, "config", "--global", "diff.astextplain.textconv", "cat");
+  await run(home, "setup", "--global");
+  await run(home, "remove", "--global");
+  assert.equal(git(home, "config", "--global", "diff.astextplain.textconv"), "cat\n");
 });
