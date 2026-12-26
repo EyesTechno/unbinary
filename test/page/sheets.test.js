@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Comparison } from "../../page/comparison.js";
 import { Moves, readSheets } from "../../page/sheets.js";
+import { makeRandom } from "../helpers.js";
 
 const compare = (before, after, id = "excel") => new Comparison(...[before, after].map((lines) => ({ id, lines, parts: new Map() })));
 const count = ({ changed, added, removed }) => ({ changed, added, removed });
@@ -46,8 +47,7 @@ test("follows references with sheets, texts and other files in them", () => {
 
 // Inserts and removes rows as Excel does, with formulas that point anywhere, and checks that only these rows come out.
 test("only shows the rows that somebody changed, in random sheets", () => {
-  let seed = 7;
-  const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
+  const random = makeRandom(7);
   for (let round = 0; round < 500; round++) {
     const rows = Array.from({ length: 5 + random(25) }, (_, id) => ({ id: `r${round}x${id}`, targets: [] }));
     for (const row of rows) row.targets = [rows[random(rows.length)], rows[random(rows.length)], row];

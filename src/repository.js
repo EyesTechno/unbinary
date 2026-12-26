@@ -1,9 +1,20 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitIn } from "./git.js";
 
 const PROGRAM = fileURLToPath(new URL("../", import.meta.url));
 const COPIED = ["bin", "formats", "src", "package.json", "LICENSE"];
@@ -21,7 +32,7 @@ export class NotARepository extends Error {}
 
 // Everything it writes is inside the .git of the repository of this folder.
 export function openRepository(folder) {
-  const git = runGitIn(folder);
+  const git = gitIn(folder);
   let common;
   try {
     common = resolve(folder, git("rev-parse", "--git-common-dir"));
@@ -31,7 +42,7 @@ export function openRepository(folder) {
     if (error.stderr?.includes("safe.directory")) throw error;
     throw new NotARepository("This folder is not in a git repository.");
   }
-  return openPlace({
+  return new Place({
     git,
     scope: "--local",
     program: join(common, "unbinary"),
@@ -44,12 +55,13 @@ export function openRepository(folder) {
 
 // For all the repositories of the user.
 export function openGlobal(folder) {
-  const git = runGitIn(folder);
+  const git = gitIn(folder);
   // The settings that git uses in every repository can also be in other files that the one of the user includes, or in
   // the ones of the system. So this reads them all, from a place that is not in a repository.
   const env = { ...process.env };
   delete env.GIT_DIR;
-  const readSetting = (...args) => runGitIn(parse(homedir()).root, env)("config", ...args);
+  const gitOutside = gitIn(parse(homedir()).root, { env });
+  const readSetting = (...args) => gitOutside("config", ...args);
   // Git knows better than Node.js where the home folder is, above all on Windows.
   const findPath = (name, usual) => resolve(homedir(), readSetting("--type=path", "--default", usual, "--get", name));
   let program;
@@ -69,7 +81,7 @@ export function openGlobal(folder) {
   } catch {
     // Not set, as usual.
   }
-  return openPlace({
+  return new Place({
     git,
     scope: "--global",
     program,
@@ -80,74 +92,88 @@ export function openGlobal(folder) {
   });
 }
 
-const runGitIn = (folder, env = process.env) => (...args) =>
-  execFileSync("git", args, { cwd: folder, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).replace(/\r?\n$/, "");
-
 // Where setup writes: the copy of the program, the settings and the list of files.
-function openPlace({ git, scope, program, attributes, config, script, setsWindows = false }) {
-  const settings = {
-    [`${SECTION}.textconv`]: `sh ${script}`,
-    [`${SECTION}.xfuncname`]: TITLE_PATTERN,
-    ...(setsWindows && { [WINDOWS_SETTING]: `sh ${script}` }),
-  };
+class Place {
+  #git;
+  #scope;
+  #attributes;
+  #config;
+  #setsWindows;
+  // The settings of git, with their values.
+  #settings;
 
-  const hasSettings = (name) => {
+  constructor({ git, scope, program, attributes, config, script, setsWindows = false }) {
+    this.program = program;
+    this.#git = git;
+    this.#scope = scope;
+    this.#attributes = attributes;
+    this.#config = config;
+    this.#setsWindows = setsWindows;
+    this.#settings = {
+      [`${SECTION}.textconv`]: `sh ${script}`,
+      [`${SECTION}.xfuncname`]: TITLE_PATTERN,
+      ...(setsWindows && { [WINDOWS_SETTING]: `sh ${script}` }),
+    };
+  }
+
+  // What setup writes, to show it.
+  describe(extensions, only) {
+    const values = Object.entries(this.#settings).map(([name, value]) => `  ${name} = ${value}`);
+    const lines = attributeLines(extensions, only).map((line) => `  ${line}`);
+    return [this.program, "  a copy of this program", this.#config, ...values, this.#attributes, ...lines];
+  }
+
+  // The attributes go last, because they are what makes git use the rest.
+  setUp(extensions, only) {
+    const { before, after } = readAttributes(this.#attributes);
+    replaceProgram(this.program);
+    for (const [name, value] of Object.entries(this.#settings)) this.#configure("--replace-all", name, value);
+
+    const separator = before && !before.endsWith("\n") ? "\n" : "";
+    const lines = `${attributeLines(extensions, only).join("\n")}\n`;
+    mkdirSync(dirname(this.#attributes), { recursive: true });
+    writeFileSync(this.#attributes, `${before}${separator}${START}${lines}${END}${after}`, "latin1");
+  }
+
+  // What git uses now, or undefined if it is not set up.
+  status() {
+    const { found, lines } = readAttributes(this.#attributes);
+    if (!found || !this.#hasSettings(SECTION)) return undefined;
+    const path = join(this.program, "bin", "node-path");
+    return {
+      extensions: lines.filter((line) => line !== ONLY).map(readExtension),
+      only: lines.includes(ONLY),
+      node: existsSync(path) ? readFileSync(path, "utf8").trim() : "",
+      isCurrent: hasSameFiles(PROGRAM, this.program),
+    };
+  }
+
+  // Returns false if there was nothing to remove.
+  remove() {
+    const { before, after, found } = readAttributes(this.#attributes);
+    const wasSetUp = this.#hasSettings(SECTION);
+    if (!found && !wasSetUp && !existsSync(this.program)) return false;
+    // A link stays, because the file that it goes to can be in a repository of settings.
+    if (found && before + after === "" && !lstatSync(this.#attributes).isSymbolicLink()) rmSync(this.#attributes);
+    else if (found) writeFileSync(this.#attributes, before + after, "latin1");
+    if (wasSetUp) this.#configure("--remove-section", SECTION);
+    if (this.#setsWindows && this.#hasSettings(WINDOWS_SETTING)) this.#configure("--unset-all", WINDOWS_SETTING);
+    rmSync(this.program, { recursive: true, force: true });
+    return true;
+  }
+
+  #configure(...args) {
+    return this.#git("config", this.#scope, ...args);
+  }
+
+  #hasSettings(name) {
     try {
-      git("config", scope, "--get-regexp", `^${name.replaceAll(".", "\\.")}(\\.|$)`);
+      this.#configure("--get-regexp", `^${name.replaceAll(".", "\\.")}(\\.|$)`);
       return true;
     } catch {
       return false;
     }
-  };
-
-  return {
-    // What setup writes, to show it.
-    describe(extensions, only) {
-      const values = Object.entries(settings).map(([name, value]) => `  ${name} = ${value}`);
-      const lines = attributeLines(extensions, only).map((line) => `  ${line}`);
-      return [`${program}`, "  a copy of this program", config, ...values, attributes, ...lines];
-    },
-
-    // The attributes go last, because they are what makes git use the rest.
-    setUp(extensions, only) {
-      const { before, after } = readAttributes(attributes);
-      replaceProgram(program);
-      for (const [name, value] of Object.entries(settings)) git("config", scope, "--replace-all", name, value);
-
-      const separator = before && !before.endsWith("\n") ? "\n" : "";
-      mkdirSync(dirname(attributes), { recursive: true });
-      writeFileSync(attributes, `${before}${separator}${START}${attributeLines(extensions, only).join("\n")}\n${END}${after}`, "latin1");
-    },
-
-    // What git uses now, or undefined if it is not set up.
-    status() {
-      const { found, lines } = readAttributes(attributes);
-      if (!found || !hasSettings(SECTION)) return undefined;
-      const path = join(program, "bin", "node-path");
-      return {
-        extensions: lines.filter((line) => line !== ONLY).map(readExtension),
-        only: lines.includes(ONLY),
-        node: existsSync(path) ? readFileSync(path, "utf8").trim() : "",
-        isCurrent: hasSameFiles(PROGRAM, program),
-      };
-    },
-
-    // Returns false if there was nothing to remove.
-    remove() {
-      const { before, after, found } = readAttributes(attributes);
-      const wasSetUp = hasSettings(SECTION);
-      if (!found && !wasSetUp && !existsSync(program)) return false;
-      // A link stays, because the file that it goes to can be in a repository of settings.
-      if (found && before + after === "" && !lstatSync(attributes).isSymbolicLink()) rmSync(attributes);
-      else if (found) writeFileSync(attributes, before + after, "latin1");
-      if (wasSetUp) git("config", scope, "--remove-section", SECTION);
-      if (setsWindows && hasSettings(WINDOWS_SETTING)) git("config", scope, "--unset-all", WINDOWS_SETTING);
-      rmSync(program, { recursive: true, force: true });
-      return true;
-    },
-
-    program,
-  };
+  }
 }
 
 // Git may be using the old copy, and it can be the one that runs now. So it stays until the new one is complete.
@@ -177,28 +203,37 @@ const readExtension = (line) => line.split(" ")[0].slice(2).replace(/\[(.).\]/g,
 // What is around the lines that setup added. As latin1, which keeps every byte, because names can be in any encoding.
 // People and their editors can change the file, so a line that is not one of setup always stays.
 function readAttributes(path) {
-  const [before, after, lines] = [[], [], []];
+  const before = [];
+  const after = [];
+  const lines = [];
   let found = false;
   let isInside = false;
-  for (const line of (existsSync(path) ? readFileSync(path, "latin1") : "").match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+  const content = existsSync(path) ? readFileSync(path, "latin1") : "";
+  for (const line of content.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
     const text = line.trimEnd();
-    if (text === START.trimEnd()) found = isInside = true;
-    else if (isInside && text === END.trimEnd()) isInside = false;
+    if (text === START.trimEnd()) {
+      found = true;
+      isInside = true;
+    } else if (isInside && text === END.trimEnd()) isInside = false;
     else if (isInside && (text === ONLY || /^\*\.\S+ diff=unbinary$/.test(text))) lines.push(text);
     else (found ? after : before).push(line);
   }
   return { before: before.join(""), after: after.join(""), found, lines };
 }
 
+// The files that setup copies, except the one that it writes.
+function listFiles(folder) {
+  const names = COPIED.flatMap((name) => {
+    const path = join(folder, name);
+    if (!existsSync(path)) return [];
+    if (!statSync(path).isDirectory()) return [name];
+    return readdirSync(path).map((file) => join(name, file));
+  });
+  return names.filter((name) => name !== join("bin", "node-path")).sort();
+}
+
 // If the copy has the same files as the program that runs.
 function hasSameFiles(from, to) {
-  const listFiles = (folder) =>
-    COPIED.flatMap((name) => {
-      const path = join(folder, name);
-      if (!existsSync(path)) return [];
-      if (!statSync(path).isDirectory()) return [name];
-      return readdirSync(path).map((file) => join(name, file));
-    }).filter((name) => name !== join("bin", "node-path")).sort();
   const names = listFiles(from);
   return (
     names.join("\n") === listFiles(to).join("\n") &&

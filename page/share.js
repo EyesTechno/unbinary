@@ -1,5 +1,5 @@
-// Makes the pictures that chats and social networks show with a link to the page: the real result of its Word example. Run
-// it with e2e/server.js on, after a change in how the result looks.
+// Makes the pictures that chats and social networks show with a link to the page: the real result of its Word example.
+// Run it with e2e/server.js on, after a change in how the result looks.
 import { chromium } from "@playwright/test";
 import { folderOf } from "./head.js";
 import { TEXTS } from "./i18n.js";

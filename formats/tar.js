@@ -1,11 +1,14 @@
 import { isUtf8 } from "node:buffer";
 import { gunzipSync } from "node:zlib";
-import { sha256 } from "../src/checksum.js";
+import { checksum } from "../src/checksum.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
+import { compareTexts } from "../src/order.js";
 
 const BLOCK = 512;
 const LINKS = { 1: "same file as", 2: "link to" };
-const DEVICES = { 3: "character device", 4: "block device", 6: "pipe" };
+const KINDS = { 3: "character device", 4: "block device", 5: "folder", 6: "pipe" };
+// Links, devices and folders.
+const WITHOUT_CONTENT = /^[1-6]$/;
 
 export default {
   id: "tar",
@@ -26,7 +29,6 @@ export default {
 };
 
 const isGzip = (bytes) => bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[2] === 8;
-const checksum = (content) => `${content.length} bytes ${sha256(content).slice(0, 16)}`;
 
 function unpack(bytes) {
   try {
@@ -42,12 +44,13 @@ function* tarLines(bytes) {
   yield "== Files";
   if (comment) yield `Comment: ${comment}`;
   // The order depends on the disk of who made it. For a name that repeats, the last one is what counts.
-  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  for (const { name, mode, type, link, content, hasHoles } of entries) {
-    const file = `${checksum(content)}${hasHoles ? " without its holes" : ""}`;
-    const what = LINKS[type] ? `${LINKS[type]} ${link}` : (DEVICES[type] ?? (type === "5" ? "folder" : file));
-    yield `${name} ${mode} ${what}`;
-  }
+  entries.sort((a, b) => compareTexts(a.name, b.name));
+  for (const entry of entries) yield `${entry.name} ${entry.mode} ${describe(entry)}`;
+}
+
+function describe({ type, link, content, hasHoles }) {
+  if (LINKS[type]) return `${LINKS[type]} ${link}`;
+  return KINDS[type] ?? `${checksum(content)}${hasHoles ? " without its holes" : ""}`;
 }
 
 function readEntries(bytes) {
@@ -55,21 +58,15 @@ function readEntries(bytes) {
   let comment;
   // What some entries say about the next one, because it does not fit in its header.
   let next = {};
-  for (let at = 0; at + BLOCK <= bytes.length; ) {
+  let at = 0;
+  while (at + BLOCK <= bytes.length) {
     const header = bytes.subarray(at, at + BLOCK);
     if (header.every((byte) => byte === 0)) break;
     if (!isHeader(header)) throw damaged();
-    at += BLOCK;
     const type = header[156] === 0 ? "0" : String.fromCharCode(header[156]);
-    if (type === "S") {
-      // Files with holes can have more blocks here, which say where the holes are.
-      for (let more = header[482]; more; at += BLOCK) {
-        if (at + BLOCK > bytes.length) throw damaged();
-        more = bytes[at + 504];
-      }
-    }
-    const hasContent = !/^[1-6]$/.test(type);
-    const size = hasContent ? (next.size ?? number(header, 124, 12)) : 0;
+    at = type === "S" ? afterHoles(bytes, at) : at + BLOCK;
+
+    const size = WITHOUT_CONTENT.test(type) ? 0 : (next.size ?? number(header, 124, 12));
     if (!Number.isSafeInteger(size) || size < 0 || at + size > bytes.length) throw damaged();
     const content = bytes.subarray(at, at + size);
     at += Math.ceil(size / BLOCK) * BLOCK;
@@ -77,26 +74,42 @@ function readEntries(bytes) {
     if (type === "L") next.path = text(content);
     else if (type === "K") next.linkpath = text(content);
     else if (type === "x" || type === "X") Object.assign(next, readRecords(content));
-    else if (type === "g") ({ comment } = { comment, ...readRecords(content) });
+    else if (type === "g") comment = readRecords(content).comment ?? comment;
     else {
-      const isUstar = header.toString("latin1", 257, 263) === "ustar\0";
-      const prefix = isUstar ? text(header.subarray(345, 500)) : "";
-      const name = next.path ?? (prefix && `${prefix}/`) + text(header.subarray(0, 100));
-      entries.push({
-        // Only some programs put a "/" at the end of folders.
-        name: name.replace(/(?<=.)\/+$/, ""),
-        mode: (number(header, 100, 8) & 0o7777).toString(8).padStart(3, "0"),
-        // Very old programs only mark a folder with the end of its name.
-        type: type === "0" && name.endsWith("/") ? "5" : type,
-        link: next.linkpath ?? text(header.subarray(157, 257)),
-        content,
-        hasHoles: type === "S" || next.hasHoles,
-      });
+      entries.push(readEntry(header, type, content, next));
       if (entries.length > LIMITS.zipEntries) throw new Unreadable(`it has more than ${LIMITS.zipEntries} parts`);
       next = {};
     }
   }
   return { entries, comment };
+}
+
+// Files with holes can have more blocks after the header, which say where the holes are.
+function afterHoles(bytes, start) {
+  let at = start + BLOCK;
+  let hasMore = bytes[start + 482];
+  while (hasMore) {
+    if (at + BLOCK > bytes.length) throw damaged();
+    hasMore = bytes[at + 504];
+    at += BLOCK;
+  }
+  return at;
+}
+
+function readEntry(header, type, content, own) {
+  const isUstar = header.toString("latin1", 257, 263) === "ustar\0";
+  const prefix = isUstar ? text(header.subarray(345, 500)) : "";
+  const name = own.path ?? (prefix && `${prefix}/`) + text(header.subarray(0, 100));
+  return {
+    // Only some programs put a "/" at the end of folders.
+    name: name.replace(/(?<=.)\/+$/, ""),
+    mode: (number(header, 100, 8) & 0o7777).toString(8).padStart(3, "0"),
+    // Very old programs only mark a folder with the end of its name.
+    type: type === "0" && name.endsWith("/") ? "5" : type,
+    link: own.linkpath ?? text(header.subarray(157, 257)),
+    content,
+    hasHoles: type === "S" || own.hasHoles,
+  };
 }
 
 // The first block of each file has the sum of its own bytes, where the sum itself counts as spaces.

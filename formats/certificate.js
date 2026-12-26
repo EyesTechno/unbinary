@@ -1,4 +1,4 @@
-import { sha256 } from "../src/checksum.js";
+import { checksum, sha256, shorten } from "../src/checksum.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 
 const PEM_START = /^-----BEGIN ([A-Z\d .#-]+)-----[ \t]*\r?$/m;
@@ -95,8 +95,9 @@ function* pemLines(text) {
   const hasSecret = parts.some(({ label, text: around }) => isPrivate(label ?? around));
   for (const { text: around, label, content } of parts) {
     if (label) yield* blockLines(label, content);
-    else if (around.trim() && hasSecret) yield `Text that is not shown, because it can have the private key: ${checksum(around)}`;
-    else if (around.trim()) yield* around.replace(/^\s*\n|\s+$/g, "").split(/\r?\n/);
+    else if (around.trim() && hasSecret) {
+      yield `Text that is not shown, because it can have the private key: ${checksum(Buffer.from(around))}`;
+    } else if (around.trim()) yield* around.replace(/^\s*\n|\s+$/g, "").split(/\r?\n/);
   }
 }
 
@@ -107,7 +108,7 @@ function* blockLines(label, content) {
   const packed = content.replace(/\s+/g, "");
   if (isPrivate(label)) {
     yield `== ${label}`;
-    yield `Not shown: ${checksum(packed)}`;
+    yield `Not shown: ${checksum(Buffer.from(packed))}`;
     return;
   }
   const bytes = Buffer.from(packed, "base64");
@@ -118,8 +119,6 @@ function* blockLines(label, content) {
     yield checksum(bytes);
   }
 }
-
-const checksum = (content) => `${Buffer.byteLength(content)} bytes ${sha256(content).slice(0, 16)}`;
 
 function isCertificate(bytes) {
   return works(() => {
@@ -144,12 +143,13 @@ function* signedDataLines(bytes) {
   const [, wrapper] = childrenOf(read(bytes, 0));
   const parts = childrenOf(childrenOf(wrapper)[0]);
   const content = childrenOf(parts[2])[1];
-  const count = (tag) => parts.slice(3).filter((part) => part.tag === tag).reduce((sum, part) => sum + childrenOf(part).length, 0);
+  const itemsOf = (tag) => parts.slice(3).filter((part) => part.tag === tag).flatMap(childrenOf);
+  const lists = itemsOf(0xa1).length;
   yield "== Signed data";
   if (content) yield `Content: ${checksum(content.content)}`;
-  yield `Signatures: ${count(0x31)}`;
-  if (count(0xa1) > 0) yield `Revocation lists: ${count(0xa1)}`;
-  for (const { tag, raw } of parts.slice(3).filter((part) => part.tag === 0xa0).flatMap(childrenOf)) {
+  yield `Signatures: ${itemsOf(0x31).length}`;
+  if (lists > 0) yield `Revocation lists: ${lists}`;
+  for (const { tag, raw } of itemsOf(0xa0)) {
     if (tag === 0x30 && isCertificate(raw)) yield* certificateLines(raw);
     else yield `Certificate of another type: ${checksum(raw)}`;
   }
@@ -177,7 +177,7 @@ function* certificateLines(bytes) {
   yield `Serial number: ${serial.content.toString("hex")}`;
   yield `Valid from: ${from}`;
   yield `Valid until: ${to}`;
-  yield `Key: ${describeKey(key)}, sha256 ${sha256(key.raw).slice(0, 16)}`;
+  yield `Key: ${describeKey(key)}, sha256 ${shorten(sha256(key.raw))}`;
   yield `Signed with: ${named(ALGORITHMS, oid(childrenOf(algorithm)[0]))}`;
   for (const extension of extensions) yield* extensionLines(childrenOf(extension));
   yield `Fingerprint: sha256 ${sha256(certificate.raw)}`;
@@ -298,9 +298,11 @@ function time({ tag, content }) {
   const match = /^(\d{2}|\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?Z$/.exec(text);
   if (!match || match[1].length !== (tag === 0x17 ? 2 : 4)) return text;
   const [, year, month, day, hour, minute, second = "00"] = match;
-  const century = tag !== 0x17 ? "" : Number(year) >= 50 ? "19" : "20";
-  return `${century}${year}-${month}-${day}T${hour}:${minute}:${second}Z`;
+  return `${tag === 0x17 ? centuryOf(year) : ""}${year}-${month}-${day}T${hour}:${minute}:${second}Z`;
 }
+
+// Of a year with two digits.
+const centuryOf = (year) => (Number(year) >= 50 ? "19" : "20");
 
 function oid(element) {
   if (element?.tag !== 0x06 || element.content.length === 0) throw damaged();

@@ -5,9 +5,24 @@ import { say } from "../src/phrase.js";
 import { changesIn, FORMAT, WordFile } from "../src/word-binary.js";
 import { OldWordFormats } from "../src/word-old-formats.js";
 
-const HEADERS = [say`header of even pages`, say`header`, say`footer of even pages`, say`footer`, say`header of the first page`, say`footer of the first page`];
+const HEADERS = [
+  say`header of even pages`,
+  say`header`,
+  say`footer of even pages`,
+  say`footer`,
+  say`header of the first page`,
+  say`footer of the first page`,
+];
+const MARKS = [
+  { table: "footnoteMarks", label: "footnote", size: 2 },
+  { table: "endnoteMarks", label: "endnote", size: 2 },
+  { table: "commentMarks", label: "comment", size: 30 },
+];
 const PICTURE = "[picture]";
 const [CELL, LINE, PAGE, COLUMN] = ["\x07", "\x0b", "\x0c", "\x0e"];
+const [NO_BREAK_HYPHEN, OPTIONAL_HYPHEN] = ["\x1e", "\x1f"];
+// These two only mean something where the format of the text says so.
+const [PICTURE_SIGN, DRAWING_SIGN] = ["\x01", "\x08"];
 const [FIELD, RESULT, FIELD_END] = ["\x13", "\x14", "\x15"];
 
 export default {
@@ -44,7 +59,7 @@ class Document {
     this.#file = file;
     this.#styles = readStyles(file.table("styles"));
     this.#fonts = readFonts(file.table("fonts"));
-    for (const [table, label, size] of [["footnoteMarks", "footnote", 2], ["endnoteMarks", "endnote", 2], ["commentMarks", "comment", 30]]) {
+    for (const { table, label, size } of MARKS) {
       file.places(table, size).forEach(({ from }, index) => this.#marks.set(from, `[${label} ${index + 1}]`));
     }
     this.#sectionEnds = new Set(file.places("sections", 12).map(({ to }) => to - 1));
@@ -71,7 +86,8 @@ class Document {
   *headers() {
     // The first six are the lines between the text and the notes.
     for (const [index, lines] of this.#parts("headers")) {
-      if (index >= 6 && lines.some((line) => line.trim())) yield* withLabel(say`[${HEADERS[index % 6]}] `, lines);
+      if (index < 6 || !lines.some((line) => line.trim())) continue;
+      yield* withLabel(say`[${HEADERS[index % 6]}] `, lines);
     }
   }
 
@@ -101,7 +117,9 @@ class Document {
     // The first six are the lines between the text and the notes.
     const [first] = file.places("headers").slice(6);
     if (first) formats.read(Math.min(headers.to, headers.from + first.from), headers.to);
-    for (const name of ["footnotes", "endnotes", "boxes", "headerBoxes"]) formats.read(others[name].from, others[name].to);
+    for (const name of ["footnotes", "endnotes", "boxes", "headerBoxes"]) {
+      formats.read(others[name].from, others[name].to);
+    }
     return formats.lines();
   }
 
@@ -160,8 +178,7 @@ class Document {
     const fields = new Fields(this.#file, from, to);
     const tracked = new Tracked();
     for (const { text: letters, at: start, format, paragraphAt } of this.#file.runs(from, to)) {
-      const isSpecial = isOn(format, FORMAT.isSpecial);
-      const change = isOn(format, FORMAT.deleted) ? "deleted" : isOn(format, FORMAT.inserted) ? "inserted" : undefined;
+      const change = changeOf(format);
       const add = (part) => {
         if (part) text += tracked.next(change) + part;
       };
@@ -173,8 +190,9 @@ class Document {
           add(sign);
           continue;
         }
-        if (letter === "\r" || letter === CELL || (letter === PAGE && this.#sectionEnds.has(at))) {
-          yield { text: text + tracked.next(), end: letter, isPicture: isPicture && text === PICTURE, ...paragraphAt(index) };
+        if (this.#isParagraphEnd(letter, at)) {
+          const isOnlyPicture = isPicture && text === PICTURE;
+          yield { text: text + tracked.next(), end: letter, isPicture: isOnlyPicture, ...paragraphAt(index) };
           text = "";
           isPicture = false;
           last = undefined;
@@ -182,23 +200,30 @@ class Document {
         }
         last = () => paragraphAt(index);
         add(this.#marks.get(at));
-        if (letter === LINE || letter === PAGE || letter === COLUMN) add("\n");
-        else if (letter === "\x1e") add("\u2011");
-        // This one only shows where a word can be cut.
-        else if (letter === "\x1f") continue;
-        else if (format.has(FORMAT.symbol)) add(this.#symbol(format.get(FORMAT.symbol)));
-        else if (!isSpecial) add(letter);
-        else if (letter === "\x01") {
-          if (isOn(format, FORMAT.isData)) continue;
-          add(PICTURE);
-          isPicture = true;
-        }
-        else if (letter === "\x08") add("[drawing]");
-        // The others are marks of notes, or what Word fills in, such as the date.
-        else if (letter >= " ") add(letter);
+        const shown = this.#showLetter(letter, format);
+        add(shown);
+        if (shown === PICTURE) isPicture = true;
       }
     }
     if (last) yield { text: text + tracked.next(), end: "", ...last() };
+  }
+
+  #isParagraphEnd(letter, at) {
+    return letter === "\r" || letter === CELL || (letter === PAGE && this.#sectionEnds.has(at));
+  }
+
+  // Undefined for the ones that have nothing to show.
+  #showLetter(letter, format) {
+    if (letter === LINE || letter === PAGE || letter === COLUMN) return "\n";
+    if (letter === NO_BREAK_HYPHEN) return "\u2011";
+    // This one only shows where a word can be cut.
+    if (letter === OPTIONAL_HYPHEN) return undefined;
+    if (format.has(FORMAT.symbol)) return this.#symbol(format.get(FORMAT.symbol));
+    if (!isOn(format, FORMAT.isSpecial)) return letter;
+    if (letter === PICTURE_SIGN) return isOn(format, FORMAT.isData) ? undefined : PICTURE;
+    if (letter === DRAWING_SIGN) return "[drawing]";
+    // The others are marks of notes, or what Word fills in, such as the date.
+    return letter >= " " ? letter : undefined;
   }
 
   #symbol(value) {
@@ -219,6 +244,11 @@ class Document {
 // The highest bit says that it is not what the style says, which never has any of these.
 const isOn = (format, code) => ((format.get(code)?.[0] ?? 0) & 1) === 1;
 
+function changeOf(format) {
+  if (isOn(format, FORMAT.deleted)) return "deleted";
+  return isOn(format, FORMAT.inserted) ? "inserted" : undefined;
+}
+
 // How many tables a paragraph is in, one inside the other.
 function depthOf(format) {
   const depth = format.get(FORMAT.depth)?.readInt32LE(0);
@@ -226,15 +256,18 @@ function depthOf(format) {
   return isOn(format, FORMAT.inTable) ? 1 : 0;
 }
 
+const STARTS = { deleted: "[-", inserted: "{+" };
+const ENDS = { deleted: "-]", inserted: "+}" };
+
 // Puts the signs of tracked changes where they start and end.
 class Tracked {
   #open;
 
   next(change) {
     if (change === this.#open) return "";
-    const end = { deleted: "-]", inserted: "+}" }[this.#open] ?? "";
+    const end = ENDS[this.#open] ?? "";
     this.#open = change;
-    return end + ({ deleted: "[-", inserted: "{+" }[change] ?? "");
+    return end + (STARTS[change] ?? "");
   }
 }
 
@@ -273,7 +306,8 @@ class Fields {
   // The places come in order.
   isHidden(place) {
     while (this.#next < this.#hidden.length && this.#hidden[this.#next][0] < place) {
-      this.#end = Math.max(this.#end, this.#hidden[this.#next++][1]);
+      this.#end = Math.max(this.#end, this.#hidden[this.#next][1]);
+      this.#next++;
     }
     return place < this.#end;
   }
@@ -318,8 +352,11 @@ function readStyle(bytes, base) {
   const name = bytes.toString("utf16le", base + 2, from - 2);
   // First the changes for the paragraph, after a number, and then the ones for its words.
   const parts = [];
-  for (let at = from; at + 2 <= bytes.length && parts.length < 2; at += 2 + parts.at(-1).length + (parts.at(-1).length % 2)) {
-    parts.push(bytes.subarray(at + 2, at + 2 + bytes.readUInt16LE(at)));
+  for (let at = from; at + 2 <= bytes.length && parts.length < 2; ) {
+    const part = bytes.subarray(at + 2, at + 2 + bytes.readUInt16LE(at));
+    parts.push(part);
+    // Each one starts at an even place.
+    at += 2 + part.length + (part.length % 2);
   }
   const isParagraph = (kind & 15) === 1;
   const paragraph = new Map(isParagraph && parts[0] ? changesIn(parts[0].subarray(2)) : []);

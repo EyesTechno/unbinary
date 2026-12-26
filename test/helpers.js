@@ -42,6 +42,36 @@ export async function contentOf(t, bytes) {
   return lines.slice(0, end - 1);
 }
 
+// Numbers that look random, below a limit. They are the same in every run, so what fails once fails again.
+export function makeRandom(seed) {
+  let number = seed;
+  return (limit) => {
+    number = (number * 48271) % 2147483647;
+    return number % limit;
+  };
+}
+
+// The place where each of these parts starts, if the first one starts at `start` and they go one after another.
+export function placesOf(parts, start) {
+  let next = start;
+  return parts.map(({ length }) => {
+    const place = next;
+    next += length;
+    return place;
+  });
+}
+
+// What a command writes to its output and to its errors, as text.
+export function captureOutput() {
+  const output = { out: "", error: "" };
+  const makeStream = (name) => ({
+    write(text) {
+      output[name] += text;
+    },
+  });
+  return { output, streams: [makeStream("out"), makeStream("error")] };
+}
+
 // Makes a ZIP file from { name: text or bytes }, or from a list of [name, content] to repeat names.
 export function makeZip(parts, change = () => {}) {
   const files = [];
@@ -186,11 +216,14 @@ export function makeProperties(...sets) {
     });
     const list = Object.entries(names).flatMap(([id, name]) => [numbers([id, name.length + 1]), Buffer.from(`${name}\0`, "latin1")]);
     if (list.length > 0) items.push([0, pad(Buffer.concat([numbers([list.length / 2]), ...list]), 4)]);
-    let at = 8 + items.length * 8;
-    const places = items.map(([id, bytes]) => [id, (at += bytes.length) - bytes.length]);
-    return Buffer.concat([numbers([at, items.length, ...places.flat()]), ...items.map(([, bytes]) => bytes)]);
+    const contents = items.map(([, bytes]) => bytes);
+    const start = 8 + items.length * 8;
+    const places = placesOf(contents, start);
+    const size = start + Buffer.concat(contents).length;
+    const table = items.flatMap(([id], index) => [id, places[index]]);
+    return Buffer.concat([numbers([size, items.length, ...table]), ...contents]);
   });
-  let at = 28 + parts.length * 20;
-  const list = parts.map((part) => Buffer.concat([Buffer.alloc(16), numbers([(at += part.length) - part.length])]));
+  const places = placesOf(parts, 28 + parts.length * 20);
+  const list = places.map((place) => Buffer.concat([Buffer.alloc(16), numbers([place])]));
   return Buffer.concat([Buffer.from([0xfe, 0xff, 0, 0]), Buffer.alloc(20), numbers([parts.length]), ...list, ...parts]);
 }

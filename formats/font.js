@@ -1,5 +1,5 @@
 import { brotliDecompressSync, inflateSync } from "node:zlib";
-import { sha256 } from "../src/checksum.js";
+import { checksum } from "../src/checksum.js";
 import { damaged, eachCharacter, readTables, slice } from "../src/font-tables.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 
@@ -43,7 +43,6 @@ export default {
   },
 };
 
-const checksum = (content) => `${content.length} bytes ${sha256(content).slice(0, 16)}`;
 
 // Yields the tables of each font as a map from its tag to { content, packed }.
 function* readFonts(bytes) {

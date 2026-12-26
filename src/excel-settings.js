@@ -1,5 +1,5 @@
 import { quoted } from "./excel-rules.js";
-import { child, relationships } from "./office.js";
+import { child, isTrue, relationships } from "./office.js";
 import { list, say } from "./phrase.js";
 import { sortRanges } from "./sheet.js";
 
@@ -26,7 +26,6 @@ const PERMISSIONS = {
 };
 const LOCKS = { lockStructure: say`the list of sheets`, lockWindows: say`the windows`, lockRevision: say`the history of changes` };
 
-const isOn = (value) => value === "1" || value === "true";
 const hasPassword = ({ password, hashValue, workbookPassword, workbookHashValue }) =>
   Boolean(password || hashValue || workbookPassword || workbookHashValue);
 
@@ -40,7 +39,10 @@ export function frozenLine(rows, columns) {
 }
 
 export function* settingLines(elements, zip, sheet) {
-  const itemsOf = (name) => elements.filter((item) => item.name === name).flatMap(({ children }) => children.filter((item) => item.name));
+  const itemsOf = (name) => {
+    const found = elements.filter((item) => item.name === name);
+    return found.flatMap(({ children }) => children.filter((item) => item.name));
+  };
 
   const { xSplit, ySplit, state } = child(itemsOf("s:sheetViews")[0], "s:pane")?.attributes ?? {};
   // The others are only split, and each half still moves.
@@ -50,18 +52,25 @@ export function* settingLines(elements, zip, sheet) {
   }
 
   for (const { name, attributes } of elements) {
-    if (name !== "s:sheetProtection" || !isOn(attributes.sheet)) continue;
-    const allowed = Object.entries(PERMISSIONS)
-      .filter(([key, [, normal]]) => (attributes[key] === undefined ? normal : !isOn(attributes[key])))
-      .map(([, [label]]) => label);
-    yield say`[protected] ${passwordNote(attributes)}, allows to ${list(allowed) || say`do nothing`}`;
+    if (name !== "s:sheetProtection" || !isTrue(attributes.sheet)) continue;
+    const allowed = list(permissionsOf(attributes)) || say`do nothing`;
+    yield say`[protected] ${passwordNote(attributes)}, allows to ${allowed}`;
   }
   for (const { name, attributes } of itemsOf("s:protectedRanges")) {
     if (name !== "s:protectedRange") continue;
-    yield say`[can edit ${sortRanges((attributes.sqref ?? "").split(/\s+/)).join(" ")}] ${attributes.name ?? say`(no name)`}, ${passwordNote(attributes)}`;
+    const cells = sortRanges((attributes.sqref ?? "").split(/\s+/)).join(" ");
+    yield say`[can edit ${cells}] ${attributes.name ?? say`(no name)`}, ${passwordNote(attributes)}`;
   }
 
   yield* linkLines(itemsOf("s:hyperlinks"), relationships(zip, sheet));
+}
+
+// The file says what is locked, and not what is allowed.
+function permissionsOf(attributes) {
+  const allowed = Object.entries(PERMISSIONS).filter(([key, [, normal]]) =>
+    attributes[key] === undefined ? normal : !isTrue(attributes[key]),
+  );
+  return allowed.map(([, [label]]) => label);
 }
 
 function linkLines(items, links) {
@@ -74,7 +83,7 @@ function linkLines(items, links) {
     const link = id === undefined ? undefined : byId.get(id);
     const target = link?.url ?? link?.part ?? "";
     // A place in this file, or in the one that it links to.
-    const place = location ? (target ? `#${location}` : location) : "";
+    const place = target && location ? `#${location}` : (location ?? "");
     if (!lines.has(ref)) lines.set(ref, []);
     const line = say`[link ${ref}] ${target + place || say`(its target is missing)`}`;
     lines.get(ref).push(tooltip ? say`${line}, message ${quoted(tooltip)}` : line);
@@ -84,7 +93,7 @@ function linkLines(items, links) {
 
 // What the protection of the whole workbook locks, from its element.
 export function workbookLocks(attributes) {
-  const locked = Object.entries(LOCKS).filter(([key]) => isOn(attributes[key]));
+  const locked = Object.entries(LOCKS).filter(([key]) => isTrue(attributes[key]));
   if (locked.length === 0) return [];
   return [say`Locked: ${list(locked.map(([, label]) => label))}, ${passwordNote(attributes)}`];
 }

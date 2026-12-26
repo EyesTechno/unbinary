@@ -2,7 +2,17 @@ import { Decoder } from "../src/encoding.js";
 import { Unreadable } from "../src/limits.js";
 
 const MAGIC = 0x950412de;
-const ESCAPES = { "\n": "\\n", "\t": "\\t", "\r": "\\r", "\b": "\\b", "\f": "\\f", "\v": "\\v", "\x07": "\\a", '"': '\\"', "\\": "\\\\" };
+const ESCAPES = {
+  "\n": "\\n",
+  "\t": "\\t",
+  "\r": "\\r",
+  "\b": "\\b",
+  "\f": "\\f",
+  "\v": "\\v",
+  "\x07": "\\a",
+  '"': '\\"',
+  "\\": "\\\\",
+};
 
 export default {
   id: "mo",
@@ -13,11 +23,12 @@ export default {
 
   // The same text as `msgunfmt --no-wrap --force-po`, which is what a .po file has without its comments.
   *lines({ bytes }) {
-    const { messages, special } = readMessages(bytes);
+    const file = new MessagesFile(bytes);
+    const messages = file.messages();
     const header = messages.find(({ id }) => id.length === 0)?.text.toString("latin1") ?? "";
     const decoder = decoderFor(/^content-type:.*charset=([\w.:-]+)/im.exec(header)?.[1] ?? "utf-8");
     let isFirst = true;
-    for (const { id, text, isSpecial } of concat(messages, special)) {
+    for (const { id, text, isSpecial } of concat(messages, file.special())) {
       // Files without any translation have an empty one.
       if (id.length + text.length === 0) continue;
       if (!isFirst) yield "";
@@ -41,57 +52,83 @@ function* concat(...lists) {
   for (const list of lists) yield* list;
 }
 
-function readMessages(bytes) {
-  const little = bytes.readUInt32LE(0) === MAGIC;
-  const u32 = (at) => {
-    if (at + 4 > bytes.length) throw damaged();
-    return little ? bytes.readUInt32LE(at) : bytes.readUInt32BE(at);
-  };
-  if (u32(4) >>> 16 > 1) throw new Unreadable("it is from a version of gettext that unbinary does not know");
-  const [count, ids, texts] = [u32(8), u32(12), u32(16)];
-  const read = (at) => {
-    const [size, from] = [u32(at), u32(at + 4)];
-    if (from + size > bytes.length) throw damaged();
-    return bytes.subarray(from, from + size);
-  };
-  const messages = readList(count, (index) => ({ id: read(ids + index * 8), text: read(texts + index * 8) }));
-  if ((u32(4) & 0xffff) === 0) return { messages, special: [] };
+const END_OF_PIECES = 0xffffffff;
+
+class MessagesFile {
+  #bytes;
+  #isLittle;
+
+  constructor(bytes) {
+    this.#bytes = bytes;
+    this.#isLittle = bytes.readUInt32LE(0) === MAGIC;
+    if (this.#number(4) >>> 16 > 1) {
+      throw new Unreadable("it is from a version of gettext that unbinary does not know");
+    }
+  }
+
+  #number(at) {
+    if (at + 4 > this.#bytes.length) throw damaged();
+    return this.#isLittle ? this.#bytes.readUInt32LE(at) : this.#bytes.readUInt32BE(at);
+  }
+
+  #part(from, size) {
+    if (from + size > this.#bytes.length) throw damaged();
+    return this.#bytes.subarray(from, from + size);
+  }
+
+  // Each text is in a list, with its size and its place.
+  #text(at) {
+    return this.#part(this.#number(at + 4), this.#number(at));
+  }
+
+  #checkLength(length) {
+    if (length > this.#bytes.length / 4) throw damaged();
+  }
+
+  messages() {
+    const count = this.#number(8);
+    const ids = this.#number(12);
+    const texts = this.#number(16);
+    this.#checkLength(count);
+    return Array.from({ length: count }, (_, index) => ({
+      id: this.#text(ids + index * 8),
+      text: this.#text(texts + index * 8),
+    }));
+  }
 
   // Messages with parts such as "PRIu64", whose text is other on each system. They go between "<" and ">".
-  const parts = readList(u32(28), (index) => read(u32(32) + index * 8));
-  const join = (at) => {
-    let from = u32(at);
+  // They come one at a time, because all of them can point to the same long text, which would fill the memory.
+  *special() {
+    const minorVersion = this.#number(4) & 0xffff;
+    if (minorVersion === 0) return;
+    const partCount = this.#number(28);
+    this.#checkLength(partCount);
+    const parts = Array.from({ length: partCount }, (_, index) => this.#text(this.#number(32) + index * 8));
+    const count = this.#number(36);
+    this.#checkLength(count);
+    for (let index = 0; index < count; index++) {
+      const id = this.#number(this.#number(40) + index * 4);
+      const text = this.#number(this.#number(44) + index * 4);
+      yield { id: this.#join(id, parts), text: this.#join(text, parts), isSpecial: true };
+    }
+  }
+
+  // After where a text starts, there is the size of each of its pieces and the number of the part that goes after it.
+  #join(at, parts) {
     const pieces = [];
+    let from = this.#number(at);
     for (let pair = at + 4; ; pair += 8) {
-      const size = u32(pair);
-      const part = u32(pair + 4);
-      if (from + size > bytes.length) throw damaged();
-      pieces.push(bytes.subarray(from, from + size));
+      const size = this.#number(pair);
+      const part = this.#number(pair + 4);
+      pieces.push(this.#part(from, size));
       from += size;
       // The last piece has a zero at the end.
-      if (part === 0xffffffff) return Buffer.concat(pieces).subarray(0, -1);
+      if (part === END_OF_PIECES) return Buffer.concat(pieces).subarray(0, -1);
       if (!parts[part]) throw damaged();
       const name = parts[part].toString("latin1").replace(/\0$/, "");
       // The "I" is a flag of the C library of Linux, and not the name of a type.
       pieces.push(Buffer.from(name === "I" ? name : `<${name}>`));
     }
-  };
-  // One at a time, because all of them can point to the same long text, which would fill the memory.
-  function* special() {
-    checkLength(u32(36));
-    for (let index = 0; index < u32(36); index++) {
-      yield { id: join(u32(u32(40) + index * 4)), text: join(u32(u32(44) + index * 4)), isSpecial: true };
-    }
-  }
-  return { messages, special: special() };
-
-  function checkLength(length) {
-    if (length > bytes.length / 4) throw damaged();
-  }
-
-  function readList(length, readItem) {
-    checkLength(length);
-    return Array.from({ length }, (_, index) => readItem(index));
   }
 }
 
@@ -110,7 +147,8 @@ function cut(bytes, byte) {
 }
 
 function* entry(keyword, text) {
-  const lines = text.split(/(?<=\n)/).map((line) => `"${line.replace(/[\n\t\r\b\f\v\x07"\\]/g, (character) => ESCAPES[character])}"`);
+  const escape = (line) => line.replace(/[\n\t\r\b\f\v\x07"\\]/g, (character) => ESCAPES[character]);
+  const lines = text.split(/(?<=\n)/).map((line) => `"${escape(line)}"`);
   if (lines.length === 1) yield `${keyword} ${lines[0]}`;
   else yield* [`${keyword} ""`, ...lines];
 }

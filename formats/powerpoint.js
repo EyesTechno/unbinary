@@ -20,6 +20,7 @@ const TITLES = new Set(["title", "ctrTitle"]);
 // PowerPoint writes these again on its own, for example in all the slides after a new one.
 const SLIDE_NUMBER = "[slide number]";
 const DATE = "[date]";
+const COMMENTS = { "p:cm": say`[comment]`, "p188:cm": say`[comment]`, "p188:reply": say`[reply]` };
 
 export default {
   id: "powerpoint",
@@ -175,13 +176,15 @@ function readAuthors(zip, links) {
 function* commentLines(element, authors) {
   for (const item of element.children) {
     if (typeof item === "string") continue;
-    const kind = { "p:cm": say`[comment]`, "p188:cm": say`[comment]`, "p188:reply": say`[reply]` }[item.name];
-    if (kind) {
-      const label = say`${kind} ${authors.get(item.attributes.authorId) ?? ""}: `;
-      const old = child(item, "p:text");
-      const body = child(item, "p188:txBody");
-      yield* withLabel(label, old ? old.children.join("").split("\n") : body ? paragraphs(body, []) : []);
-    }
+    const kind = COMMENTS[item.name];
+    if (kind) yield* withLabel(say`${kind} ${authors.get(item.attributes.authorId) ?? ""}: `, commentText(item));
     yield* commentLines(item, authors);
   }
+}
+
+function commentText(comment) {
+  const old = child(comment, "p:text");
+  if (old) return old.children.join("").split("\n");
+  const body = child(comment, "p188:txBody");
+  return body ? paragraphs(body, []) : [];
 }

@@ -2,19 +2,23 @@
 // for it this text was removed in one place and is new in the other one.
 
 // Takes the items of the two files, lines or words, and which of them have no partner. Finds the runs of items that are
-// only once on each side, at least `size` equal ones in a row. Then each run grows while isAlike(index, new index), and it
-// counts if isEnough(index, count). Returns for each item its partner, or -1, on both sides.
+// only once on each side, at least `size` equal ones in a row. Then each run grows while isAlike(index, new index), and
+// it counts if isEnough(index, count). Returns for each item its partner, or -1, on both sides.
 export function findMoved(before, after, isAlone, isNewAlone, { size, isAlike, isEnough }) {
-  const [partners, newPartners] = [new Int32Array(before.length).fill(-1), new Int32Array(after.length).fill(-1)];
-  const [places, newPlaces] = [placesOf(before, isAlone, size), placesOf(after, isNewAlone, size)];
-  for (const [text, start] of places) {
+  const partners = new Int32Array(before.length).fill(-1);
+  const newPartners = new Int32Array(after.length).fill(-1);
+  const newPlaces = placesOf(after, isNewAlone, size);
+  for (const [text, start] of placesOf(before, isAlone, size)) {
     const newStart = newPlaces.get(text) ?? -1;
     if (start === -1 || newStart === -1 || partners[start] !== -1 || newPartners[newStart] !== -1) continue;
     const isFree = (offset) => {
-      const [index, other] = [start + offset, newStart + offset];
-      return isAlone(index) && isNewAlone(other) && partners[index] === -1 && newPartners[other] === -1 && isAlike(index, other);
+      const index = start + offset;
+      const other = newStart + offset;
+      if (partners[index] !== -1 || newPartners[other] !== -1) return false;
+      return isAlone(index) && isNewAlone(other) && isAlike(index, other);
     };
-    let [from, to] = [0, 1];
+    let from = 0;
+    let to = 1;
     while (isFree(from - 1)) from--;
     while (isFree(to)) to++;
     if (!isEnough(start + from, to - from)) continue;

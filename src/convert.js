@@ -1,13 +1,12 @@
 import { execFile } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { closeSync, openSync, readSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { closeSync, openSync, readSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { describeBytes } from "./checksum.js";
 import { followPointer } from "./lfs.js";
 import { LIMITS } from "./limits.js";
+import { removeFolder, temporaryPath } from "./temporary.js";
 
 const CHILD = new URL("child.js", import.meta.url);
 const SLOW = (seconds) => `it took more than ${seconds} seconds`;
@@ -18,9 +17,10 @@ const DAMAGED = "it is damaged";
 // `folder` and `allows` are for files of Git LFS, as in lfs.js, and `signal` stops it.
 export async function convert(name, limits = {}, { folder: repository, allows, signal } = {}) {
   const path = followPointer(name, repository, allows);
-  const folder = join(tmpdir(), `unbinary-${randomUUID()}`);
+  // The other process makes it, only if it needs one.
+  const folder = temporaryPath();
   const { text, problem } = await run({ path, folder, limits }, { ...LIMITS, ...limits }, signal);
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+  removeFolder(folder);
   signal?.throwIfAborted();
 
   if (!problem) return { text };
@@ -33,10 +33,11 @@ const run = process.versions.electron ? runWorker : runChild;
 
 // Another process can be stopped at any point if a file takes too much time or memory, even in native code.
 function runChild(request, { seconds, memoryMegabytes }, signal) {
-  const args = [`--max-old-space-size=${memoryMegabytes}`, "--disable-warning=ExperimentalWarning", fileURLToPath(CHILD)];
+  const flags = [`--max-old-space-size=${memoryMegabytes}`, "--disable-warning=ExperimentalWarning"];
+  const args = [...flags, fileURLToPath(CHILD), JSON.stringify(request)];
   const options = { timeout: seconds * 1000, killSignal: "SIGKILL", maxBuffer: Infinity, windowsHide: true, signal };
   return new Promise((resolve) => {
-    execFile(process.execPath, [...args, JSON.stringify(request)], options, (error, stdout, stderr) => {
+    execFile(process.execPath, args, options, (error, stdout, stderr) => {
       if (!error) resolve({ text: stdout });
       else if (error.killed) resolve({ problem: SLOW(seconds) });
       else if (stderr.includes("out of memory")) resolve({ problem: HEAVY });
@@ -49,7 +50,8 @@ function runChild(request, { seconds, memoryMegabytes }, signal) {
 export function runWorker(request, { seconds, memoryMegabytes }, signal) {
   return new Promise((resolve) => {
     let result = { problem: DAMAGED };
-    const worker = new Worker(CHILD, { workerData: request, resourceLimits: { maxOldGenerationSizeMb: memoryMegabytes } });
+    const resourceLimits = { maxOldGenerationSizeMb: memoryMegabytes };
+    const worker = new Worker(CHILD, { workerData: request, resourceLimits });
     const stop = (problem) => {
       result = { problem };
       worker.terminate();
@@ -61,8 +63,12 @@ export function runWorker(request, { seconds, memoryMegabytes }, signal) {
     const cancel = () => worker.terminate();
     signal?.addEventListener("abort", cancel);
     if (signal?.aborted) cancel();
-    worker.once("message", ({ text, problem }) => (result = text === undefined ? { problem: problem || DAMAGED } : { text }));
-    worker.once("error", ({ code }) => code === "ERR_WORKER_OUT_OF_MEMORY" && (result = { problem: HEAVY }));
+    worker.once("message", ({ text, problem }) => {
+      result = text === undefined ? { problem: problem || DAMAGED } : { text };
+    });
+    worker.once("error", ({ code }) => {
+      if (code === "ERR_WORKER_OUT_OF_MEMORY") result = { problem: HEAVY };
+    });
     worker.once("exit", () => {
       clearTimeout(time);
       clearInterval(memory);
@@ -79,7 +85,12 @@ function describeFile(path) {
   const file = openSync(path, "r");
   let size = 0;
   try {
-    for (let read; (read = readSync(file, buffer)) > 0; size += read) hash.update(buffer.subarray(0, read));
+    let read = readSync(file, buffer);
+    while (read > 0) {
+      hash.update(buffer.subarray(0, read));
+      size += read;
+      read = readSync(file, buffer);
+    }
   } finally {
     closeSync(file);
   }

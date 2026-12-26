@@ -32,10 +32,13 @@ const actions = {
       tell({ step: "read", index });
       sides.push(problem ? { problem } : readFile(bytes, formats));
     }
-    if (sides.some(({ problem }) => problem)) return { kind: "unreadable", problems: sides.map(({ problem }) => problem) };
+    if (sides.some(({ problem }) => problem)) {
+      return { kind: "unreadable", problems: sides.map(({ problem }) => problem) };
+    }
     tell({ step: "compare" });
     comparison = new Comparison(...sides, phrases);
-    return { kind: "compared", ...comparison.summary(), hasNumbers: comparison.hasNumbers, parts: comparison.parts, looks: comparison.looks, tracked: comparison.tracked, ...comparison.next(ROWS) };
+    const { hasNumbers, parts, looks, tracked } = comparison;
+    return { kind: "compared", ...comparison.summary(), hasNumbers, parts, looks, tracked, ...comparison.next(ROWS) };
   },
   more: () => comparison.next(ROWS),
   all: () => comparison.first(MOST_ROWS),

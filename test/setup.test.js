@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { join } from "node:path";
 import { test } from "node:test";
 import { main } from "../src/cli.js";
-import { makeWord, temporaryFolder } from "./helpers.js";
+import { captureOutput, makeWord, temporaryFolder } from "./helpers.js";
 
 const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
 
@@ -28,8 +28,8 @@ function makeRepository(t) {
 }
 
 async function run(folder, ...args) {
-  const output = { out: "", error: "" };
-  const code = await main(args, { write: (text) => (output.out += text) }, { write: (text) => (output.error += text) }, folder);
+  const { output, streams } = captureOutput();
+  const code = await main(args, ...streams, folder);
   return { code, ...output };
 }
 

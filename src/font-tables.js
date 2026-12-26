@@ -34,26 +34,35 @@ export function eachCharacter(bytes, add, names = CHARACTER_LISTS) {
 function readList(list, add) {
   const format = list.readUInt16BE(0);
   if (format === 0) {
-    for (let code = 0; code < 256; code++) if (list.readUInt8(6 + code) !== 0) add(code, code, list.readUInt8(6 + code));
+    for (let code = 0; code < 256; code++) {
+      const glyph = list.readUInt8(6 + code);
+      if (glyph !== 0) add(code, code, glyph);
+    }
   } else if (format === 4) readSegments(list, add);
   else if (format === 6) {
-    const [first, count] = [list.readUInt16BE(6), list.readUInt16BE(8)];
+    const first = list.readUInt16BE(6);
+    const count = list.readUInt16BE(8);
     for (let index = 0; index < count; index++) {
       const glyph = list.readUInt16BE(10 + index * 2);
       if (glyph !== 0) add(first + index, first + index, glyph);
     }
-  } else if (format === 12 || format === 13) {
-    const count = list.readUInt32BE(12);
-    let previous = -1;
-    for (let at = 16; at < 16 + count * 12; at += 12) {
-      const [first, last, glyph] = [list.readUInt32BE(at), list.readUInt32BE(at + 4), list.readUInt32BE(at + 8)];
-      if (first <= previous || last < first) throw damaged();
-      previous = last;
-      // The first glyph is the box for characters that are missing.
-      if (glyph !== 0) add(first, last, glyph);
-      else if (format === 12 && last > first) add(first + 1, last, 1);
-    }
-  } else throw new Unreadable(`its list of characters is of type ${format}, which is not supported`);
+  } else if (format === 12 || format === 13) readGroups(list, format, add);
+  else throw new Unreadable(`its list of characters is of type ${format}, which is not supported`);
+}
+
+function readGroups(list, format, add) {
+  const count = list.readUInt32BE(12);
+  let previous = -1;
+  for (let at = 16; at < 16 + count * 12; at += 12) {
+    const first = list.readUInt32BE(at);
+    const last = list.readUInt32BE(at + 4);
+    const glyph = list.readUInt32BE(at + 8);
+    if (first <= previous || last < first) throw damaged();
+    previous = last;
+    // The first glyph is the box for characters that are missing.
+    if (glyph !== 0) add(first, last, glyph);
+    else if (format === 12 && last > first) add(first + 1, last, 1);
+  }
 }
 
 function readSegments(list, add) {
@@ -69,8 +78,12 @@ function readSegments(list, add) {
     if (first <= previous) throw damaged();
     previous = last;
     for (let code = first; code <= last && code < 0xffff; code++) {
-      const from = place + offset + (code - first) * 2;
-      let glyph = offset === 0 || offset === 0xffff ? code : from + 2 <= list.length ? list.readUInt16BE(from) : 0;
+      // Without a list of its own, the glyph is at a fixed distance from the code.
+      let glyph = code;
+      if (offset !== 0 && offset !== 0xffff) {
+        const from = place + offset + (code - first) * 2;
+        glyph = from + 2 <= list.length ? list.readUInt16BE(from) : 0;
+      }
       if (offset === 0 || glyph !== 0) glyph = (glyph + change) & 0xffff;
       if (glyph !== 0) add(code, code, glyph);
     }

@@ -1,4 +1,4 @@
-import { sha256 } from "./checksum.js";
+import { checksum } from "./checksum.js";
 import { Decoder } from "./encoding.js";
 import { LIMITS, Unreadable } from "./limits.js";
 import { section } from "./office.js";
@@ -167,10 +167,8 @@ const damaged = () => new Unreadable("its container is damaged");
 
 // Every stream with its checksum. Images, macros and formats only show up here.
 export function* listStreams(ole) {
-  yield* section("Parts", ole.names.map((name) => {
-    const content = ole.read(name);
-    return `${name} ${content.length} bytes ${sha256(content).slice(0, 16)}`;
-  }));
+  const lines = ole.names.map((name) => `${name} ${checksum(ole.read(name))}`);
+  yield* section("Parts", lines);
 }
 
 const CODE_PAGES = {

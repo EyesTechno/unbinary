@@ -30,9 +30,9 @@ test("leaves the documents to their own formats", async (t) => {
 });
 
 test("says why one cannot be read", async (t) => {
-  const encrypted = makeZip({ a: "a" }, (_, entry) => (entry.flags = 1));
+  const encrypted = makeZip({ a: "a" }, (_, entry) => Object.assign(entry, { flags: 1 }));
   assert.equal((await convertBytes(t, encrypted)).problem, "it is encrypted");
-  const wrong = makeZip({ a: "a" }, (_, entry) => (entry.crc = 1));
+  const wrong = makeZip({ a: "a" }, (_, entry) => Object.assign(entry, { crc: 1 }));
   assert.equal((await convertBytes(t, wrong)).problem, "a is damaged");
   const large = makeZip({ a: Buffer.alloc(5000), b: Buffer.alloc(5000) });
   assert.match((await convertBytes(t, large, { unpackedBytes: 9000 })).problem, /too large once unpacked/);

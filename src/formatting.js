@@ -15,6 +15,9 @@ const LONGEST = 40;
 // A shorter part of a paragraph also says where it is.
 const CLEAR = 15;
 
+// A kind of format that is there or not, with the text for each case.
+export const onOff = (name, on, off) => [[name], (all) => (all[name] ? on : off)];
+
 export class Formatting {
   #keys;
   #all;
@@ -22,8 +25,8 @@ export class Formatting {
   #paragraphs = [];
   #groups = new Map();
 
-  // `keys` has all the kinds of format, in the order to show them. The usual one of the ones in `keys.everywhere` is the
-  // same for the whole document, whatever the style.
+  // `keys` has all the kinds of format, in the order to show them. The usual one of the ones in `keys.everywhere` is
+  // the same for the whole document, whatever the style.
   constructor(keys) {
     this.#keys = keys;
     this.#all = [...keys.paragraph, ...keys.text];
@@ -33,9 +36,10 @@ export class Formatting {
   // The next paragraph:
   // - `group`: the name of its style. What most of its text has is said once.
   // - `own`: what it has and its style does not say, as { align: "align center" }.
-  // - `style(key)`: what its style says, for a paragraph that does not have what the others do. Nothing if it needs no line.
-  // - `pieces`: its text, as { text, format, skip }, where `format` is { own, style } and `skip` has the kinds that do not
-  //   apply to this text. The ones with the same formats have the same `format`, not a copy.
+  // - `style(key)`: what its style says, for a paragraph that does not have what the others do. Nothing if it needs no
+  //   line.
+  // - `pieces`: its text, as { text, format, skip }, where `format` is { own, style } and `skip` has the kinds that do
+  //   not apply to this text. The ones with the same formats have the same `format`, not a copy.
   // - `skip`: the kinds that do not apply to this paragraph.
   add({ group, own, style, pieces, skip }) {
     const text = pieces.map((piece) => piece.text).join("");
@@ -47,7 +51,8 @@ export class Formatting {
     const { everywhere } = this.#keys;
     count(this.#group(""), everywhere, paragraph, 1);
     const found = this.#group(group);
-    count(found, this.#keys.paragraph.filter((key) => !everywhere.includes(key)), paragraph, 1);
+    const ofParagraph = this.#keys.paragraph.filter((key) => !everywhere.includes(key));
+    count(found, ofParagraph, paragraph, 1);
     for (const piece of seen) count(found, this.#keys.text, piece, piece.text.length);
   }
 
@@ -59,8 +64,8 @@ export class Formatting {
     return group.kinds;
   }
 
-  // Nothing goes on after this, such as at the end of the text and before the headers. The lines of the text before it can
-  // have a title.
+  // Nothing goes on after this, such as at the end of the text and before the headers. The lines of the text before it
+  // can have a title.
   end(title) {
     this.#paragraphs.push({ title });
   }
@@ -73,84 +78,77 @@ export class Formatting {
       const values = group.size < ENOUGH ? {} : mostOf(group.kinds);
       usual.set(id, values);
       const shown = this.#all.flatMap((key) => values[key] ?? []);
-      if (shown.length > 0) sections[0].lines.push(id ? say`Most text in ${group.name}: ${list(shown)}` : say`Most text: ${list(shown)}`);
+      if (shown.length === 0) continue;
+      sections[0].lines.push(id ? say`Most text in ${group.name}: ${list(shown)}` : say`Most text: ${list(shown)}`);
     }
-    const ends = this.#paragraphs.flatMap(({ pieces, title }, index) => (pieces ? [] : { index, title }));
-    let next = 0;
-    let lines = [];
+    const ends = this.#paragraphs.flatMap(({ pieces, title }, index) => (pieces ? [] : { index, title, lines: [] }));
+    let current = 0;
     let total = 0;
-    const close = () => sections.push({ title: ends[next++].title, lines });
     for (const { from, place, text } of this.#parts(usual)) {
-      if (++total > MOST_LINES) return [{ lines: [TOO_MANY] }];
-      for (; ends[next].index < from; lines = []) close();
-      lines.push(say`${place}: ${text}`);
+      total++;
+      if (total > MOST_LINES) return [{ lines: [TOO_MANY] }];
+      while (ends[current].index < from) current++;
+      ends[current].lines.push(say`${place}: ${text}`);
     }
-    for (; next < ends.length; lines = []) close();
-    return sections;
+    return [...sections, ...ends.map(({ title, lines }) => ({ title, lines }))];
   }
 
   // Each part of the text with formats of its own, in order. What starts and ends in the same place goes together.
   *#parts(usual) {
-    const open = new Map();
+    const wholes = new Wholes();
     const lines = [];
-    const wholes = new Map();
-    const close = (key) => {
-      if (!open.has(key)) return;
-      const { value, from, to } = open.get(key);
-      open.delete(key);
-      const place = `${from} ${to}`;
-      if (!wholes.has(place)) wholes.set(place, { from, to, values: {} });
-      wholes.get(place).values[key] = value;
-    };
     for (const [index, paragraph] of this.#paragraphs.entries()) {
       if (!paragraph.pieces) {
-        for (const key of [...open.keys()]) close(key);
+        wholes.closeAll();
         continue;
       }
       const values = { ...usual.get(String(paragraph.group)), ...usual.get("") };
-      const whole = (key, value) => {
-        if (!isSame(open.get(key)?.value, value)) {
-          close(key);
-          if (value) open.set(key, { value, from: index });
-        }
-        if (value) open.get(key).to = index;
-      };
-      for (const key of this.#keys.paragraph) if (!paragraph.skip?.has(key)) whole(key, valueOf(paragraph, key, values));
-
-      const parts = new Map();
-      for (const key of usedIn(paragraph.pieces, [...open.keys(), ...Object.keys(values)])) {
-        if (!this.#ofText.has(key)) continue;
-        const spans = spansOf(paragraph.pieces, key, values);
-        // Without text that this is about, such as the font of Chinese in a paragraph in English, it goes on.
-        if (spans.length === 1) whole(key, spans[0].value);
-        else if (spans.length > 1) close(key);
-        if (spans.length < 2) continue;
-        for (const { value, start, end } of spans) {
-          if (!value) continue;
-          const place = `${start} ${end}`;
-          if (!parts.has(place)) parts.set(place, { start, end, values: {} });
-          parts.get(place).values[key] = value;
-        }
+      for (const key of this.#keys.paragraph) {
+        if (!paragraph.skip?.has(key)) wholes.set(key, valueOf(paragraph, key, values), index);
       }
-      // The words with the same formats go in one line, where the first of them is.
-      const same = new Map();
-      for (const { start, end, values: found } of [...parts.values()].sort((a, b) => a.start - b.start || b.end - a.end)) {
-        const text = this.#join(found);
-        const id = String(text);
-        if (!same.has(id)) {
-          same.set(id, { from: index, to: index, words: [], text });
-          lines.push(same.get(id));
-        }
-        same.get(id).words.push([start, end]);
-      }
+      const words = this.#wordsOf(paragraph, values, index, wholes);
+      for (const line of this.#wordLines(words, index)) lines.push(line);
     }
-    for (const key of [...open.keys()]) close(key);
+    wholes.closeAll();
 
-    for (const { from, to, values } of wholes.values()) lines.push({ from, to, words: [], text: this.#join(values) });
+    for (const { from, to, values } of wholes.all()) lines.push({ from, to, words: [], text: this.#join(values) });
     // The order of the ones in the same paragraph stays as it is.
     const isPart = ({ words }) => Number(words.length > 0);
     lines.sort((a, b) => a.from - b.from || isPart(a) - isPart(b) || b.to - a.to);
     for (const { from, to, words, text } of lines) yield { from, place: this.#place(from, to, words), text };
+  }
+
+  // The words of a paragraph with formats that the rest of it does not have, as { start, end, values }. The ones that
+  // all of it has go to `wholes`.
+  #wordsOf({ pieces }, usual, index, wholes) {
+    const parts = new Map();
+    for (const key of usedIn(pieces, [...wholes.keys(), ...Object.keys(usual)])) {
+      if (!this.#ofText.has(key)) continue;
+      const spans = spansOf(pieces, key, usual);
+      // Without text that this is about, such as the font of Chinese in a paragraph in English, it goes on.
+      if (spans.length === 1) wholes.set(key, spans[0].value, index);
+      if (spans.length < 2) continue;
+      wholes.close(key);
+      for (const { value, start, end } of spans) {
+        if (!value) continue;
+        const place = `${start} ${end}`;
+        if (!parts.has(place)) parts.set(place, { start, end, values: {} });
+        parts.get(place).values[key] = value;
+      }
+    }
+    return [...parts.values()].sort((a, b) => a.start - b.start || b.end - a.end);
+  }
+
+  // The words with the same formats go in one line, where the first of them is.
+  #wordLines(words, index) {
+    const lines = new Map();
+    for (const { start, end, values } of words) {
+      const text = this.#join(values);
+      const id = String(text);
+      if (!lines.has(id)) lines.set(id, { from: index, to: index, words: [], text });
+      lines.get(id).words.push([start, end]);
+    }
+    return lines.values();
   }
 
   #join(values) {
@@ -164,6 +162,44 @@ export class Formatting {
     const quotes = parts.map(quote).join(", ");
     const isClear = words.length === 1 && (parts[0].length >= CLEAR || !isSeen({ text: text.slice(0, words[0][0]) }));
     return isClear ? quotes : say`${quotes} in ${quote(text)}`;
+  }
+}
+
+// The formats that whole paragraphs have, one after the other.
+class Wholes {
+  // For each kind of format, its value and where it starts and ends, until a paragraph has another one.
+  #open = new Map();
+  #found = new Map();
+
+  keys() {
+    return this.#open.keys();
+  }
+
+  // What the paragraph with this number has, or undefined if it has nothing of its own.
+  set(key, value, index) {
+    if (!isSame(this.#open.get(key)?.value, value)) {
+      this.close(key);
+      if (value) this.#open.set(key, { value, from: index });
+    }
+    if (value) this.#open.get(key).to = index;
+  }
+
+  close(key) {
+    if (!this.#open.has(key)) return;
+    const { value, from, to } = this.#open.get(key);
+    this.#open.delete(key);
+    const place = `${from} ${to}`;
+    if (!this.#found.has(place)) this.#found.set(place, { from, to, values: {} });
+    this.#found.get(place).values[key] = value;
+  }
+
+  closeAll() {
+    for (const key of [...this.#open.keys()]) this.close(key);
+  }
+
+  // As { from, to, values }.
+  all() {
+    return this.#found.values();
   }
 }
 
@@ -209,11 +245,17 @@ function mostOf(kinds) {
   return usual;
 }
 
-const valueOf = ({ format }, key, usual) => (isSame(format.own[key], usual[key]) ? undefined : (format.own[key] ?? format.style(key)));
+// What to say about a kind of format, or undefined if it is the usual one.
+function valueOf({ format }, key, usual) {
+  const own = format.own[key];
+  return isSame(own, usual[key]) ? undefined : (own ?? format.style(key));
+}
 
 function usedIn(pieces, more) {
   const used = new Set(more);
-  for (const format of new Set(pieces.map((piece) => piece.format))) for (const key of Object.keys(format.own)) used.add(key);
+  for (const format of new Set(pieces.map((piece) => piece.format))) {
+    for (const key of Object.keys(format.own)) used.add(key);
+  }
   return used;
 }
 
@@ -235,33 +277,45 @@ const ANY_FONT = /[\s\u2000-\u2bff\ud83c-\ud83e\ufe00-\ufe0f]/;
 
 // A font that no letter uses is not shown.
 export const LATIN = new Set(["eastAsia"]);
-const ASIAN = new Set(["font"]);
-const NO_FONT = new Set(["font", "eastAsia"]);
+const WITHOUT_FONT = {
+  any: new Set(["font", "eastAsia"]),
+  asian: new Set(["font"]),
+  latin: LATIN,
+  other: LATIN,
+};
 
 // The parts of a text that take different fonts. `isSame` if the font of "a" is the one of "é" too.
 export function cutByFont(text, isSame) {
   if (!/[^\x00-\x7f]/.test(text)) return [{ text, kind: "latin", skip: LATIN }];
   const pieces = [];
   for (const letter of text.match(/[\ud800-\udbff][\udc00-\udfff]|[^]/g)) {
-    const isAny = ANY_FONT.test(letter[0]);
-    const kind = isAny ? "any" : EAST_ASIAN.test(letter[0]) ? "asian" : letter > "\x7f" && !isSame ? "other" : "latin";
-    if (pieces.length > 0 && (isAny || pieces.at(-1).kind === kind)) pieces.at(-1).text += letter;
-    else pieces.push({ text: letter, kind, skip: { any: NO_FONT, asian: ASIAN }[kind] ?? LATIN });
+    const kind = kindOf(letter, isSame);
+    if (pieces.length > 0 && (kind === "any" || pieces.at(-1).kind === kind)) pieces.at(-1).text += letter;
+    else pieces.push({ text: letter, kind, skip: WITHOUT_FONT[kind] });
   }
   return pieces;
 }
 
-// The texts of the formats that are not the ones of the style. If the style says one thing for each part of a table, which are
-// in `varies`, it is not known, so it shows all.
-// `kinds` has what each kind of format depends on and its text, and `all` is `base` with `direct` over it.
+function kindOf(letter, isSame) {
+  if (ANY_FONT.test(letter[0])) return "any";
+  if (EAST_ASIAN.test(letter[0])) return "asian";
+  return letter > "\x7f" && !isSame ? "other" : "latin";
+}
+
+// The texts of the formats that are not the ones of the style. If the style says one thing for each part of a table,
+// which are in `varies`, it is not known, so it shows all. `kinds` has what each kind of format depends on and its
+// text, and `all` is `base` with `direct` over it.
 export function compare(kinds, base, all, direct, varies) {
   const own = {};
   const says = {};
   for (const [key, [facts, show]] of Object.entries(kinds)) {
     if (!show) continue;
     says[key] = show(base);
-    const isKnown = !facts.some((fact) => fact in direct && varies?.has(fact));
-    if (facts.some((fact) => fact in direct) && (!isKnown || !isSame(show(all), says[key]))) own[key] = show(all);
+    const changed = facts.filter((fact) => fact in direct);
+    if (changed.length === 0) continue;
+    const isKnown = !changed.some((fact) => varies?.has(fact));
+    const shown = show(all);
+    if (!isKnown || !isSame(shown, says[key])) own[key] = shown;
   }
   return { own, says };
 }
@@ -271,5 +325,7 @@ export function quote(text) {
   if (line.length <= LONGEST) return `"${line}"`;
   const start = line.slice(0, LONGEST);
   const space = start.lastIndexOf(" ");
-  return `"${(space > LONGEST / 2 ? start.slice(0, space) : start.replace(/[\ud800-\udbff]$/, "")).trimEnd()}…"`;
+  // At the end of a word, or if it is a long one, not in the middle of a letter.
+  const cut = space > LONGEST / 2 ? start.slice(0, space) : start.replace(/[\ud800-\udbff]$/, "");
+  return `"${cut.trimEnd()}…"`;
 }

@@ -1,4 +1,5 @@
 import { child } from "./office.js";
+import { compareTexts } from "./order.js";
 import { isSame, list, say, word } from "./phrase.js";
 
 // What only changes the menus of Word, or changes on its own.
@@ -14,7 +15,10 @@ const SWITCHES = {
   "w:b": [say`bold`, say`not bold`],
   "w:bCs": [say`cs bold`, say`not cs bold`],
   "w:caps": [say`all caps`, say`not all caps`],
-  "w:contextualSpacing": [say`no space between paragraphs of this style`, say`not no space between paragraphs of this style`],
+  "w:contextualSpacing": [
+    say`no space between paragraphs of this style`,
+    say`not no space between paragraphs of this style`,
+  ],
   "w:dstrike": [say`double strikethrough`, say`not double strikethrough`],
   "w:i": [say`italic`, say`not italic`],
   "w:iCs": [say`cs italic`, say`not cs italic`],
@@ -44,10 +48,11 @@ export function styleLines(root) {
   const lines = styles.map((style) => {
     const base = child(style, "w:basedOn")?.attributes["w:val"];
     const type = word(style.attributes["w:type"] ?? "paragraph");
-    const label = base === undefined ? say`${nameOf(style)} (${type})` : say`${nameOf(style)} (${type}, based on ${names.get(base) ?? base})`;
-    return withSettings(label, style);
+    const name = nameOf(style);
+    if (base === undefined) return withSettings(say`${name} (${type})`, style);
+    return withSettings(say`${name} (${type}, based on ${names.get(base) ?? base})`, style);
   });
-  lines.sort((a, b) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0));
+  lines.sort(compareTexts);
   const defaults = child(root, "w:docDefaults");
   return defaults ? [withSettings(say`Defaults`, defaults), ...lines] : lines;
 }
@@ -85,27 +90,24 @@ function describe(item, parent) {
       return say`cs ${points(value, 2)}`;
     case "w:color":
       return say`color ${color(value, attributes, "theme")}`;
-    case "w:shd": {
-      const fill = color(attributes["w:fill"], attributes, "themeFill");
-      if (value === "clear" || value === undefined) return say`fill ${fill}`;
-      return say`fill ${list([fill, word(value), nameOfColor(attributes["w:color"])].filter(Boolean), " ")}`;
-    }
+    case "w:shd":
+      return shade(attributes);
     case "w:u":
-      return value === "none" ? say`not underlined` : value ? say`underline ${word(value)}` : say`underline`;
+      return underline(value);
     case "w:jc":
       return say`align ${word(value === "both" ? "justify" : value)}`;
     case "w:outlineLvl":
       return say`outline level ${Number(value) + 1}`;
     case "w:numPr": {
-      const level = Number(child(item, "w:ilvl")?.attributes["w:val"] ?? 0) + 1;
-      return say`list ${child(item, "w:numId")?.attributes["w:val"] ?? ""} level ${level}`;
+      const valueOf = (part) => child(item, part)?.attributes["w:val"];
+      return say`list ${valueOf("w:numId") ?? ""} level ${Number(valueOf("w:ilvl") ?? 0) + 1}`;
     }
     case "w:spacing":
       return parent.name === "w:rPr" ? say`letter spacing ${points(value, 20)}` : lengths(attributes, SPACING);
     case "w:ind":
       return lengths(attributes, INDENTS);
     case "w:tabs":
-      return elementsOf(item).map((tab) => say`tab ${word(tab.attributes["w:val"])} at ${points(tab.attributes["w:pos"], 20)}`);
+      return elementsOf(item).map(tabStop);
     case "w:tblStylePr":
       return say`${word(attributes["w:type"])} [${describeAll(item)}]`;
     default:
@@ -113,13 +115,28 @@ function describe(item, parent) {
   }
 }
 
+function shade(attributes) {
+  const pattern = attributes["w:val"];
+  const fill = color(attributes["w:fill"], attributes, "themeFill");
+  if (pattern === "clear" || pattern === undefined) return say`fill ${fill}`;
+  return say`fill ${list([fill, word(pattern), nameOfColor(attributes["w:color"])].filter(Boolean), " ")}`;
+}
+
+function underline(kind) {
+  if (kind === "none") return say`not underlined`;
+  return kind ? say`underline ${word(kind)}` : say`underline`;
+}
+
+const tabStop = ({ attributes }) => say`tab ${word(attributes["w:val"])} at ${points(attributes["w:pos"], 20)}`;
+
 export const isOn = ({ attributes }) => !["0", "false", "off"].includes(attributes["w:val"]);
 
 // Lengths are numbers of a part of a point, or have their own unit.
 const UNITS = { pt: 1, pc: 12, pi: 12, in: 72, cm: 72 / 2.54, mm: 7.2 / 2.54 };
 export const inPoints = (value, parts) => {
   const [, number, unit] = /^(-?\d+(?:\.\d+)?)(pt|pc|pi|in|cm|mm)?$/.exec(value ?? "") ?? [];
-  return number === undefined ? undefined : unit ? Number(number) * UNITS[unit] : Number(number) / parts;
+  if (number === undefined) return undefined;
+  return unit ? Number(number) * UNITS[unit] : Number(number) / parts;
 };
 export const points = (value, parts) => {
   const size = inPoints(value, parts);
@@ -183,7 +200,8 @@ export function borders(element) {
   const sides = new Map();
   for (const { name, attributes } of elementsOf(element)) {
     const kind = attributes["w:val"];
-    let drawn = say`${word(kind)} ${points(attributes["w:sz"] ?? "0", 8)} ${color(attributes["w:color"], attributes, "theme")}`;
+    const width = points(attributes["w:sz"] ?? "0", 8);
+    let drawn = say`${word(kind)} ${width} ${color(attributes["w:color"], attributes, "theme")}`;
     if (Number(attributes["w:space"] ?? 0)) drawn = say`${drawn} space ${attributes["w:space"]} pt`;
     if (kind === "nil" || kind === "none") drawn = word("none");
     const id = String(drawn);

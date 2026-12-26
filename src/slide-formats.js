@@ -1,8 +1,7 @@
-import { compare, cutByFont, Formatting, LARGEST_WITH_FORMATS, TOO_LARGE } from "./formatting.js";
-import { child, contents, readOfficeTree, relationships } from "./office.js";
+import { compare, cutByFont, Formatting, LARGEST_WITH_FORMATS, onOff, TOO_LARGE } from "./formatting.js";
+import { child, contents, isTrue, readOfficeTree, relationships } from "./office.js";
 import { say, word } from "./phrase.js";
 
-const onOff = (name, on, off) => [[name], (all) => (all[name] ? on : off)];
 const PARAGRAPH = {
   table: [],
   cell: [],
@@ -85,8 +84,11 @@ export class SlideFormats {
   sections() {
     if (!this.#found) return [{ title: "Formats", lines: [TOO_LARGE] }];
     const [usual, ...slides] = this.#found.sections();
-    const all = [{ title: "Formats", lines: [...(this.#size ? [this.#size] : []), ...usual.lines] }];
-    for (const [index, { title, lines }] of slides.entries()) all.push({ title, lines: [this.#backgrounds[index] ?? [], lines].flat() });
+    const withFirst = (first, lines) => (first ? [first, ...lines] : lines);
+    const all = [{ title: "Formats", lines: withFirst(this.#size, usual.lines) }];
+    for (const [index, { title, lines }] of slides.entries()) {
+      all.push({ title, lines: withFirst(this.#backgrounds[index], lines) });
+    }
     return all;
   }
 
@@ -102,19 +104,29 @@ export class SlideFormats {
     const holder = placeholderOf(shape);
     const body = child(shape, "p:txBody");
     if (!body || FILLED_IN.has(holder?.type)) return;
-    const isTitle = TITLES.has(holder?.type);
-    const styles = holder
-      ? [this.#defaults, isTitle ? layout.titles : layout.texts, ...holdersFor(layout.master, holder, true), ...holdersFor(layout.shapes, holder)]
-      : [layout.others, this.#defaults];
     const color = colorOf(child(child(shape, "p:style"), "a:fontRef"));
     const fill = fillOf(child(shape, "p:spPr"));
     this.#paragraphs(body, {
-      styles,
+      ...this.#placeOf(holder, layout),
       layout,
       base: color ? { color } : {},
-      group: isTitle ? say`titles` : holder ? say`the text of slides` : say`text boxes`,
       own: fill ? { shape: say`shape fill ${fill}` } : {},
     });
+  }
+
+  // Which text of the slides it is, and the styles that it takes, where the last ones win.
+  #placeOf(holder, layout) {
+    if (!holder) return { group: say`text boxes`, styles: [layout.others, this.#defaults] };
+    const isTitle = TITLES.has(holder.type);
+    return {
+      group: isTitle ? say`titles` : say`the text of slides`,
+      styles: [
+        this.#defaults,
+        isTitle ? layout.titles : layout.texts,
+        ...holdersFor(layout.master, holder, true),
+        ...holdersFor(layout.shapes, holder),
+      ],
+    };
   }
 
   #table(table, layout) {
@@ -122,9 +134,16 @@ export class SlideFormats {
       if (row.name !== "a:tr") continue;
       for (const cell of row.children) {
         const body = cell.name === "a:tc" && child(cell, "a:txBody");
-        const fill = body && fillOf(child(cell, "a:tcPr"));
-        const own = fill ? { cell: say`cell fill ${fill}` } : {};
-        if (body) this.#paragraphs(body, { styles: [layout.others, this.#defaults], layout, base: {}, group: say`tables`, own, varies: OF_TABLES });
+        if (!body) continue;
+        const fill = fillOf(child(cell, "a:tcPr"));
+        this.#paragraphs(body, {
+          styles: [layout.others, this.#defaults],
+          layout,
+          base: {},
+          group: say`tables`,
+          own: fill ? { cell: say`cell fill ${fill}` } : {},
+          varies: OF_TABLES,
+        });
       }
     }
   }
@@ -140,20 +159,27 @@ export class SlideFormats {
       Object.assign(inherited, base);
       // The formats for all the text of this shape, and the ones of the paragraph.
       const shared = levelOf(direct, level);
-      const { own: found, says } = this.#compare(PARAGRAPH, inherited, { ...shared, ...readParagraph(properties) }, layout);
-      const formats = new Map();
-      const pieces = [];
-      for (const { text, element } of runsOf(paragraph)) {
-        const facts = { ...shared, ...readText(element) };
-        const id = JSON.stringify(facts);
-        if (!formats.has(id)) {
-          const compared = this.#compare(TEXT, inherited, facts, layout, varies);
-          formats.set(id, { own: compared.own, style: (key) => compared.says[key] });
-        }
-        for (const { text: part, skip } of cutByFont(text, true)) pieces.push({ text: part, skip, format: formats.get(id) });
-      }
+      const facts = { ...shared, ...readParagraph(properties) };
+      const { own: found, says } = this.#compare(PARAGRAPH, inherited, facts, layout);
+      const pieces = this.#pieces(paragraph, inherited, shared, layout, varies);
       this.#found.add({ group, own: { ...own, ...found }, style: (key) => says[key], pieces });
     }
+  }
+
+  #pieces(paragraph, inherited, shared, layout, varies) {
+    const formats = new Map();
+    const pieces = [];
+    for (const { text, element } of runsOf(paragraph)) {
+      const facts = { ...shared, ...readText(element) };
+      const id = JSON.stringify(facts);
+      if (!formats.has(id)) {
+        const { own, says } = this.#compare(TEXT, inherited, facts, layout, varies);
+        formats.set(id, { own, style: (key) => says[key] });
+      }
+      const format = formats.get(id);
+      for (const piece of cutByFont(text, true)) pieces.push({ text: piece.text, skip: piece.skip, format });
+    }
+    return pieces;
   }
 
   #compare(kinds, base, direct, { fonts }, varies) {
@@ -208,10 +234,10 @@ function holdersIn(root) {
 
 // In a master there is one for titles and one for the rest.
 function holdersFor(holders, { type, index }, isMaster = false) {
-  const kind = (name) => (TITLES.has(name) ? "title" : "body");
+  const ofSameKind = holders.filter((holder) => TITLES.has(holder.type) === TITLES.has(type));
   const found = isMaster
-    ? holders.find((holder) => !FILLED_IN.has(holder.type) && kind(holder.type) === kind(type))
-    : (holders.find((holder) => holder.index === index && kind(holder.type) === kind(type)) ?? holders.find((holder) => holder.type === type));
+    ? ofSameKind.find((holder) => !FILLED_IN.has(holder.type))
+    : (ofSameKind.find((holder) => holder.index === index) ?? holders.find((holder) => holder.type === type));
   return found ? [found.style] : [];
 }
 
@@ -239,33 +265,29 @@ function* runsOf(element) {
   for (const item of contents(element, SKIP)) {
     const type = item.attributes.type ?? "";
     const own = child(item, "a:rPr");
-    if (item.name === "a:r") yield { text: child(item, "a:t")?.children.join("") ?? "", element: own };
+    const isFilledIn = item.name === "a:fld" && /^(slidenum|datetime)/.test(type);
+    if (isFilledIn) yield { text: type === "slidenum" ? "[slide number]" : "[date]", element: own };
     else if (item.name === "a:br") yield { text: " ", element: own };
-    else if (item.name === "a:fld" && /^(slidenum|datetime)/.test(type)) yield { text: type === "slidenum" ? "[slide number]" : "[date]", element: own };
-    else if (item.name === "a:fld") yield { text: child(item, "a:t")?.children.join("") ?? "", element: own };
+    else if (item.name === "a:r" || item.name === "a:fld") {
+      yield { text: child(item, "a:t")?.children.join("") ?? "", element: own };
+    }
   }
 }
 
 const number = (value, parts) => (/^-?\d+$/.test(value) ? `${Number((Number(value) / parts).toFixed(2))} pt` : value);
 const centimeters = (value) => Number((Number(value) / 360_000).toFixed(2));
-const isOn = (value) => value === "1" || value === "true";
 
 function readParagraph(element) {
   const facts = {};
   if (!element) return facts;
   const { algn, marL, marR, indent, rtl } = element.attributes;
   if (algn !== undefined) facts.align = ALIGN[algn] ?? algn;
-  if (rtl !== undefined) facts.rtl = isOn(rtl);
+  if (rtl !== undefined) facts.rtl = isTrue(rtl);
   if (marL !== undefined) facts.left = number(marL, 12_700);
   if (marR !== undefined) facts.right = number(marR, 12_700);
-  if (indent !== undefined) facts.first = indent.startsWith("-") ? say`hanging ${number(indent.slice(1), 12_700)}` : say`first line ${number(indent, 12_700)}`;
-  for (const [name, fact] of [["a:spcBef", "before"], ["a:spcAft", "after"], ["a:lnSpc", "line"]]) {
-    const spacing = child(element, name);
-    if (!spacing) continue;
-    const [part, points] = [child(spacing, "a:spcPct"), child(spacing, "a:spcPts")].map((item) => item?.attributes.val);
-    if (points !== undefined) facts[fact] = fact === "line" ? say`exactly ${number(points, 100)}` : number(points, 100);
-    else if (part !== undefined) facts[fact] = fact === "line" ? `${share(part) / 100}` : Number(share(part)) === 0 ? "0 pt" : `${share(part)}%`;
-  }
+  if (indent?.startsWith("-")) facts.first = say`hanging ${number(indent.slice(1), 12_700)}`;
+  else if (indent !== undefined) facts.first = say`first line ${number(indent, 12_700)}`;
+  Object.assign(facts, readSpacing(element));
   if (child(element, "a:buNone")) facts.bullet = "none";
   const sign = child(element, "a:buChar")?.attributes.char;
   if (sign !== undefined) facts.bullet = say`bullet ${sign}`;
@@ -275,6 +297,28 @@ function readParagraph(element) {
   return facts;
 }
 
+// The space before, after and between the lines, in points or as a part of the size of the letters.
+function readSpacing(element) {
+  const facts = {};
+  for (const [name, fact] of [
+    ["a:spcBef", "before"],
+    ["a:spcAft", "after"],
+  ]) {
+    const { points, part } = spaceOf(child(element, name));
+    if (points !== undefined) facts[fact] = number(points, 100);
+    else if (part !== undefined) facts[fact] = share(part) === 0 ? "0 pt" : `${share(part)}%`;
+  }
+  const { points, part } = spaceOf(child(element, "a:lnSpc"));
+  if (points !== undefined) facts.line = say`exactly ${number(points, 100)}`;
+  else if (part !== undefined) facts.line = `${share(part) / 100}`;
+  return facts;
+}
+
+const spaceOf = (element) => ({
+  points: child(element, "a:spcPts")?.attributes.val,
+  part: child(element, "a:spcPct")?.attributes.val,
+});
+
 // Parts of 100, which are written as "90%" or as 90000.
 const share = (value) => Number((value.endsWith("%") ? Number(value.slice(0, -1)) : Number(value) / 1000).toFixed(2));
 
@@ -283,12 +327,12 @@ function readText(element) {
   if (!element) return facts;
   const { sz, b, i, u, strike, cap, baseline, spc } = element.attributes;
   if (sz !== undefined) facts.size = number(sz, 100);
-  if (b !== undefined) facts.bold = isOn(b);
-  if (i !== undefined) facts.italic = isOn(i);
+  if (b !== undefined) facts.bold = isTrue(b);
+  if (i !== undefined) facts.italic = isTrue(i);
   if (u !== undefined) facts.underline = UNDERLINES[u] ?? u;
   if (strike !== undefined) facts.strike = STRIKES[strike] ?? strike;
   if (cap !== undefined) facts.caps = CAPS[cap] ?? cap;
-  if (baseline !== undefined) facts.script = share(baseline) === 0 ? "none" : share(baseline) > 0 ? say`superscript` : say`subscript`;
+  if (baseline !== undefined) facts.script = scriptOf(share(baseline));
   if (spc !== undefined) facts.spacing = number(spc, 100);
   const color = fillOf(element);
   if (color) facts.color = color;
@@ -299,6 +343,12 @@ function readText(element) {
     if (font) facts[fact] = font;
   }
   return facts;
+}
+
+// How high the letters are.
+function scriptOf(raised) {
+  if (raised === 0) return "none";
+  return raised > 0 ? say`superscript` : say`subscript`;
 }
 
 // The color or the kind of what fills a text, a shape or a cell. Nothing if it does not say or it is empty.
@@ -314,7 +364,8 @@ function colorOf(element) {
   const color = element?.children.find(({ name }) => /^a:\w+Clr$/.test(name));
   if (!color) return undefined;
   const { val, lastClr } = color.attributes;
-  const own = color.name === "a:srgbClr" ? val?.toUpperCase() : (lastClr ?? val ?? Object.values(color.attributes).join(" "));
+  const named = lastClr ?? val ?? Object.values(color.attributes).join(" ");
+  const own = color.name === "a:srgbClr" ? val?.toUpperCase() : named;
   const changes = color.children.filter(({ name }) => name).map(({ name, attributes }) => {
     const amount = attributes.val === undefined ? "" : ` ${share(attributes.val)}%`;
     return ` ${name.slice(2)}${amount}`;

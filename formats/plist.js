@@ -1,5 +1,6 @@
 import { archiveLines, isArchive } from "../src/archive.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
+import { compareTexts } from "../src/order.js";
 
 const TRAILER = 32;
 // Seconds between 1970, where JavaScript starts to count, and 2001, where property lists do.
@@ -32,102 +33,144 @@ function* write(readObject, index, depth) {
   if (depth > LIMITS.depth) throw new Unreadable("it is nested too deeply");
   const { type, value } = readObject(index);
   const tabs = "\t".repeat(depth);
-
   if (type === "array" || type === "dict") {
     if (value.length === 0) {
       yield `${tabs}<${type}/>`;
       return;
     }
     yield `${tabs}<${type}>`;
-    if (type === "array") {
-      for (const item of value) yield* write(readObject, item, depth + 1);
-    } else {
-      for (const [name, item] of value) {
-        yield* `${tabs}\t<key>${escape(name)}</key>`.split("\n");
-        yield* write(readObject, item, depth + 1);
-      }
-    }
+    yield* type === "array" ? writeItems(readObject, value, depth + 1) : writePairs(readObject, value, depth + 1);
     yield `${tabs}</${type}>`;
-  } else if (type === "data") {
-    yield `${tabs}<data>`;
-    // As wide as plutil does it: 76 columns, with 8 for each tab.
-    const width = Math.max(4, Math.floor((76 - depth * 8) / 4) * 4);
-    for (let at = 0; at < value.length; at += (width / 4) * 3) {
-      yield tabs + value.toString("base64", at, at + (width / 4) * 3);
-    }
-    yield `${tabs}</data>`;
-  } else if (type === "bool") {
-    yield `${tabs}<${value}/>`;
-  } else if (type === "uid") {
+  } else if (type === "data") yield* writeData(value, depth);
+  else if (type === "bool") yield `${tabs}<${value}/>`;
+  else if (type === "uid") {
     yield `${tabs}<dict>`;
     yield `${tabs}\t<key>CF$UID</key>`;
     yield `${tabs}\t<integer>${value}</integer>`;
     yield `${tabs}</dict>`;
-  } else {
-    yield* `${tabs}<${type}>${escape(value)}</${type}>`.split("\n");
+  } else yield* `${tabs}<${type}>${escape(value)}</${type}>`.split("\n");
+}
+
+function* writeItems(readObject, items, depth) {
+  for (const item of items) yield* write(readObject, item, depth);
+}
+
+function* writePairs(readObject, pairs, depth) {
+  for (const [name, item] of pairs) {
+    yield* `${"\t".repeat(depth)}<key>${escape(name)}</key>`.split("\n");
+    yield* write(readObject, item, depth);
   }
 }
 
+function* writeData(value, depth) {
+  const tabs = "\t".repeat(depth);
+  yield `${tabs}<data>`;
+  // As wide as plutil does it: 76 columns, with 8 for each tab. Four letters are three bytes.
+  const groups = Math.max(1, Math.floor((76 - depth * 8) / 4));
+  for (let at = 0; at < value.length; at += groups * 3) yield tabs + value.toString("base64", at, at + groups * 3);
+  yield `${tabs}</data>`;
+}
+
 function openPlist(bytes) {
-  const trailer = bytes.length - TRAILER;
-  const offsetSize = bytes[trailer + 6];
-  const referenceSize = bytes[trailer + 7];
-  const count = Number(bytes.readBigUInt64BE(trailer + 8));
-  const top = Number(bytes.readBigUInt64BE(trailer + 16));
-  const table = Number(bytes.readBigUInt64BE(trailer + 24));
-  if (table + count * offsetSize > trailer) throw damaged();
+  const objects = new Objects(bytes);
+  return { readObject: (index) => objects.read(index), top: objects.top };
+}
 
-  const slice = (at, length) => {
-    if (at < 8 || at + length > trailer) throw damaged();
-    return bytes.subarray(at, at + length);
-  };
-  const integer = (at, size) => BigInt(`0x${slice(at, size).toString("hex") || "0"}`);
+// What the first four bits of an object say.
+const KIND = { constant: 0, integer: 1, real: 2, date: 3, data: 4, ascii: 5, utf16: 6, uid: 8, array: 10, dict: 13 };
+const FALSE = 8;
+const TRUE = 9;
+// The size does not fit in the other four bits, and comes after them.
+const LONG = 15;
 
-  function readObject(index, isName = false) {
-    if (index >= count) throw damaged();
-    let at = Number(integer(table + index * offsetSize, offsetSize));
-    const kind = slice(at, 1)[0] >> 4;
-    // Names are always text. Without this, a dictionary could be its own name, forever.
-    if (isName && kind !== 0x5 && kind !== 0x6) throw damaged();
-    let size = bytes[at] & 0xf;
-    at++;
+class Objects {
+  top;
+  #bytes;
+  // Where the objects end, and after them their places start.
+  #end;
+  #places;
+  #count;
+  #placeSize;
+  #referenceSize;
 
-    if (kind === 0x0 && (size === 8 || size === 9)) return { type: "bool", value: size === 9 };
-    if (kind === 0x1 && size <= 4) {
-      const length = 2 ** size;
-      const value = integer(at, length);
-      // Only the ones of 8 and 16 bytes have a sign.
-      return { type: "integer", value: String(length < 8 ? value : BigInt.asIntN(length * 8, value)) };
-    }
-    if (kind === 0x2 && (size === 2 || size === 3)) {
-      const number = size === 2 ? slice(at, 4).readFloatBE() : slice(at, 8).readDoubleBE();
-      return { type: "real", value: formatReal(number), real: number };
-    }
-    if (kind === 0x3 && size === 3) return { type: "date", value: formatDate(slice(at, 8).readDoubleBE()) };
-    if (kind === 0x8) return { type: "uid", value: String(integer(at, size + 1)) };
-
-    if (size === 0xf) {
-      const length = 2 ** (slice(at, 1)[0] & 0xf);
-      size = Number(integer(at + 1, length));
-      at += 1 + length;
-    }
-    if (kind === 0x4) return { type: "data", value: slice(at, size) };
-    if (kind === 0x5) return { type: "string", value: slice(at, size).toString("latin1") };
-    if (kind === 0x6) return { type: "string", value: UTF_16.decode(slice(at, size * 2)) };
-
-    const isDict = kind === 0xd;
-    if (!isDict && kind !== 0xa) throw damaged();
-    slice(at, size * referenceSize * (isDict ? 2 : 1));
-    const references = (from) =>
-      Array.from({ length: size }, (_, item) => Number(integer(from + item * referenceSize, referenceSize)));
-    if (!isDict) return { type: "array", value: references(at) };
-    const values = references(at + size * referenceSize);
-    const pairs = references(at).map((name, item) => [readObject(name, true).value, values[item]]);
-    // The order in the file changes from one save to the next.
-    return { type: "dict", value: pairs.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) };
+  constructor(bytes) {
+    this.#bytes = bytes;
+    this.#end = bytes.length - TRAILER;
+    this.#placeSize = bytes[this.#end + 6];
+    this.#referenceSize = bytes[this.#end + 7];
+    this.#count = Number(bytes.readBigUInt64BE(this.#end + 8));
+    this.top = Number(bytes.readBigUInt64BE(this.#end + 16));
+    this.#places = Number(bytes.readBigUInt64BE(this.#end + 24));
+    if (this.#places + this.#count * this.#placeSize > this.#end) throw damaged();
   }
 
-  return { readObject, top };
+  // Gives { type, value }. The value of an array or a dictionary has the numbers of other objects.
+  read(index) {
+    const { kind, size, at } = this.#start(index);
+    if (kind === KIND.constant && (size === FALSE || size === TRUE)) return { type: "bool", value: size === TRUE };
+    if (kind === KIND.integer && size <= 4) return { type: "integer", value: this.#signed(at, 2 ** size) };
+    if (kind === KIND.real && (size === 2 || size === 3)) {
+      const number = size === 2 ? this.#slice(at, 4).readFloatBE() : this.#slice(at, 8).readDoubleBE();
+      return { type: "real", value: formatReal(number), real: number };
+    }
+    if (kind === KIND.date && size === 3) return { type: "date", value: formatDate(this.#slice(at, 8).readDoubleBE()) };
+    if (kind === KIND.uid) return { type: "uid", value: String(this.#integer(at, size + 1)) };
+    return this.#readLong(kind, size, at);
+  }
+
+  // The ones that can be of any size.
+  #readLong(kind, short, start) {
+    const { size, at } = short === LONG ? this.#longSize(start) : { size: short, at: start };
+    if (kind === KIND.data) return { type: "data", value: this.#slice(at, size) };
+    if (kind === KIND.ascii) return { type: "string", value: this.#slice(at, size).toString("latin1") };
+    if (kind === KIND.utf16) return { type: "string", value: UTF_16.decode(this.#slice(at, size * 2)) };
+    if (kind === KIND.array) return { type: "array", value: this.#references(at, size) };
+    if (kind !== KIND.dict) throw damaged();
+    const references = this.#references(at, size * 2);
+    const pairs = references.slice(0, size).map((name, item) => [this.#readName(name), references[size + item]]);
+    // The order in the file changes from one save to the next.
+    return { type: "dict", value: pairs.sort(([a], [b]) => compareTexts(a, b)) };
+  }
+
+  // Names are always text. Without this, a dictionary could be its own name, forever.
+  #readName(index) {
+    const { kind } = this.#start(index);
+    if (kind !== KIND.ascii && kind !== KIND.utf16) throw damaged();
+    return this.read(index).value;
+  }
+
+  #start(index) {
+    if (index >= this.#count) throw damaged();
+    const at = Number(this.#integer(this.#places + index * this.#placeSize, this.#placeSize));
+    const [byte] = this.#slice(at, 1);
+    return { kind: byte >> 4, size: byte & 0xf, at: at + 1 };
+  }
+
+  #longSize(at) {
+    const length = 2 ** (this.#slice(at, 1)[0] & 0xf);
+    return { size: Number(this.#integer(at + 1, length)), at: at + 1 + length };
+  }
+
+  #references(at, count) {
+    const size = this.#referenceSize;
+    this.#slice(at, count * size);
+    return Array.from({ length: count }, (_, item) => Number(this.#integer(at + item * size, size)));
+  }
+
+  // Only the ones of 8 and 16 bytes have a sign.
+  #signed(at, length) {
+    const value = this.#integer(at, length);
+    return String(length < 8 ? value : BigInt.asIntN(length * 8, value));
+  }
+
+  #integer(at, size) {
+    return BigInt(`0x${this.#slice(at, size).toString("hex") || "0"}`);
+  }
+
+  #slice(at, length) {
+    if (at < 8 || at + length > this.#end) throw damaged();
+    return this.#bytes.subarray(at, at + length);
+  }
 }
 
 // The same as "%.17g" in C, which is what plutil uses.

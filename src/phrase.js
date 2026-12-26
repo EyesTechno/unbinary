@@ -1,5 +1,5 @@
-// What unbinary says in its own words, apart from what comes from the file. The command line only needs the text, and the
-// page can say the same in another language without touching the words of the document.
+// What unbinary says in its own words, apart from what comes from the file. The command line only needs the text, and
+// the page can say the same in another language without touching the words of the document.
 
 // The place of a value.
 export const SLOT = /\{(\d+)\}/g;
@@ -14,7 +14,8 @@ export class Phrase {
   }
 
   toString() {
-    return (this.#text ??= fill(this.id, this.values, String));
+    this.#text ??= fill(this.id, this.values, String);
+    return this.#text;
   }
 
   toJSON() {
@@ -47,11 +48,12 @@ class List extends Phrase {
   }
 }
 
-// say`font ${name}` is the phrase "font {1}". Every one needs its translation in page/texts, and the tests look for them.
+// say`font ${name}` is the phrase "font {1}". Every one needs its translation in page/texts, and the tests look for
+// them.
 export const say = (strings, ...values) => new Phrase(strings.reduce((id, text, index) => `${id}{${index}}${text}`), values);
 
-// A name that the format of the file has for something, such as "center". One without a translation stays as it is, also if it is
-// a phrase already.
+// A name that the format of the file has for something, such as "center". One without a translation stays as it is,
+// also if it is a phrase already.
 export const word = (name) => (!name || name instanceof Phrase ? name : new Word(name));
 export class Word extends Phrase {
   toString() {
@@ -61,7 +63,10 @@ export class Word extends Phrase {
 
 export const list = (items, between = ", ") => (items.length > 0 ? new List(items, between) : "");
 
-export const isSame = (one, other) => one === other || (one !== undefined && other !== undefined && String(one) === String(other));
+export function isSame(one, other) {
+  if (one === other) return true;
+  return one !== undefined && other !== undefined && String(one) === String(other);
+}
 
 export const isList = (value) => value instanceof List;
 

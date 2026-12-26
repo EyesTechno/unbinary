@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { gitIn } from "./git.js";
 
 const POINTER = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\noid sha256:([\da-f]{64})\nsize \d+\n$/;
 // The most that Git LFS allows.
@@ -12,7 +12,7 @@ const POINTER_BYTES = 1024;
 export function followPointer(path, folder = process.cwd(), allows = () => true) {
   const [, id] = POINTER.exec(readStart(path)) ?? [];
   if (!id) return path;
-  const git = (...args) => execFileSync("git", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).replace(/\r?\n$/, "");
+  const git = gitIn(folder, { stdio: ["ignore", "pipe", "ignore"] });
   let common;
   try {
     common = resolve(folder, git("rev-parse", "--git-common-dir"));

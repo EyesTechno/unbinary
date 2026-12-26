@@ -1,11 +1,13 @@
-import { sha256 } from "../src/checksum.js";
+import { checksum } from "../src/checksum.js";
 import { Unreadable } from "../src/limits.js";
+import { section } from "../src/office.js";
 
+// By their number.
 const SECTIONS = [
   "custom", "types", "imports", "functions", "tables", "memories", "globals", "exports", "start", "elements", "code",
   "data", "data count", "tags",
 ];
-const COUNTED = { 4: "Tables", 6: "Globals", 9: "Elements", 11: "Data blocks", 13: "Tags" };
+const COUNTED = { tables: "Tables", globals: "Globals", elements: "Elements", data: "Data blocks", tags: "Tags" };
 const VALUES = {
   0x7f: "i32", 0x7e: "i64", 0x7d: "f32", 0x7c: "f64", 0x7b: "v128", 0x78: "i8", 0x77: "i16", 0x74: "nullexnref",
   0x73: "nullfuncref", 0x72: "nullexternref", 0x71: "nullref", 0x70: "funcref", 0x6f: "externref", 0x6e: "anyref",
@@ -21,61 +23,87 @@ export default {
 
   *lines({ bytes }) {
     if (bytes.readUInt32LE(4) !== 1) throw new Unreadable("it is not a module of version 1. It can be a component");
-    const sections = readSections(bytes);
-    const find = (id) => sections.find((section) => section.id === id)?.content;
-    const types = readTypes(find(1));
-    const signature = (index) => types[index] ?? `of type ${index}`;
-
-    const imports = readList(find(2), (reader) => {
-      const name = `${reader.text()}.${reader.text()}`;
-      return { name, ...readImport(reader) };
-    });
-    // Functions are numbered with the imported ones first.
-    const functions = imports.filter(({ kind }) => kind === "function").map(({ type }) => type);
-    functions.push(...readList(find(3), (reader) => reader.number()));
-    const memories = imports.filter(({ kind }) => kind === "memory").map(({ type }) => type);
-    memories.push(...readList(find(5), (reader) => readLimits(reader, " pages")));
-    const exports = readList(find(7), (reader) => ({ name: reader.text(), kind: KINDS[reader.byte()], index: reader.number() }));
-
-    const names = readNames(sections.find(({ name }) => name === "name")?.content);
-    const named = new Set(names.keys());
-    for (const { name, kind, index } of exports) if (kind === "function" && !named.has(index)) names.set(index, name);
-    const first = imports.filter(({ kind }) => kind === "function").length;
-    const nameOf = (index) => names.get(index) || "(no name)";
-
-    yield "== Module";
-    for (const memory of memories) yield `Memory: ${memory}`;
-    for (const [id, label] of Object.entries(COUNTED)) {
-      if (find(Number(id))) yield `${label}: ${new Reader(find(Number(id))).number()}`;
-    }
-    if (find(8)) yield `Runs at the start: ${nameOf(new Reader(find(8)).number())}`;
-    yield* producerLines(sections.find(({ name }) => name === "producers")?.content);
-
-    const describe = ({ kind, type }) => (kind === "function" ? `function ${signature(type)}` : `${kind} ${type}`);
-    if (imports.length > 0) yield* ["", "== Imports"];
-    for (const item of imports) yield `${item.name}: ${describe(item)}`;
-
-    if (exports.length > 0) yield* ["", "== Exports"];
-    for (const { name, kind, index } of exports) {
-      const type = { function: functions, memory: memories }[kind]?.[index];
-      yield `${name}: ${type === undefined ? (kind ?? "unknown") : describe({ kind, type })}`;
-    }
-
-    const sizes = readList(find(10), (reader) => reader.part().length);
-    if (sizes.length > 0) yield* ["", "== Functions"];
-    for (const [at, size] of sizes.entries()) {
-      // Without its number, because a new function changes the numbers of all the ones after it.
-      yield `${nameOf(first + at)} ${signature(functions[first + at])}: ${size} bytes`;
-    }
-
-    yield* ["", "== Sections"];
-    for (const { id, name, content } of sections) {
-      yield `${SECTIONS[id] ?? `type ${id}`}${name === undefined ? "" : ` ${name}`} ${content.length} bytes ${sha256(content).slice(0, 16)}`;
-    }
+    const module = readModule(readSections(bytes));
+    yield* moduleLines(module);
+    yield* section("Imports", module.imports.map((item) => `${item.name}: ${describe(module, item)}`));
+    yield* section("Exports", module.exports.map((item) => exportLine(module, item)));
+    yield* section("Functions", functionLines(module));
+    yield "";
+    yield "== Sections";
+    yield* module.sections.map(sectionLine);
   },
 };
 
 const KINDS = ["function", "table", "memory", "global", "tag"];
+
+function readModule(sections) {
+  const contentOf = (name) => sections.find(({ id }) => id === SECTIONS.indexOf(name))?.content;
+  const types = readTypes(contentOf("types"));
+  const imports = readList(contentOf("imports"), (reader) => {
+    const name = `${reader.text()}.${reader.text()}`;
+    return { name, ...readImport(reader) };
+  });
+  // Functions and memories are numbered with the imported ones first.
+  const imported = (kind) => imports.filter((item) => item.kind === kind).map(({ type }) => type);
+  const functions = readList(contentOf("functions"), (reader) => reader.number());
+  const memories = readList(contentOf("memories"), (reader) => readLimits(reader, " pages"));
+  const exports = readList(contentOf("exports"), (reader) => {
+    return { name: reader.text(), kind: KINDS[reader.byte()], index: reader.number() };
+  });
+
+  const names = readNames(sections.find(({ name }) => name === "name")?.content);
+  const known = new Set(names.keys());
+  for (const { name, kind, index } of exports) if (kind === "function" && !known.has(index)) names.set(index, name);
+  return {
+    sections,
+    contentOf,
+    types,
+    imports,
+    functions: [...imported("function"), ...functions],
+    memories: [...imported("memory"), ...memories],
+    exports,
+    // The number of the first function that is in the file.
+    first: imported("function").length,
+    nameOf: (index) => names.get(index) || "(no name)",
+  };
+}
+
+function* moduleLines({ sections, contentOf, memories, nameOf }) {
+  yield "== Module";
+  for (const memory of memories) yield `Memory: ${memory}`;
+  for (const [name, label] of Object.entries(COUNTED)) {
+    const content = contentOf(name);
+    if (content) yield `${label}: ${new Reader(content).number()}`;
+  }
+  const start = contentOf("start");
+  if (start) yield `Runs at the start: ${nameOf(new Reader(start).number())}`;
+  yield* producerLines(sections.find(({ name }) => name === "producers")?.content);
+}
+
+const signatureOf = ({ types }, index) => types[index] ?? `of type ${index}`;
+
+function describe(module, { kind, type }) {
+  return kind === "function" ? `function ${signatureOf(module, type)}` : `${kind} ${type}`;
+}
+
+function exportLine(module, { name, kind, index }) {
+  const type = { function: module.functions, memory: module.memories }[kind]?.[index];
+  return `${name}: ${type === undefined ? (kind ?? "unknown") : describe(module, { kind, type })}`;
+}
+
+function functionLines(module) {
+  const { contentOf, functions, first, nameOf } = module;
+  const sizes = readList(contentOf("code"), (reader) => reader.part().length);
+  // Without its number, because a new function changes the numbers of all the ones after it.
+  return sizes.map((size, index) => {
+    const number = first + index;
+    return `${nameOf(number)} ${signatureOf(module, functions[number])}: ${size} bytes`;
+  });
+}
+
+function sectionLine({ id, name, content }) {
+  return `${SECTIONS[id] ?? `type ${id}`}${name === undefined ? "" : ` ${name}`} ${checksum(content)}`;
+}
 
 // Reads numbers of a variable size, texts and parts, one after another.
 class Reader {
@@ -157,7 +185,8 @@ function readTypes(content) {
       form = reader.byte();
     }
     if (form === 0x60) {
-      const [values, results] = [readItems(reader, readValue), readItems(reader, readValue)];
+      const values = readItems(reader, readValue);
+      const results = readItems(reader, readValue);
       types.push(`(${values.join(", ")}) -> ${results.length === 1 ? results[0] : `(${results.join(", ")})`}`);
     } else {
       if (form === 0x5f) readItems(reader, readField);

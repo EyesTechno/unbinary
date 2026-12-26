@@ -27,8 +27,8 @@ export function toText(file, formats) {
   throw new Unreadable("it is encrypted, damaged or in a format that unbinary does not know");
 }
 
-// The text of a file that is only text, or undefined. If all its lines end like in Windows, that is one line at the end:
-// git can change the ends of one side of a diff and not of the other, and then every line would look different.
+// The text of a file that is only text, or undefined. If all its lines end like in Windows, that is one line at the
+// end: git can change the ends of one side of a diff and not of the other, and then every line would look different.
 export function plainText(bytes) {
   if (!isUtf8(bytes) || bytes.includes(0)) return undefined;
   return withSameEnds(bytes.toString());
@@ -39,14 +39,15 @@ function withSameEnds(text) {
   return `${text.replaceAll("\r\n", "\n")}(all the lines end in CRLF)\n`;
 }
 
-// The same for text that is not in UTF-8, or undefined. Many programs save tables and web pages like this as .xls or .doc.
-// Without the setup, git shows the first kind as text, so it has to be as readable with it.
+// The same for text that is not in UTF-8, or undefined. Many programs save tables and web pages like this as .xls or
+// .doc. Without the setup, git shows the first kind as text, so it has to be as readable with it.
 function oldText(bytes) {
   const start = bytes.toString("latin1", 0, 2);
   const encoding = { "\xff\xfe": "utf-16le", "\xfe\xff": "utf-16be" }[start] ?? "windows-1252";
   const text = new Decoder(encoding).decode(bytes);
   // Other files have some of these characters, or no lines.
-  return /[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(text) || !/[\r\n]/.test(text) ? undefined : withSameEnds(text);
+  const isText = !/[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(text) && /[\r\n]/.test(text);
+  return isText ? withSameEnds(text) : undefined;
 }
 
 function join(lines, bytes) {

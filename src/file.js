@@ -11,6 +11,7 @@ export class File {
   }
 
   get zip() {
-    return (this.#zip ??= new Zip(this.bytes));
+    this.#zip ??= new Zip(this.bytes);
+    return this.#zip;
   }
 }

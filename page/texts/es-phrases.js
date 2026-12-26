@@ -1,5 +1,5 @@
-// What the lines of the result say about styles and formats, in Spanish. The first part has the phrases of the code, with
-// {1}, {2}... in the places of what comes from the file. The second one, the names that the formats of files have.
+// What the lines of the result say about styles and formats, in Spanish. The first part has the phrases of the code,
+// with {1}, {2}... in the places of what comes from the file. The second one, the names that the formats of files have.
 export default {
   "(its target is missing)": "(no está su destino)",
   "(no name)": "(sin nombre)",

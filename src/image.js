@@ -1,4 +1,4 @@
-import { sha256 } from "./checksum.js";
+import { checksum } from "./checksum.js";
 
 // What several formats of images can have inside: EXIF, XMP and color profiles.
 
@@ -53,8 +53,6 @@ const COMPATIBILITY_TAGS = {
 // Entries that say where another list starts.
 const LISTS = { 0x8769: TAGS, 0x8825: GPS_TAGS, 0xa005: COMPATIBILITY_TAGS };
 
-export const checksum = (bytes) => `${bytes.length} bytes ${sha256(bytes).slice(0, 16)}`;
-
 // `bytes` start with "II" or "MM". Damaged parts get one line, because the image can still be fine.
 export function* exifLines(bytes) {
   yield "";
@@ -64,43 +62,75 @@ export function* exifLines(bytes) {
     yield `Damaged: ${checksum(bytes)}`;
     return;
   }
-  const little = order === "II";
-  const seen = new Set();
-  const u16 = (at) => (little ? bytes.readUInt16LE(at) : bytes.readUInt16BE(at));
-  const u32 = (at) => (little ? bytes.readUInt32LE(at) : bytes.readUInt32BE(at));
+  const exif = new Exif(bytes, order === "II");
+  const next = yield* exif.list(exif.uint32(4), TAGS);
+  if (next !== 0) yield* exif.list(next, TAGS, "Thumbnail ");
+}
 
-  // Returns where the next list starts, or 0.
-  function* list(start, names, prefix = "") {
-    if (seen.has(start) || start + 2 > bytes.length) {
+const ENTRY_BYTES = 12;
+// Where the small copy of the image is, and its size.
+const THUMBNAIL_START = 0x201;
+const THUMBNAIL_SIZE = 0x202;
+
+class Exif {
+  #bytes;
+  #isLittle;
+  #seen = new Set();
+
+  constructor(bytes, isLittle) {
+    this.#bytes = bytes;
+    this.#isLittle = isLittle;
+  }
+
+  #uint16(at) {
+    return this.#isLittle ? this.#bytes.readUInt16LE(at) : this.#bytes.readUInt16BE(at);
+  }
+
+  uint32(at) {
+    return this.#isLittle ? this.#bytes.readUInt32LE(at) : this.#bytes.readUInt32BE(at);
+  }
+
+  // Yields a line for each entry, and returns where the next list starts, or 0.
+  *list(start, names, prefix = "") {
+    const bytes = this.#bytes;
+    if (this.#seen.has(start) || start + 2 > bytes.length) {
       yield `${prefix}Damaged list`;
       return 0;
     }
-    seen.add(start);
-    const end = start + 2 + u16(start) * 12;
+    this.#seen.add(start);
+    const end = start + 2 + this.#uint16(start) * ENTRY_BYTES;
     const thumbnail = {};
-    for (let at = start + 2; at < end; at += 12) {
-      if (at + 12 > bytes.length) {
+    for (let at = start + 2; at < end; at += ENTRY_BYTES) {
+      if (at + ENTRY_BYTES > bytes.length) {
         yield `${prefix}Damaged list`;
         return 0;
       }
-      const tag = u16(at);
-      const type = u16(at + 2);
-      const size = (SIZES[type] ?? 0) * u32(at + 4);
-      const from = size > 4 ? u32(at + 8) : at + 8;
-      const name = `${prefix}${names[tag] ?? `Tag 0x${tag.toString(16).padStart(4, "0")}`}`;
-      if (Object.hasOwn(LISTS, tag) && (type === 4 || type === 13)) yield* list(u32(at + 8), LISTS[tag], prefix);
-      else if (prefix && (tag === 0x201 || tag === 0x202) && size === 4) thumbnail[tag] = u32(from);
-      else if (!SIZES[type] || from + size > bytes.length) yield `${name}: damaged`;
-      else yield `${name}: ${showValue(bytes.subarray(from, from + size), type, little, name)}`;
+      const { tag, type, size, from } = this.#entry(at);
+      const isPlace = type === 4 || type === 13;
+      if (Object.hasOwn(LISTS, tag) && isPlace) yield* this.list(this.uint32(at + 8), LISTS[tag], prefix);
+      else if (prefix && (tag === THUMBNAIL_START || tag === THUMBNAIL_SIZE) && size === 4) {
+        thumbnail[tag] = this.uint32(from);
+      } else yield this.#showEntry(`${prefix}${names[tag] ?? unknownTag(tag)}`, type, from, size);
     }
-    const { [0x201]: from, [0x202]: size } = thumbnail;
+    const { [THUMBNAIL_START]: from, [THUMBNAIL_SIZE]: size } = thumbnail;
     if (from !== undefined && size !== undefined) yield `Thumbnail: ${checksum(bytes.subarray(from, from + size))}`;
-    return end + 4 <= bytes.length ? u32(end) : 0;
+    return end + 4 <= bytes.length ? this.uint32(end) : 0;
   }
 
-  const next = yield* list(u32(4), TAGS);
-  if (next !== 0) yield* list(next, TAGS, "Thumbnail ");
+  // A value of up to 4 bytes is in the entry itself, and the others are in the place that it says.
+  #entry(at) {
+    const type = this.#uint16(at + 2);
+    const size = (SIZES[type] ?? 0) * this.uint32(at + 4);
+    return { tag: this.#uint16(at), type, size, from: size > 4 ? this.uint32(at + 8) : at + 8 };
+  }
+
+  #showEntry(name, type, from, size) {
+    if (!SIZES[type] || from + size > this.#bytes.length) return `${name}: damaged`;
+    return `${name}: ${showValue(this.#bytes.subarray(from, from + size), type, this.#isLittle, name)}`;
+  }
 }
+
+const unknownTag = (tag) => `Tag 0x${tag.toString(16).padStart(4, "0")}`;
 
 function showValue(bytes, type, little, name) {
   // Windows writes these as bytes, always in this encoding.
@@ -157,10 +187,13 @@ function profileName(bytes) {
     const from = bytes.readUInt32BE(at + 4);
     const value = bytes.subarray(from, from + bytes.readUInt32BE(at + 8));
     const type = value.toString("latin1", 0, 4);
-    if (type === "desc" && value.length > 12) return value.toString("latin1", 12, 12 + value.readUInt32BE(8)).replace(/\0.*/s, "");
+    if (type === "desc" && value.length > 12) {
+      return value.toString("latin1", 12, 12 + value.readUInt32BE(8)).replace(/\0.*/s, "");
+    }
     if (type !== "mluc" || value.length < 28) return undefined;
     // The first language.
-    const text = Buffer.from(value.subarray(value.readUInt32BE(24), value.readUInt32BE(24) + value.readUInt32BE(20)));
+    const start = value.readUInt32BE(24);
+    const text = Buffer.from(value.subarray(start, start + value.readUInt32BE(20)));
     return text.length % 2 === 0 ? text.swap16().toString("utf16le").replace(/\0.*/s, "") : undefined;
   }
   return undefined;

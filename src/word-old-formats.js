@@ -30,7 +30,11 @@ const NAMES = {
   38: "footnote reference", 39: "annotation reference", 40: "line number", 41: "page number", 42: "endnote reference", 43: "endnote text",
   65: "Default Paragraph Font", 85: "Hyperlink", 86: "FollowedHyperlink",
 };
-for (let level = 1; level < 10; level++) Object.assign(NAMES, { [level]: `heading ${level}`, [level + 9]: `index ${level}`, [level + 18]: `toc ${level}` });
+for (let level = 1; level < 10; level++) {
+  NAMES[level] = `heading ${level}`;
+  NAMES[level + 9] = `index ${level}`;
+  NAMES[level + 18] = `toc ${level}`;
+}
 
 // Each part of the text needs memory. This many are 100,000 paragraphs with ten formats each.
 const MOST_PARTS = 1_000_000;
@@ -50,7 +54,16 @@ const value = (name, text) => element(name, { "w:val": text instanceof Phrase ? 
 const isOn = (bytes) => (bytes[0] & 1) === 1;
 const isSet = (format, code) => format.has(code) && isOn(format.get(code));
 
-// `styles` has { id, name, isParagraph, parent, words, paragraph } for each style, by its number, with its changes of format.
+const BORDERS = [
+  { side: "top", code: 0xc64e, old: 0x6424 },
+  { side: "left", code: 0xc64f, old: 0x6425 },
+  { side: "bottom", code: 0xc650, old: 0x6426 },
+  { side: "right", code: 0xc651, old: 0x6427 },
+];
+const FIELD_SIGNS = { "\x13": "begin", "\x14": "separate", "\x15": "end" };
+
+// `styles` has { id, name, isParagraph, parent, words, paragraph } for each style, by its number, with its changes of
+// format.
 export class OldWordFormats {
   #file;
   #styles;
@@ -64,69 +77,74 @@ export class OldWordFormats {
     this.#file = file;
     this.#styles = styles;
     this.#fonts = fonts;
-    const names = styles.flatMap((style, index) => {
-      if (!style) return [];
-      const type = style.isParagraph ? "paragraph" : "character";
-      const properties = [this.#paragraphOf(style.paragraph), this.#wordsOf(style.words, (code) => this.#toggle(style.parent, code))];
-      const parent = styles[style.parent] ? [value("basedOn", style.parent)] : [];
-      return element("style", { "w:styleId": `${index}`, "w:type": type, "w:default": index === 0 ? "1" : "0" }, [
-        value("name", NAMES[style.id] ?? (style.name || `without a name ${index}`)), ...parent, ...properties,
-      ]);
-    });
-    const own = element("rFonts", Object.fromEntries(["w:ascii", "w:eastAsia", "w:hAnsi"].flatMap((slot, index) => (fonts[defaults[index]] ? [[slot, fonts[defaults[index]]]] : []))));
-    this.#formats = new WordFormats(undefined, [], element("styles", {}, [element("docDefaults", {}, [element("rPrDefault", {}, [element("rPr", {}, [own])])]), ...names]));
+    const known = styles.flatMap((style, index) => (style ? [this.#styleOf(style, index)] : []));
+    const normal = element("rPr", {}, [element("rFonts", normalFonts(fonts, defaults))]);
+    const all = [element("docDefaults", {}, [element("rPrDefault", {}, [normal])]), ...known];
+    this.#formats = new WordFormats(undefined, [], element("styles", {}, all));
+  }
+
+  #styleOf(style, index) {
+    const type = style.isParagraph ? "paragraph" : "character";
+    return element("style", { "w:styleId": `${index}`, "w:type": type, "w:default": index === 0 ? "1" : "0" }, [
+      value("name", NAMES[style.id] ?? (style.name || `without a name ${index}`)),
+      ...(this.#styles[style.parent] ? [value("basedOn", style.parent)] : []),
+      this.#paragraphOf(style.paragraph),
+      this.#wordsOf(style.words, (code) => this.#toggle(style.parent, code)),
+    ]);
   }
 
   // The paragraphs from one place to another, with the size of the pages of its sections if it is the main text.
   read(from, to, sections = []) {
-    const blocks = [];
+    // The places where a section ends, with its data.
     const ends = new Map(sections.slice(0, -1).map(({ to: end, data }) => [end - 1, data]));
-    let runs = [];
-    const close = ({ style, format }, at) => {
-      const id = format.get(FORMAT.style)?.readUInt16LE(0) ?? style;
-      const properties = this.#paragraphOf(format, isInList(format, this.#styles[id]));
-      const page = ends.has(at) ? [this.#pageOf(ends.get(at))] : [];
-      const paragraph = element("p", {}, [{ ...properties, children: [value("pStyle", id), ...properties.children, ...page] }, ...runs]);
-      blocks.push(isSet(format, FORMAT.inTable) || format.has(FORMAT.depth) ? element("tbl", {}, [paragraph]) : paragraph);
-      runs = [];
-    };
-    // For each field that is open, if this is still what it does, and not its result.
-    const fields = [];
+    // For each field that is open, `fields` says if this is still what it does, and not its result.
+    const story = { ends, blocks: [], runs: [], fields: [] };
     let last;
-    for (const { text, at, format, paragraphAt } of this.#file.runs(from, to)) {
+    for (const run of this.#file.runs(from, to)) {
       if (this.#parts > MOST_PARTS) return;
-      const isShown = !isSet(format, FORMAT.deleted) && !format.has(FORMAT.symbol);
-      let start = 0;
-      let properties;
-      const add = (end) => {
-        const letters = text.slice(start, end).replace(/[\x0b\x0c\x0e]/g, " ").replaceAll("\x1e", "\u2011").replace(/[\0-\x1f]/g, "");
-        if (!letters || !isShown) return;
-        properties ??= this.#wordsAt(format, paragraphAt(start));
-        this.#parts++;
-        runs.push(element("r", {}, [properties, element(fields.includes(true) ? "instrText" : "t", {}, [letters])]));
-      };
-      for (const { index, 0: sign } of text.matchAll(/[\r\x07\x0c\x13-\x15]/g)) {
-        if (sign === "\x0c" && !ends.has(at + index)) continue;
-        add(index);
-        start = index + 1;
-        const kind = { "\x13": "begin", "\x14": "separate", "\x15": "end" }[sign];
-        if (kind) {
-          if (kind === "begin") fields.push(true);
-          else if (kind === "separate" && fields.length > 0) fields[fields.length - 1] = false;
-          else fields.pop();
-          runs.push(element("r", {}, [element("fldChar", { "w:fldCharType": kind })]));
-          continue;
-        }
-        close(paragraphAt(index), at + index);
+      this.#readRun(run, story);
+      last = run;
+    }
+    if (story.runs.length > 0 && last) this.#endParagraph(story, last.paragraphAt(last.text.length - 1), to);
+    if (sections.length > 0) story.blocks.push(this.#pageOf(sections.at(-1).data));
+    this.#formats.read(element("body", {}, story.blocks));
+  }
+
+  #readRun({ text, at, format, paragraphAt }, story) {
+    const isShown = !isSet(format, FORMAT.deleted) && !format.has(FORMAT.symbol);
+    let start = 0;
+    let properties;
+    const addWords = (end) => {
+      const letters = readable(text.slice(start, end));
+      if (!letters || !isShown) return;
+      properties ??= this.#wordsAt(format, paragraphAt(start));
+      this.#parts++;
+      const name = story.fields.includes(true) ? "instrText" : "t";
+      story.runs.push(element("r", {}, [properties, element(name, {}, [letters])]));
+    };
+    for (const { index, 0: sign } of text.matchAll(/[\r\x07\x0c\x13-\x15]/g)) {
+      if (sign === "\x0c" && !story.ends.has(at + index)) continue;
+      addWords(index);
+      start = index + 1;
+      if (FIELD_SIGNS[sign]) readFieldSign(FIELD_SIGNS[sign], story);
+      else {
+        this.#endParagraph(story, paragraphAt(index), at + index);
         // The formats of the next words can depend on the style of another paragraph.
         properties = undefined;
       }
-      add(text.length);
-      last = () => paragraphAt(text.length - 1);
     }
-    if (runs.length > 0 && last) close(last(), to);
-    if (sections.length > 0) blocks.push(this.#pageOf(sections.at(-1).data));
-    this.#formats.read(element("body", {}, blocks));
+    addWords(text.length);
+  }
+
+  #endParagraph(story, { style, format }, at) {
+    const id = format.get(FORMAT.style)?.readUInt16LE(0) ?? style;
+    const properties = this.#paragraphOf(format, isInList(format, this.#styles[id]));
+    const page = story.ends.has(at) ? [this.#pageOf(story.ends.get(at))] : [];
+    const children = [value("pStyle", id), ...properties.children, ...page];
+    const paragraph = element("p", {}, [{ ...properties, children }, ...story.runs]);
+    const isInTable = isSet(format, FORMAT.inTable) || format.has(FORMAT.depth);
+    story.blocks.push(isInTable ? element("tbl", {}, [paragraph]) : paragraph);
+    story.runs = [];
   }
 
   lines() {
@@ -136,7 +154,8 @@ export class OldWordFormats {
   #wordsAt(format, { style, format: ofParagraph }) {
     const id = ofParagraph.get(FORMAT.style)?.readUInt16LE(0) ?? style;
     const named = format.get(STYLE_OF_WORDS)?.readUInt16LE(0);
-    const own = this.#styles[named]?.isParagraph === false && this.#styles[named].id !== NO_STYLE ? named : undefined;
+    const isStyle = this.#styles[named]?.isParagraph === false && this.#styles[named].id !== NO_STYLE;
+    const own = isStyle ? named : undefined;
     const key = [id, ...[...format].map(([code, bytes]) => `${code} ${bytes.toString("latin1")}`)].join("\n");
     if (!this.#properties.has(key)) {
       const base = (code) => this.#toggle(id, code) !== (own !== undefined && this.#toggle(own, code));
@@ -151,7 +170,10 @@ export class OldWordFormats {
     const style = this.#styles[id];
     if (!style || steps > 20) return false;
     const key = `${id} ${code}`;
-    if (!this.#toggles.has(key)) this.#toggles.set(key, turned(style.words.get(code), () => this.#toggle(style.parent, code, steps + 1)));
+    if (!this.#toggles.has(key)) {
+      const base = () => this.#toggle(style.parent, code, steps + 1);
+      this.#toggles.set(key, turned(style.words.get(code), base));
+    }
     return this.#toggles.get(key);
   }
 
@@ -187,40 +209,22 @@ export class OldWordFormats {
 
   #paragraphOf(format, isList = false) {
     const found = [];
-    for (const [code, bytes] of format) if (PARAGRAPH_SWITCHES[code]) found.push(value(PARAGRAPH_SWITCHES[code], bytes[0] & 1));
+    for (const [code, bytes] of format) {
+      if (PARAGRAPH_SWITCHES[code]) found.push(value(PARAGRAPH_SWITCHES[code], bytes[0] & 1));
+    }
     const first = (...codes) => codes.map((code) => format.get(code)).find((bytes) => bytes !== undefined);
     const align = first(0x2461, 0x2403)?.[0];
     if (align !== undefined) found.push(value("jc", ALIGN[align] ?? say`of kind ${align}`));
-    // Word also writes here the ones of the list.
-    const [left, start] = isList ? [] : [first(0x845e, 0x840f), first(0x8460, 0x8411)];
     const right = first(0x845d, 0x840e);
-    const indents = {};
-    if (left) indents["w:left"] = `${left.readInt16LE(0)}`;
-    if (right) indents["w:right"] = `${right.readInt16LE(0)}`;
-    const size = start?.readInt16LE(0);
-    if (size !== undefined) indents[size < 0 ? "w:hanging" : "w:firstLine"] = `${Math.abs(size)}`;
-    if (Object.keys(indents).length > 0) found.push(element("ind", indents));
-
-    const spacing = {};
-    if (format.has(0xa413)) spacing["w:before"] = `${format.get(0xa413).readUInt16LE(0)}`;
-    if (format.has(0xa414)) spacing["w:after"] = `${format.get(0xa414).readUInt16LE(0)}`;
-    if (format.has(0x245b)) spacing["w:beforeAutospacing"] = `${format.get(0x245b)[0] & 1}`;
-    if (format.has(0x245c)) spacing["w:afterAutospacing"] = `${format.get(0x245c)[0] & 1}`;
-    const line = format.get(0x6412);
-    if (line) {
-      const height = line.readInt16LE(0);
-      // Zero is a line of the height of its letters.
-      spacing["w:line"] = `${Math.abs(height) || 240}`;
-      spacing["w:lineRule"] = line.readInt16LE(2) === 1 || height === 0 ? "auto" : height < 0 ? "exact" : "atLeast";
-    }
-    if (Object.keys(spacing).length > 0) found.push(element("spacing", spacing));
+    // Word also writes the ones of the list, which are not of the paragraph.
+    const left = isList ? undefined : first(0x845e, 0x840f);
+    const start = isList ? undefined : first(0x8460, 0x8411);
+    found.push(...withAttributes("ind", indentsOf(left, right, start)));
+    found.push(...withAttributes("spacing", spacingOf(format)));
     if (format.has(0x2640)) found.push(value("outlineLvl", format.get(0x2640)[0]));
     const shade = shadeOf(format.get(0xc64d), format.get(0x442d));
     if (shade) found.push(shade);
-    const sides = [["top", 0xc64e, 0x6424], ["left", 0xc64f, 0x6425], ["bottom", 0xc650, 0x6426], ["right", 0xc651, 0x6427]].flatMap(([side, code, old]) => {
-      const border = borderOf(side, format.get(code), format.get(old));
-      return border ?? [];
-    });
+    const sides = BORDERS.map(({ side, code, old }) => borderOf(side, format.get(code), format.get(old))).filter(Boolean);
     if (sides.length > 0) found.push(element("pBdr", {}, sides));
     const tabs = [...tabsOf(format.get(0xc60d), 2), ...tabsOf(format.get(0xc615), 4)];
     if (tabs.length > 0) found.push(element("tabs", {}, tabs));
@@ -234,7 +238,8 @@ export class OldWordFormats {
       "w:top": read(0x9023, 1440), "w:bottom": read(0x9024, 1440), "w:left": read(0xb021, 1800), "w:right": read(0xb022, 1800),
       "w:gutter": read(0xb025, 0), "w:header": read(0xb017, 720), "w:footer": read(0xb018, 720),
     };
-    const numbers = isSet(format, 0x3011) ? [element("pgNumType", { "w:start": `${format.get(0x7044)?.readUInt32LE(0) ?? format.get(0x501c)?.readUInt16LE(0) ?? 0}` })] : [];
+    const number = format.get(0x7044)?.readUInt32LE(0) ?? format.get(0x501c)?.readUInt16LE(0) ?? 0;
+    const numbers = isSet(format, 0x3011) ? [element("pgNumType", { "w:start": `${number}` })] : [];
     return element("sectPr", {}, [
       element("pgSz", { "w:w": read(0xb01f, 12_240), "w:h": read(0xb020, 15_840) }),
       element("pgMar", margins),
@@ -245,15 +250,67 @@ export class OldWordFormats {
   }
 }
 
+// The text of some letters without the signs that Word has among them.
+const readable = (letters) =>
+  letters
+    .replace(/[\x0b\x0c\x0e]/g, " ")
+    .replaceAll("\x1e", "\u2011")
+    .replace(/[\0-\x1f]/g, "");
+
+function readFieldSign(kind, { fields, runs }) {
+  if (kind === "begin") fields.push(true);
+  else if (kind === "separate" && fields.length > 0) fields[fields.length - 1] = false;
+  else fields.pop();
+  runs.push(element("r", {}, [element("fldChar", { "w:fldCharType": kind })]));
+}
+
 // 0x80 is what the style says, and 0x81 the opposite.
 function turned(bytes, base) {
   if (!bytes || bytes[0] === 0x80) return base();
   return bytes[0] === 0x81 ? !base() : bytes[0] !== 0;
 }
 
+// The fonts of the words that do not say any, for each kind of letters.
+function normalFonts(fonts, defaults) {
+  const found = {};
+  for (const [index, slot] of ["w:ascii", "w:eastAsia", "w:hAnsi"].entries()) {
+    const font = fonts[defaults[index]];
+    if (font) found[slot] = font;
+  }
+  return found;
+}
+
 function isInList(format, style) {
   const list = format.get(FORMAT.list)?.readUInt16LE(0) ?? style?.list ?? 0;
   return list > 0 && list <= 0x7ff;
+}
+
+const withAttributes = (name, attributes) => (Object.keys(attributes).length > 0 ? [element(name, attributes)] : []);
+
+function indentsOf(left, right, start) {
+  const indents = {};
+  if (left) indents["w:left"] = `${left.readInt16LE(0)}`;
+  if (right) indents["w:right"] = `${right.readInt16LE(0)}`;
+  const size = start?.readInt16LE(0);
+  if (size !== undefined) indents[size < 0 ? "w:hanging" : "w:firstLine"] = `${Math.abs(size)}`;
+  return indents;
+}
+
+function spacingOf(format) {
+  const spacing = {};
+  if (format.has(0xa413)) spacing["w:before"] = `${format.get(0xa413).readUInt16LE(0)}`;
+  if (format.has(0xa414)) spacing["w:after"] = `${format.get(0xa414).readUInt16LE(0)}`;
+  if (format.has(0x245b)) spacing["w:beforeAutospacing"] = `${format.get(0x245b)[0] & 1}`;
+  if (format.has(0x245c)) spacing["w:afterAutospacing"] = `${format.get(0x245c)[0] & 1}`;
+  const line = format.get(0x6412);
+  if (!line) return spacing;
+  const height = line.readInt16LE(0);
+  const isMultiple = line.readInt16LE(2) === 1;
+  // Zero is a line of the height of its letters.
+  spacing["w:line"] = `${Math.abs(height) || 240}`;
+  if (isMultiple || height === 0) spacing["w:lineRule"] = "auto";
+  else spacing["w:lineRule"] = height < 0 ? "exact" : "atLeast";
+  return spacing;
 }
 
 // Red, green, blue and if it is the one of the system.
@@ -262,21 +319,37 @@ const colorOf = (bytes) => (bytes[3] === 0xff ? "auto" : bytes.toString("hex", 0
 function shadeOf(bytes, old) {
   if (bytes?.length >= 11) {
     const pattern = bytes.readUInt16LE(9);
-    return element("shd", { "w:val": pattern === 0xffff ? "nil" : (PATTERNS[pattern] ?? say`pattern ${pattern}`), "w:color": colorOf(bytes.subarray(1, 5)), "w:fill": colorOf(bytes.subarray(5, 9)) });
+    return element("shd", {
+      "w:val": pattern === 0xffff ? "nil" : patternOf(pattern),
+      "w:color": colorOf(bytes.subarray(1, 5)),
+      "w:fill": colorOf(bytes.subarray(5, 9)),
+    });
   }
   if (!old) return undefined;
   const all = old.readUInt16LE(0);
   if (all === 0xffff) return element("shd", { "w:val": "nil" });
-  return element("shd", { "w:val": PATTERNS[all >> 10] ?? say`pattern ${all >> 10}`, "w:color": COLORS[all & 31] ?? "auto", "w:fill": COLORS[(all >> 5) & 31] ?? "auto" });
+  return element("shd", {
+    "w:val": patternOf(all >> 10),
+    "w:color": COLORS[all & 31] ?? "auto",
+    "w:fill": COLORS[(all >> 5) & 31] ?? "auto",
+  });
 }
 
+const patternOf = (number) => PATTERNS[number] ?? say`pattern ${number}`;
+
 function borderOf(side, bytes, old) {
-  let [kind, size, color, space] = [];
-  if (bytes?.length >= 9) [kind, size, color, space] = [bytes[6], bytes[5], colorOf(bytes.subarray(1, 5)), bytes[7] & 31];
-  else if (old) [kind, size, color, space] = [old[1], old[0], COLORS[old[2]] ?? "auto", old[3] & 31];
-  else return undefined;
+  if (bytes?.length >= 9) return border(side, bytes[6], bytes[5], colorOf(bytes.subarray(1, 5)), bytes[7]);
+  return old && border(side, old[1], old[0], COLORS[old[2]] ?? "auto", old[3]);
+}
+
+function border(side, kind, size, color, space) {
   if (kind === 0 || kind === 0xff) return element(side, { "w:val": "none" });
-  return element(side, { "w:val": LINES[kind] ?? say`${say`line`} ${kind}`, "w:sz": `${size}`, "w:color": color, "w:space": `${space}` });
+  return element(side, {
+    "w:val": LINES[kind] ?? say`${say`line`} ${kind}`,
+    "w:sz": `${size}`,
+    "w:color": color,
+    "w:space": `${space & 31}`,
+  });
 }
 
 // The places to take away, with 2 bytes or 4 for each, and then the ones to add, with the kind of each.
