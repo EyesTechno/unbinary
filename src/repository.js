@@ -26,7 +26,10 @@ export function openRepository(folder) {
   try {
     common = resolve(folder, git("rev-parse", "--git-common-dir"));
   } catch (error) {
-    throw new NotARepository(error.code === "ENOENT" ? "Git is not installed." : "This folder is not in a git repository.");
+    if (error.code === "ENOENT") throw new NotARepository("Git is not installed.");
+    // Git does not trust a repository of another user, and says how to change it.
+    if (error.stderr?.includes("safe.directory")) throw error;
+    throw new NotARepository("This folder is not in a git repository.");
   }
   return openPlace({
     git,
