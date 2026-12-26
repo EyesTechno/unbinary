@@ -1,10 +1,12 @@
 import {
   child,
-  descendants,
+  contents,
   findMainPart,
+  linkedParts,
   listParts,
   readOfficeTree,
   relationships,
+  withLabel,
 } from "../src/office.js";
 
 const NOTES = { footnotes: "w:footnote", endnotes: "w:endnote" };
@@ -60,34 +62,14 @@ function* partLines(type, root, context) {
   } else yield* blocks(root, context);
 }
 
-function* withLabel(label, lines) {
-  let first = true;
-  for (const line of lines) {
-    yield first ? label + line.trimStart() : line;
-    first = false;
-  }
-  if (first) yield label.trimEnd();
-}
-
 const noteLabel = (type, { attributes }) => `[${type === "footnotes" ? "footnote" : "endnote"} ${attributes["w:id"]}]`;
 
 // Paragraphs and tables, wherever they are inside an element.
 function* blocks(element, context) {
-  for (const item of contents(element)) {
+  for (const item of contents(element, SKIP)) {
     if (item.name === "w:p") yield* paragraph(item, context);
     else if (item.name === "w:tbl") yield* table(item, context);
     else yield* blocks(item, context);
-  }
-}
-
-function* contents(element) {
-  for (const item of element.children) {
-    if (typeof item === "string" || SKIP.has(item.name)) continue;
-    // The same content twice, for new and for old versions of Word.
-    if (item.name === "mc:AlternateContent") {
-      const chosen = child(item, "mc:Choice") ?? child(item, "mc:Fallback");
-      if (chosen) yield* contents(chosen);
-    } else yield item;
   }
 }
 
@@ -112,7 +94,7 @@ function* table(element, context) {
 
 // Rows and cells can be inside others, such as content controls, but not inside another table.
 function* rowsOf(element, name) {
-  for (const item of contents(element)) {
+  for (const item of contents(element, SKIP)) {
     if (item.name === name) yield item;
     else if (item.name !== "w:tbl" && item.name !== "w:p") yield* rowsOf(item, name);
   }
@@ -120,7 +102,7 @@ function* rowsOf(element, name) {
 
 function inline(element, context, boxes) {
   let text = "";
-  for (const item of contents(element)) {
+  for (const item of contents(element, SKIP)) {
     const { name, attributes } = item;
     if (TEXT.has(name)) text += item.children.filter((part) => typeof part === "string").join("");
     else if (name === "w:tab" || name === "w:ptab") text += "\t";
@@ -136,7 +118,7 @@ function inline(element, context, boxes) {
     else if (DELETED.has(name)) text += marked("[-", inline(item, context, boxes), "-]");
     else if (name === "w:hyperlink") text += hyperlink(item, inline(item, context, boxes), context);
     else {
-      if (name === "w:drawing" || name === "w:pict" || name === "w:object") text += linkedParts(item, context);
+      if (name === "w:drawing" || name === "w:pict" || name === "w:object") text += linkedParts(item, context.links);
       text += inline(item, context, boxes);
     }
   }
@@ -148,18 +130,6 @@ const marked = (start, text, end) => (text ? start + text + end : "");
 function hyperlink({ attributes }, text, { links }) {
   const url = links.find(({ id }) => id === attributes["r:id"])?.url;
   return url === undefined ? text : `[${text}](${url})`;
-}
-
-// The images, charts and embedded files of a drawing.
-function linkedParts(drawing, { links }) {
-  const parts = new Set();
-  for (const { attributes } of descendants(drawing)) {
-    for (const name of ["r:embed", "r:link", "r:id"]) {
-      const link = attributes[name] && links.find(({ id }) => id === attributes[name]);
-      if (link) parts.add(link.part ?? link.url);
-    }
-  }
-  return [...parts].map((part) => `[${part}]`).join("");
 }
 
 function paragraphPrefix(element, styles) {

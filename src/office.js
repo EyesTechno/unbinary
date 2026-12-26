@@ -14,7 +14,12 @@ const PREFIXES = {
   [`${STRICT}/spreadsheetml/main`]: "s",
   [`${OFFICE}/officeDocument/2006/relationships`]: "r",
   [`${STRICT}/officeDocument/relationships`]: "r",
-  [`${OFFICE}/package/2006/relationships`]: "p",
+  [`${OFFICE}/package/2006/relationships`]: "rel",
+  [`${OFFICE}/presentationml/2006/main`]: "p",
+  [`${STRICT}/presentationml/main`]: "p",
+  "http://schemas.microsoft.com/office/powerpoint/2018/8/main": "p188",
+  [`${OFFICE}/drawingml/2006/main`]: "a",
+  [`${STRICT}/drawingml/main`]: "a",
   [`${OFFICE}/markup-compatibility/2006`]: "mc",
   [`${OFFICE}/officeDocument/2006/math`]: "m",
   [`${STRICT}/officeDocument/math`]: "m",
@@ -42,7 +47,7 @@ export function relationships(zip, part) {
   if (!zip.has(file)) return [];
   const found = [];
   for (const { open, attributes } of readOfficeXml(zip, file)) {
-    if (open !== "p:Relationship") continue;
+    if (open !== "rel:Relationship") continue;
     const { Id: id, Type: type = "", Target: target = "", TargetMode: mode } = attributes;
     const link = { id, type: type.slice(type.lastIndexOf("/") + 1) };
     if (mode === "External") link.url = target;
@@ -82,6 +87,39 @@ export function* descendants(element) {
     yield item;
     yield* descendants(item);
   }
+}
+
+// The elements inside another, without the ones in `skip`.
+export function* contents(element, skip) {
+  for (const item of element.children) {
+    if (typeof item === "string" || skip.has(item.name)) continue;
+    // The same content twice, for new and for old versions of Office.
+    if (item.name === "mc:AlternateContent") {
+      const chosen = child(item, "mc:Choice") ?? child(item, "mc:Fallback");
+      if (chosen) yield* contents(chosen, skip);
+    } else yield item;
+  }
+}
+
+// The images, charts and embedded files of a drawing.
+export function linkedParts(drawing, links) {
+  const parts = new Set();
+  for (const { attributes } of descendants(drawing)) {
+    for (const name of ["r:embed", "r:link", "r:id", "r:dm"]) {
+      const link = attributes[name] && links.find(({ id }) => id === attributes[name]);
+      if (link) parts.add(link.part ?? link.url);
+    }
+  }
+  return [...parts].map((part) => `[${part}]`).join("");
+}
+
+export function* withLabel(label, lines) {
+  let first = true;
+  for (const line of lines) {
+    yield first ? label + line.trimStart() : line;
+    first = false;
+  }
+  if (first) yield label.trimEnd();
 }
 
 export function required(value, what) {
