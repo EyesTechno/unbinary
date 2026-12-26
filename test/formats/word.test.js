@@ -87,7 +87,10 @@ test("shows links, notes, comments, headers and images", async (t) => {
   const separator = `<w:footnote w:id="0" w:type="separator">${p("no")}</w:footnote>`;
   const parts = {
     "word/footnotes.xml": wordXml("footnotes", `${separator}<w:footnote w:id="2">${p(" A note")}</w:footnote>`),
-    "word/comments.xml": wordXml("comments", `<w:comment w:id="0" w:author="Ann">${p("Why?")}${p("Really")}</w:comment>`),
+    "word/comments.xml": wordXml(
+      "comments",
+      `<w:comment w:id="0" w:author="Ann">${p("Why?")}${p("Really")}</w:comment>`,
+    ),
     "word/header1.xml": wordXml("hdr", p("Draft")),
     "word/footer1.xml": wordXml("ftr", p("")),
     "word/media/image1.png": "image",
@@ -130,7 +133,10 @@ test("lists each part, so a change of style is visible", async (t) => {
   const changed = red.filter((line, index) => line !== blue[index]).map((line) => line.split(" ")[0]);
   assert.deepEqual(changed.slice(0, 1), ["word/theme.xml"]);
   assert.equal(changed.length, 2);
-  assert.match(red.find((line) => line.startsWith("word/theme.xml")), /^word\/theme\.xml 10 bytes [\da-f]{16}$/);
+  assert.match(
+    red.find((line) => line.startsWith("word/theme.xml")),
+    /^word\/theme\.xml 10 bytes [\da-f]{16}$/,
+  );
 });
 
 const PACKAGE = "http://schemas.openxmlformats.org/package/2006";
@@ -176,12 +182,15 @@ test("still shows the text if the properties are damaged", async (t) => {
 });
 
 const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006";
-const drawingXml = (kind, root, content) => `<x:${root} xmlns:x="${DRAWING}/${kind}" xmlns:a="${DRAWING}/main">${content}</x:${root}>`;
+const drawingXml = (kind, root, content) =>
+  `<x:${root} xmlns:x="${DRAWING}/${kind}" xmlns:a="${DRAWING}/main">${content}</x:${root}>`;
 const words = (...lines) => lines.map((line) => `<a:p><a:r><a:t>${line}</a:t></a:r></a:p>`).join("");
-const drawing = (id, name = "id") => `<w:p><w:r><w:drawing><c r:${name}="${id}"/></w:drawing></w:r><w:r><w:t> after</w:t></w:r></w:p>`;
+const drawing = (id, name = "id") =>
+  `<w:p><w:r><w:drawing><c r:${name}="${id}"/></w:drawing></w:r><w:r><w:t> after</w:t></w:r></w:p>`;
 
 test("shows the text and the values of a chart after its paragraph", async (t) => {
-  const points = (...values) => values.map((value, index) => (value === "" ? "" : `<x:pt idx="${index}"><x:v>${value}</x:v></x:pt>`)).join("");
+  const points = (...values) =>
+    values.map((value, index) => (value === "" ? "" : `<x:pt idx="${index}"><x:v>${value}</x:v></x:pt>`)).join("");
   const series = (name, values, rest = "") =>
     `<x:ser><x:tx><x:strRef><x:strCache>${points(name)}</x:strCache></x:strRef></x:tx>${rest}
      <x:cat><x:strRef><x:strCache>${points("North", "South")}</x:strCache></x:strRef></x:cat>
@@ -192,7 +201,10 @@ test("shows the text and the values of a chart after its paragraph", async (t) =
     <x:barChart>${series("2023", ["1.50", "2"])}${series("2024", ["", "0.30000000000000004"], `<x:dLbls>${words("Best")}</x:dLbls>`)}</x:barChart>
     <x:scatterChart><x:ser><x:tx><x:v>Dots</x:v></x:tx>${groups}<x:yVal><x:numLit>${points("5", "6")}</x:numLit></x:yVal></x:ser></x:scatterChart>
     </x:plotArea></x:chart>`;
-  const parts = { "word/charts/chart1.xml": drawingXml("chart", "chartSpace", chart), "word/charts/chart2.xml": "<broken" };
+  const parts = {
+    "word/charts/chart1.xml": drawingXml("chart", "chartSpace", chart),
+    "word/charts/chart2.xml": "<broken",
+  };
   const links = { rId1: ["chart", "charts/chart1.xml"], rId2: ["chart", "charts/chart2.xml"] };
   assert.deepEqual(await contentOf(t, makeWord(drawing("rId1") + drawing("rId2"), links, parts)), [
     "[word/charts/chart1.xml] after",
@@ -207,19 +219,24 @@ test("shows the text and the values of a chart after its paragraph", async (t) =
 });
 
 test("shows the text of SmartArt as a list", async (t) => {
-  const point = (id, text, type = "node") => `<x:pt modelId="${id}" type="${type}"><x:t>${text ? words(...text) : "<a:p/>"}</x:t></x:pt>`;
+  const point = (id, text, type = "node") =>
+    `<x:pt modelId="${id}" type="${type}"><x:t>${text ? words(...text) : "<a:p/>"}</x:t></x:pt>`;
   const link = (from, to, order, type = "") => `<x:cxn ${type} srcId="${from}" destId="${to}" srcOrd="${order}"/>`;
-  const list = [point(0, null, "doc"), point(1, ["Boss"]), point(2, ["Second", "line"]), point(3, ["First"]), point(4, null, "sibTrans"), point(5, ["Loose"])];
+  const list = [
+    point(0, null, "doc"),
+    point(1, ["Boss"]),
+    point(2, ["Second", "line"]),
+    point(3, ["First"]),
+    point(4, null, "sibTrans"),
+    point(5, ["Loose"]),
+  ];
   const order = [link(0, 1, 0), link(1, 2, 1), link(1, 3, 0), link(3, 1, 0), link(2, 5, 0, 'type="presOf"')];
   const content = `<x:ptLst>${list.join("")}</x:ptLst><x:cxnLst>${order.join("")}</x:cxnLst>`;
   const parts = { "word/diagrams/data1.xml": drawingXml("diagram", "dataModel", content) };
-  assert.deepEqual(await contentOf(t, makeWord(drawing("rId1", "dm"), { rId1: ["diagramData", "diagrams/data1.xml"] }, parts)), [
-    "[word/diagrams/data1.xml] after",
-    "  - Boss",
-    "    - First",
-    "    - Second<br>line",
-    "  - Loose",
-  ]);
+  assert.deepEqual(
+    await contentOf(t, makeWord(drawing("rId1", "dm"), { rId1: ["diagramData", "diagrams/data1.xml"] }, parts)),
+    ["[word/diagrams/data1.xml] after", "  - Boss", "    - First", "    - Second<br>line", "  - Loose"],
+  );
 });
 
 const run = (text, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
@@ -240,8 +257,18 @@ const NUMBERING = `<w:abstractNum w:abstractNumId="7"><w:lvl w:ilvl="0"><w:pPr><
   <w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num>`;
 
 async function formatsOf(t, body, links = {}, parts = {}) {
-  const all = { s1: ["styles", "styles.xml"], s2: ["theme", "theme.xml"], s3: ["numbering", "numbering.xml"], ...links };
-  const files = { "word/styles.xml": wordXml("styles", STYLES), "word/theme.xml": THEME, "word/numbering.xml": wordXml("numbering", NUMBERING), ...parts };
+  const all = {
+    s1: ["styles", "styles.xml"],
+    s2: ["theme", "theme.xml"],
+    s3: ["numbering", "numbering.xml"],
+    ...links,
+  };
+  const files = {
+    "word/styles.xml": wordXml("styles", STYLES),
+    "word/theme.xml": THEME,
+    "word/numbering.xml": wordXml("numbering", NUMBERING),
+    ...parts,
+  };
   const lines = await contentOf(t, makeWord(body, all, files));
   const from = lines.indexOf("== Formats");
   return from < 0 ? [] : lines.slice(from + 1, lines.indexOf("", from));
@@ -251,7 +278,10 @@ test("shows the formats that are not in the style, apart from the text", async (
   const body =
     paragraph(run("Terms", '<w:b/><w:bCs/><w:sz w:val="28"/>'), '<w:jc w:val="center"/>') +
     paragraph(run("Payment is due in ") + run("14 days", "<w:b/>") + run(" or ") + run("less", "<w:b/>") + run(".")) +
-    paragraph(run("Read the whole contract before you sign. ") + run("Nothing else is valid.", '<w:color w:val="ff0000"/><w:u w:val="single"/>')) +
+    paragraph(
+      run("Read the whole contract before you sign. ") +
+        run("Nothing else is valid.", '<w:color w:val="ff0000"/><w:u w:val="single"/>'),
+    ) +
     paragraph(run("H") + run("2", '<w:vertAlign w:val="subscript"/>') + run("O")) +
     paragraph(run("Both sides", "<w:i/>"), '<w:ind w:left="720"/><w:spacing w:line="360" w:lineRule="auto"/>') +
     paragraph(run("sign", "<w:i/>"), '<w:ind w:left="720"/>');
@@ -269,25 +299,37 @@ test("does not show what Word writes on its own", async (t) => {
   const field = (code, result) =>
     `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ${code} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>
      ${run(result, "<w:noProof/>")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
-  const same = '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Arial" w:eastAsia="SimSun"/><w:sz w:val="22"/><w:szCs w:val="30"/><w:color w:val="000000"/>';
-  const written = '<w:noProof/><w:lang w:val="en-IE"/><w:kern w:val="2"/><w:webHidden/><w:b w:val="0"/><w:rPrChange w:id="1"><w:rPr><w:b/></w:rPr></w:rPrChange>';
+  const same =
+    '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Arial" w:eastAsia="SimSun"/><w:sz w:val="22"/><w:szCs w:val="30"/><w:color w:val="000000"/>';
+  const written =
+    '<w:noProof/><w:lang w:val="en-IE"/><w:kern w:val="2"/><w:webHidden/><w:b w:val="0"/><w:rPrChange w:id="1"><w:rPr><w:b/></w:rPr></w:rPrChange>';
   const body =
     `<w:p w:rsidR="00A1"><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/><w:jc w:val="left"/><w:rPr><w:b/></w:rPr></w:pPr>
-     ${run("One ", same)}<w:proofErr w:type="spellStart"/>${run("wo", written)}${run(" ", "<w:b/>")}${run("rd", "<w:rtl w:val=\"0\"/>")}${run(".", "<w:b/>")}</w:p>` +
+     ${run("One ", same)}<w:proofErr w:type="spellStart"/>${run("wo", written)}${run(" ", "<w:b/>")}${run("rd", '<w:rtl w:val="0"/>')}${run(".", "<w:b/>")}</w:p>` +
     paragraph(run("Heading", "<w:b/>"), '<w:pStyle w:val="H"/>') +
-    paragraph(run("Item"), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="360"/>') +
-    paragraph(run("Heading 3", '<w:sz w:val="40"/>'), '<w:pStyle w:val="T"/><w:tabs><w:tab w:val="right" w:pos="9000"/></w:tabs>') +
+    paragraph(
+      run("Item"),
+      '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="360"/>',
+    ) +
+    paragraph(
+      run("Heading 3", '<w:sz w:val="40"/>'),
+      '<w:pStyle w:val="T"/><w:tabs><w:tab w:val="right" w:pos="9000"/></w:tabs>',
+    ) +
     paragraph(run("site", '<w:rStyle w:val="L"/>')) +
     paragraph(run(" ", "<w:b/>"), '<w:jc w:val="center"/>');
   assert.deepEqual(await formatsOf(t, body), []);
   // The number of a page changes when the text does.
-  assert.deepEqual(await formatsOf(t, paragraph(field("PAGE", "12"), '<w:jc w:val="center"/>')), ['"[number]": align center']);
+  assert.deepEqual(await formatsOf(t, paragraph(field("PAGE", "12"), '<w:jc w:val="center"/>')), [
+    '"[number]": align center',
+  ]);
 });
 
 test("shows styles, and what a style of words says over the one of the paragraph", async (t) => {
   const body =
-    paragraph(run("To be ") + run("or", '<w:rStyle w:val="E"/>') + run(" not", '<w:i w:val="0"/>'), '<w:pStyle w:val="Q"/>') +
-    paragraph(run("Big", '<w:sz w:val="40"/>') + run(" title", '<w:b w:val="0"/>'), '<w:pStyle w:val="H"/>');
+    paragraph(
+      run("To be ") + run("or", '<w:rStyle w:val="E"/>') + run(" not", '<w:i w:val="0"/>'),
+      '<w:pStyle w:val="Q"/>',
+    ) + paragraph(run("Big", '<w:sz w:val="40"/>') + run(" title", '<w:b w:val="0"/>'), '<w:pStyle w:val="H"/>');
   assert.deepEqual(await formatsOf(t, body), [
     '"To be or not": style Quote',
     '"or" in "To be or not": style Emphasis',
@@ -301,7 +343,7 @@ test("says once what most of the text has", async (t) => {
   const arial = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>';
   const body = Array.from({ length: 12 }, (_, index) =>
     index === 3
-      ? paragraph(run("Not like ", arial) + run("the others", "<w:sz w:val=\"30\"/>"))
+      ? paragraph(run("Not like ", arial) + run("the others", '<w:sz w:val="30"/>'))
       : paragraph(run(`Line ${index}`, arial), index === 5 ? "" : '<w:jc w:val="both"/>'),
   );
   assert.deepEqual(await formatsOf(t, body.join("")), [
@@ -313,7 +355,8 @@ test("says once what most of the text has", async (t) => {
 });
 
 test("shows the formats of tables", async (t) => {
-  const cell = (text, properties = "", fill = "") => `<w:tc><w:tcPr>${fill}</w:tcPr>${paragraph(run(text, properties), '<w:spacing w:after="0"/>')}</w:tc>`;
+  const cell = (text, properties = "", fill = "") =>
+    `<w:tc><w:tcPr>${fill}</w:tcPr>${paragraph(run(text, properties), '<w:spacing w:after="0"/>')}</w:tc>`;
   const fill = '<w:shd w:val="clear" w:color="auto" w:fill="d9d9d9"/>';
   const body = `<w:tbl><w:tblPr><w:tblStyle w:val="G"/></w:tblPr>
     <w:tr>${cell("Service", "", fill)}${cell("Price", '<w:b w:val="0"/>', fill)}</w:tr><w:tr>${cell("Support")}${cell("200")}</w:tr></w:tbl>`;
@@ -326,8 +369,12 @@ test("shows the formats of tables", async (t) => {
 });
 
 test("uses the font, size and bold of each script", async (t) => {
-  const fonts = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="SimSun" w:cs="Tahoma"/><w:szCs w:val="40"/><w:bCs/>';
-  const body = paragraph(run("Año 日本 ✔", fonts)) + paragraph(run("עברית", `${fonts}<w:rtl/>`), "<w:bidi/>") + paragraph(run("日本", '<w:rFonts w:ascii="Arial"/>'));
+  const fonts =
+    '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="SimSun" w:cs="Tahoma"/><w:szCs w:val="40"/><w:bCs/>';
+  const body =
+    paragraph(run("Año 日本 ✔", fonts)) +
+    paragraph(run("עברית", `${fonts}<w:rtl/>`), "<w:bidi/>") +
+    paragraph(run("日本", '<w:rFonts w:ascii="Arial"/>'));
   assert.deepEqual(await formatsOf(t, body), [
     '"Año 日本 ✔": font Arial, eastAsia font SimSun',
     '"עברית": right to left, font Tahoma, 20 pt, bold',
@@ -338,8 +385,11 @@ test("shows the size and margins of the pages in one line", async (t) => {
   const page = (width, height, left, rest = "") => `<w:sectPr><w:pgSz w:w="${width}" w:h="${height}"/>
     <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="${left}" w:header="708" w:footer="708" w:gutter="0"/>${rest}</w:sectPr>`;
   const body =
-    paragraph(run("One")) + paragraph(run("end"), page(11906, 16838, 1440)) + paragraph(run("Two"), page(11909, 16834, 1440)) +
-    paragraph(run("Annex")) + page(16838, 11906, 1701, '<w:cols w:num="2"/><w:titlePg/>');
+    paragraph(run("One")) +
+    paragraph(run("end"), page(11906, 16838, 1440)) +
+    paragraph(run("Two"), page(11909, 16834, 1440)) +
+    paragraph(run("Annex")) +
+    page(16838, 11906, 1701, '<w:cols w:num="2"/><w:titlePg/>');
   assert.deepEqual(await formatsOf(t, body), [
     "Page: A4, margins 2.54 cm, header 1.25 cm, footer 1.25 cm",
     'Page from "Annex": A4 landscape, margins top 2.54 cm, bottom 2.54 cm, left 3 cm, right 2.54 cm, header 1.25 cm, footer 1.25 cm, 2 columns, different first page',
@@ -347,6 +397,12 @@ test("shows the size and margins of the pages in one line", async (t) => {
 });
 
 test("shows the formats of headers, and the ones it can if a part is damaged", async (t) => {
-  const header = { "word/header1.xml": wordXml("hdr", paragraph(run("Draft", "<w:caps/>"))), "word/theme.xml": "<broken" };
-  assert.deepEqual(await formatsOf(t, paragraph(run("Text", "<w:caps/>")), { h: ["header", "header1.xml"] }, header), ['"Text": all caps', '"Draft": all caps']);
+  const header = {
+    "word/header1.xml": wordXml("hdr", paragraph(run("Draft", "<w:caps/>"))),
+    "word/theme.xml": "<broken",
+  };
+  assert.deepEqual(await formatsOf(t, paragraph(run("Text", "<w:caps/>")), { h: ["header", "header1.xml"] }, header), [
+    '"Text": all caps',
+    '"Draft": all caps',
+  ]);
 });

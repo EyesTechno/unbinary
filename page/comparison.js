@@ -125,7 +125,11 @@ export class Comparison {
 
   // The pages of a PDF that are drawn in another way and have the same text.
   #findLooks() {
-    const pagesOf = (lines) => lines.join("\n").split(/^== Page$/m).slice(1);
+    const pagesOf = (lines) =>
+      lines
+        .join("\n")
+        .split(/^== Page$/m)
+        .slice(1);
     const pages = pagesOf(this.#before);
     const newPages = pagesOf(this.#after);
     const hasSameText = (number) => pages[number - 1]?.trim() === newPages[number - 1]?.trim();
@@ -169,7 +173,10 @@ export class Comparison {
       if (!step.count) return [step];
       return Array.from({ length: step.count }, (_, at) => [step.from + at, step.newFrom + at]);
     });
-    this.#moves = new Moves(...this.#sheets, steps.filter((step) => Array.isArray(step) && !step.includes(undefined)));
+    this.#moves = new Moves(
+      ...this.#sheets,
+      steps.filter((step) => Array.isArray(step) && !step.includes(undefined)),
+    );
     return steps;
   }
 
@@ -400,7 +407,8 @@ export class Comparison {
     const isPair = line !== undefined && newLine !== undefined;
     const [old, now] = isPair ? this.#mark(index, newIndex) : [[[line, false]], [[newLine, false]]];
     if (line !== undefined) yield { kind: "removed", number: this.#numberOf(0, index), ...this.#cut(0, index, old) };
-    if (newLine !== undefined) yield { kind: "added", number: this.#numberOf(1, newIndex), ...this.#cut(1, newIndex, now) };
+    if (newLine !== undefined)
+      yield { kind: "added", number: this.#numberOf(1, newIndex), ...this.#cut(1, newIndex, now) };
   }
 
   #mark(index, newIndex) {

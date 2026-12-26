@@ -54,7 +54,9 @@ const CHARACTERS = {
 const SKIPPED = new Set(
   `fonttbl colortbl stylesheet info filetbl listtable listoverridetable revtbl rsidtbl generator pict objdata shprslt
   nonshppict nonesttables sn sv sp pntxta pntxtb ftnsep ftnsepc ftncn aftnsep aftnsepc aftncn xe tc rxe txe comment
-  template bkmkstart bkmkend private pgdsctbl themedata colorschememapping latentstyles datastore xmlnstbl mmathPr mmathPict`.split(/\s+/),
+  template bkmkstart bkmkend private pgdsctbl themedata colorschememapping latentstyles datastore xmlnstbl mmathPr mmathPict`.split(
+    /\s+/,
+  ),
 );
 const KEPT = new Set(["shpinst", "do", "ud", "shppict", "nesttableprops", "moMath", "moMathPara"]);
 
@@ -339,7 +341,8 @@ export class Reader {
     const start = text.line.length;
     const count = text.lines.length;
     state.onEnd = () => {
-      if (text.lines.length === count) text.line = `${text.line.slice(0, start)}[${text.line.slice(start)}](${address})`;
+      if (text.lines.length === count)
+        text.line = `${text.line.slice(0, start)}[${text.line.slice(start)}](${address})`;
       else text.line += `(${address})`;
     };
   }

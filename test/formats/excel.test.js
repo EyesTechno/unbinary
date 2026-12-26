@@ -6,7 +6,19 @@ const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const xml = (root, content, main = MAIN) => `<${root} xmlns="${main}" xmlns:r="${REL}">${content}</${root}>`;
 
-function makeExcel(rows, { before = "", after = "", workbook = "", strings = "", styles = "", links = {}, parts = {}, sheet = "worksheet" } = {}) {
+function makeExcel(
+  rows,
+  {
+    before = "",
+    after = "",
+    workbook = "",
+    strings = "",
+    styles = "",
+    links = {},
+    parts = {},
+    sheet = "worksheet",
+  } = {},
+) {
   return makeZip({
     "_rels/.rels": relationshipsXml({ rId1: ["officeDocument", "/xl/workbook.xml"] }),
     "xl/workbook.xml": xml("workbook", workbook || '<sheets><sheet name="Budget" r:id="rId1"/></sheets>'),
@@ -83,7 +95,8 @@ test("shows dates and times instead of their numbers", async (t) => {
 test("shows hidden sheets, names and comments", async (t) => {
   const workbook = `<sheets><sheet name="A" r:id="rId1" state="veryHidden"/><sheet name="Gone" r:id="rId9"/></sheets>
     <definedNames><definedName name="Tax">0.21</definedName><definedName name="Area" localSheetId="0">A!$A$1</definedName></definedNames>`;
-  const comments = '<authors><author>Ann</author></authors><commentList><comment ref="B2" authorId="0"><text><t>Check</t></text></comment></commentList>';
+  const comments =
+    '<authors><author>Ann</author></authors><commentList><comment ref="B2" authorId="0"><text><t>Check</t></text></comment></commentList>';
   const parts = {
     "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["comments", "../comments1.xml"] }),
     "xl/comments1.xml": xml("comments", comments),
@@ -113,7 +126,8 @@ test("shows the number of a row that is out of order", async (t) => {
 });
 
 test("shows the formats of cells, rows and columns, and which are merged or hidden", async (t) => {
-  const font = (content, name = "Calibri") => `<font>${content}<sz val="11.0"/><color theme="1"/><name val="${name}"/></font>`;
+  const font = (content, name = "Calibri") =>
+    `<font>${content}<sz val="11.0"/><color theme="1"/><name val="${name}"/></font>`;
   const line = '<left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right>';
   const styles = `<numFmts><numFmt numFmtId="164" formatCode="0.0"/></numFmts>
     <fonts>${font("")}${font("<b/>", "Arial")}</fonts>
@@ -121,9 +135,12 @@ test("shows the formats of cells, rows and columns, and which are merged or hidd
     <borders><border/><border>${line}<top style="medium"><color theme="4" tint="-0.249977111117893"/></top></border></borders>
     <cellXfs><xf numFmtId="0" fontId="0"/><xf numFmtId="10" fontId="1"/><xf fillId="1" borderId="1"/>
       <xf numFmtId="164"><alignment horizontal="center" wrapText="1"/><protection locked="0"/></xf><xf numFmtId="0" fontId="0"/></cellXfs>`;
-  const cells = (row, ...list) => `<row r="${row}">${list.map(([column, style]) => `<c r="${column}${row}" s="${style}"/>`).join("")}</row>`;
+  const cells = (row, ...list) =>
+    `<row r="${row}">${list.map(([column, style]) => `<c r="${column}${row}" s="${style}"/>`).join("")}</row>`;
   const rows =
-    cells(1, ["A", 1], ["B", 1], ["C", 2]) + cells(2, ["A", 1], ["B", 1], ["C", 4]) + cells(4, ["A", 1], ["B", 1]) +
+    cells(1, ["A", 1], ["B", 1], ["C", 2]) +
+    cells(2, ["A", 1], ["B", 1], ["C", 4]) +
+    cells(4, ["A", 1], ["B", 1]) +
     '<row r="5" s="2" customFormat="1" hidden="1"/><row r="6" s="2" customFormat="1" hidden="1"/><row r="7" s="2"/>';
   const before = '<cols><col min="4" max="5" style="3"/><col min="27" max="27" hidden="1"/></cols>';
   const after = '<mergeCells><mergeCell ref="B9:C9"/><mergeCell ref="A10:B11"/><mergeCell ref="A9:A10"/></mergeCells>';
@@ -141,8 +158,11 @@ test("shows the formats of cells, rows and columns, and which are merged or hidd
 });
 
 test("does not list all the ranges of a format when they are too many", async (t) => {
-  const styles = "<fonts><font/><font><b/></font></fonts><cellXfs><xf/><xf fontId=\"1\"/></cellXfs>";
-  const rows = Array.from({ length: 60 }, (_, index) => `<row r="${index * 2 + 1}"><c r="A${index * 2 + 1}" s="1"/></row>`);
+  const styles = '<fonts><font/><font><b/></font></fonts><cellXfs><xf/><xf fontId="1"/></cellXfs>';
+  const rows = Array.from(
+    { length: 60 },
+    (_, index) => `<row r="${index * 2 + 1}"><c r="A${index * 2 + 1}" s="1"/></row>`,
+  );
   const [, formats] = await contentOf(t, makeExcel(rows.join(""), { styles }));
   assert.match(formats, /^\[format A1 A3 .* A99 and 10 more\] bold$/);
 });
@@ -150,7 +170,8 @@ test("does not list all the ranges of a format when they are too many", async (t
 test("shows filters, conditional formats, validation rules and tables", async (t) => {
   const styles = `<dxfs><dxf><font><b/></font><fill><patternFill><bgColor rgb="FFFF0000"/></patternFill></fill></dxf></dxfs>`;
   const rule = (attributes, content = "") => `<cfRule ${attributes}>${content}</cfRule>`;
-  const scale = '<colorScale><cfvo type="min"/><cfvo type="percent" val="50"/><color rgb="FFFF0000"/><color theme="4"/></colorScale>';
+  const scale =
+    '<colorScale><cfvo type="min"/><cfvo type="percent" val="50"/><color rgb="FFFF0000"/><color theme="4"/></colorScale>';
   const after = `<autoFilter ref="A1:C9"/>
     <conditionalFormatting sqref="B9 B2:B3">
       ${rule('type="colorScale" priority="3"', scale)}
@@ -167,7 +188,10 @@ test("shows filters, conditional formats, validation rules and tables", async (t
     <calculatedColumnFormula>[City]*2</calculatedColumnFormula></tableColumn>`;
   const parts = {
     "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["table", "../tables/table1.xml"] }),
-    "xl/tables/table1.xml": xml("table", `<tableColumns>${columns}</tableColumns>`).replace("<table ", '<table displayName="Cities" ref="A1:B4" totalsRowCount="1" '),
+    "xl/tables/table1.xml": xml("table", `<tableColumns>${columns}</tableColumns>`).replace(
+      "<table ",
+      '<table displayName="Cities" ref="A1:B4" totalsRowCount="1" ',
+    ),
   };
   assert.deepEqual(await contentOf(t, makeExcel("", { styles, after, parts })), [
     "== Sheet: Budget",
@@ -190,7 +214,9 @@ test("shows links, frozen rows and what a protected sheet allows", async (t) => 
     <protectedRanges><protectedRange sqref="C9 B2:B3" name="Prices" hashValue="c2VjcmV0"/></protectedRanges>
     <hyperlinks><hyperlink ref="A10" location="Other!A1" display="no"/><hyperlink ref="A2" r:id="rId1" tooltip="Go_x000A_now"/>
       <hyperlink ref="B2:B4" r:id="rId1" location="top"/><hyperlink ref="C1" r:id="rId9"/></hyperlinks>`;
-  const parts = { "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["hyperlink", "https://example.com/"] }) };
+  const parts = {
+    "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["hyperlink", "https://example.com/"] }),
+  };
   const workbook = `<workbookProtection workbookPassword="CAFE" lockStructure="1" lockWindows="0"/><sheets><sheet name="Budget" r:id="rId1"/></sheets>`;
   const lines = await contentOf(t, makeExcel("", { before, after, parts, workbook }));
   assert.deepEqual(lines, [
@@ -212,7 +238,9 @@ test("shows links, frozen rows and what a protected sheet allows", async (t) => 
 test("does not take long with as many links as Excel allows", async (t) => {
   const numbers = Array.from({ length: 65_000 }, (_, index) => index + 1);
   const after = `<hyperlinks>${numbers.map((number) => `<hyperlink ref="A${number}" r:id="rId${number}"/>`).join("")}</hyperlinks>`;
-  const links = Object.fromEntries(numbers.map((number) => [`rId${number}`, ["hyperlink", `https://example.com/${number}`]]));
+  const links = Object.fromEntries(
+    numbers.map((number) => [`rId${number}`, ["hyperlink", `https://example.com/${number}`]]),
+  );
   const file = makeExcel("", { after, parts: { "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml(links) } });
   const { text } = await convertBytes(t, file, { seconds: 8 });
   assert.ok(text.includes("\n[link A65000] https://example.com/65000\n"), text.slice(0, 200));

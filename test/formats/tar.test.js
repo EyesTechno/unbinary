@@ -7,7 +7,11 @@ import { contentOf, convertBytes } from "../helpers.js";
 const short = (content) => `${content.length} bytes ${createHash("sha256").update(content).digest("hex").slice(0, 16)}`;
 
 // One file of a tar: its header and its content, both in blocks of 512 bytes.
-function entry(name, content = "", { type = "0", mode = "0000644", link = "", prefix = "", size, change = () => {} } = {}) {
+function entry(
+  name,
+  content = "",
+  { type = "0", mode = "0000644", link = "", prefix = "", size, change = () => {} } = {},
+) {
   const header = Buffer.alloc(512);
   header.write(name, 0);
   header.write(mode, 100);
@@ -81,16 +85,26 @@ test("reads long names and other extensions", async (t) => {
 
 test("shows text in gzip as it is, and other content as a checksum", async (t) => {
   assert.deepEqual(await contentOf(t, gzipSync("a\r\n\nñ\x1b\n")), ["a", "", "ñ\\u{1b}"]);
-  assert.deepEqual(await contentOf(t, gzipSync(Buffer.from([1, 0, 255]))), [`Content: ${short(Buffer.from([1, 0, 255]))}`]);
+  assert.deepEqual(await contentOf(t, gzipSync(Buffer.from([1, 0, 255]))), [
+    `Content: ${short(Buffer.from([1, 0, 255]))}`,
+  ]);
   assert.deepEqual(await contentOf(t, Buffer.concat([gzipSync("one\n"), gzipSync("two\n")])), ["one", "two"]);
 });
 
 test("says when one is damaged or too large", async (t) => {
   const file = tar(entry("a", "text"));
   const second = tar(entry("a"), Buffer.alloc(512, 1));
-  const damaged = [file.subarray(0, 514), second, tar(entry("a", "", { size: "77777777777" })), tar(entry("x", "99 path=a\n", { type: "x" }))];
+  const damaged = [
+    file.subarray(0, 514),
+    second,
+    tar(entry("a", "", { size: "77777777777" })),
+    tar(entry("x", "99 path=a\n", { type: "x" })),
+  ];
   for (const bytes of damaged) assert.equal((await convertBytes(t, bytes)).problem, "the tar file is damaged");
   assert.equal((await convertBytes(t, gzipSync("text").subarray(0, -6))).problem, "the gzip data is damaged");
-  assert.match((await convertBytes(t, gzipSync(Buffer.alloc(9000)), { unpackedBytes: 5000 })).problem, /too large once unpacked/);
+  assert.match(
+    (await convertBytes(t, gzipSync(Buffer.alloc(9000)), { unpackedBytes: 5000 })).problem,
+    /too large once unpacked/,
+  );
   assert.match((await convertBytes(t, tar(entry("a"), entry("b")), { zipEntries: 1 })).problem, /more than 1 parts/);
 });

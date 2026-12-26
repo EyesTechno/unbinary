@@ -93,7 +93,7 @@ test("writes real numbers like C", async (t) => {
     100: 100,
     "1e+17": 1e17,
     64010633007109840: 64010633007109840,
-    "0.0001": 0.0001,
+    0.0001: 0.0001,
     "9.9999999999999995e-08": 1e-7,
     // Halfway between two numbers of 17 digits.
     0.61664199829101562: 0.616641998291015625,
@@ -102,8 +102,20 @@ test("writes real numbers like C", async (t) => {
   const items = Object.values(cases).map(real);
   const lines = await contentOf(t, makePlist([...items, [0xa0 + items.length, ...items.keys()]]));
   assert.deepEqual(
-    lines.slice(4, -2).map((line) => line.trim().replace(/<\/?real>/g, "")).sort(),
-    ["-0.5", "100", "1e+17", "64010633007109840", "0.0001", "9.9999999999999995e-08", "0.61664199829101562", "nan"].sort(),
+    lines
+      .slice(4, -2)
+      .map((line) => line.trim().replace(/<\/?real>/g, ""))
+      .sort(),
+    [
+      "-0.5",
+      "100",
+      "1e+17",
+      "64010633007109840",
+      "0.0001",
+      "9.9999999999999995e-08",
+      "0.61664199829101562",
+      "nan",
+    ].sort(),
   );
 });
 
@@ -138,12 +150,28 @@ test("says when an archive has numbers of objects that are not there", async (t)
   const text = (value) => [0x50 + value.length, ...Buffer.from(value)];
   const make = (object) =>
     makePlist([
-      text("$archiver"), text("$objects"), text("$top"), text("x"), text("$class"),
-      [0xa2, 3, 6], object, [0x80, 1], [0xd1, 3, 7], [0x80, 9], [0xd3, 0, 1, 2, 3, 5, 8],
+      text("$archiver"),
+      text("$objects"),
+      text("$top"),
+      text("x"),
+      text("$class"),
+      [0xa2, 3, 6],
+      object,
+      [0x80, 1],
+      [0xd1, 3, 7],
+      [0x80, 9],
+      [0xd3, 0, 1, 2, 3, 5, 8],
     ]);
-  assert.deepEqual((await contentOf(t, make([0xd1, 3, 7]))).slice(1), ["x: dictionary", "  x: dictionary, the same as x"]);
+  assert.deepEqual((await contentOf(t, make([0xd1, 3, 7]))).slice(1), [
+    "x: dictionary",
+    "  x: dictionary, the same as x",
+  ]);
   // An object that is not in the list, a class that is not one, and a number that leads to another.
-  for (const object of [[0xd1, 3, 9], [0xd1, 4, 7], [0x80, 1]]) {
+  for (const object of [
+    [0xd1, 3, 9],
+    [0xd1, 4, 7],
+    [0x80, 1],
+  ]) {
     assert.equal((await convertBytes(t, make(object))).problem, "the archive in the property list is damaged");
   }
 });
@@ -164,7 +192,12 @@ test("stops at lists that contain themselves or grow without end", async (t) => 
 });
 
 test("says when one is damaged", async (t) => {
-  for (const objects of [[[0x5f, 0x13, 255, 255, 255, 255, 255, 255, 255, 255]], [[0xa1, 9]], [[0xd1, 0, 0]], [[0xff]]]) {
+  for (const objects of [
+    [[0x5f, 0x13, 255, 255, 255, 255, 255, 255, 255, 255]],
+    [[0xa1, 9]],
+    [[0xd1, 0, 0]],
+    [[0xff]],
+  ]) {
     assert.equal((await convertBytes(t, makePlist(objects))).problem, "the property list is damaged");
   }
 });

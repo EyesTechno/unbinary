@@ -4,14 +4,42 @@ import { section } from "../src/office.js";
 
 // By their number.
 const SECTIONS = [
-  "custom", "types", "imports", "functions", "tables", "memories", "globals", "exports", "start", "elements", "code",
-  "data", "data count", "tags",
+  "custom",
+  "types",
+  "imports",
+  "functions",
+  "tables",
+  "memories",
+  "globals",
+  "exports",
+  "start",
+  "elements",
+  "code",
+  "data",
+  "data count",
+  "tags",
 ];
 const COUNTED = { tables: "Tables", globals: "Globals", elements: "Elements", data: "Data blocks", tags: "Tags" };
 const VALUES = {
-  0x7f: "i32", 0x7e: "i64", 0x7d: "f32", 0x7c: "f64", 0x7b: "v128", 0x78: "i8", 0x77: "i16", 0x74: "nullexnref",
-  0x73: "nullfuncref", 0x72: "nullexternref", 0x71: "nullref", 0x70: "funcref", 0x6f: "externref", 0x6e: "anyref",
-  0x6d: "eqref", 0x6c: "i31ref", 0x6b: "structref", 0x6a: "arrayref", 0x69: "exnref",
+  0x7f: "i32",
+  0x7e: "i64",
+  0x7d: "f32",
+  0x7c: "f64",
+  0x7b: "v128",
+  0x78: "i8",
+  0x77: "i16",
+  0x74: "nullexnref",
+  0x73: "nullfuncref",
+  0x72: "nullexternref",
+  0x71: "nullref",
+  0x70: "funcref",
+  0x6f: "externref",
+  0x6e: "anyref",
+  0x6d: "eqref",
+  0x6c: "i31ref",
+  0x6b: "structref",
+  0x6a: "arrayref",
+  0x69: "exnref",
 };
 
 export default {
@@ -25,8 +53,14 @@ export default {
     if (bytes.readUInt32LE(4) !== 1) throw new Unreadable("it is not a module of version 1. It can be a component");
     const module = readModule(readSections(bytes));
     yield* moduleLines(module);
-    yield* section("Imports", module.imports.map((item) => `${item.name}: ${describe(module, item)}`));
-    yield* section("Exports", module.exports.map((item) => exportLine(module, item)));
+    yield* section(
+      "Imports",
+      module.imports.map((item) => `${item.name}: ${describe(module, item)}`),
+    );
+    yield* section(
+      "Exports",
+      module.exports.map((item) => exportLine(module, item)),
+    );
     yield* section("Functions", functionLines(module));
     yield "";
     yield "== Sections";

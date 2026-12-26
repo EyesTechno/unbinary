@@ -7,7 +7,8 @@ test("leaves out the formats if they are too many, so the text can still be show
     const found = new Formatting({ paragraph: [], text: ["bold"], everywhere: [] });
     const formats = ["bold", "not bold", "half bold"].map((bold) => ({ own: { bold }, style: () => undefined }));
     const pieces = formats.map((format) => [{ text: "word", format }]);
-    for (let index = 0; index < count; index++) found.add({ group: "", own: {}, style: () => undefined, pieces: pieces[index % 3] });
+    for (let index = 0; index < count; index++)
+      found.add({ group: "", own: {}, style: () => undefined, pieces: pieces[index % 3] });
     found.end();
     return found.sections().flatMap(({ lines }) => lines.map(String));
   };

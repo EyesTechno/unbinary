@@ -43,13 +43,22 @@ test("undoes every type of filter", async (t) => {
 });
 
 test("gives the same checksum however the pixels are packed", async (t) => {
-  const [black, white] = [[0, 0, 0, 255], [255, 255, 255, 255]];
-  const expected = same([[black, white, white], [white, black, white]]);
+  const [black, white] = [
+    [0, 0, 0, 255],
+    [255, 255, 255, 255],
+  ];
+  const expected = same([
+    [black, white, white],
+    [white, black, white],
+  ]);
   const palette = chunk("PLTE", [255, 255, 255, 0, 0, 0]);
   assert.equal(await pixelsOf(t, png([3, 2, 1, 0], [0, 0b01100000, 0, 0b10100000])), expected);
   assert.equal(await pixelsOf(t, png([3, 2, 4, 0], [0, 0x0f, 0xf0, 0, 0xf0, 0xf0])), expected);
   assert.equal(await pixelsOf(t, png([3, 2, 2, 3], [0, 0b01000000, 0, 0b00010000], palette)), expected);
-  assert.equal(await pixelsOf(t, png([3, 2, 8, 2], [0, 0, 0, 0, ...Array(6).fill(255), 0, 255, 255, 255, 0, 0, 0, 255, 255, 255])), expected);
+  assert.equal(
+    await pixelsOf(t, png([3, 2, 8, 2], [0, 0, 0, 0, ...Array(6).fill(255), 0, 255, 255, 255, 0, 0, 0, 255, 255, 255])),
+    expected,
+  );
   // In parts: (0, 0), then (2, 0), then (1, 0) and at last the second row.
   assert.equal(await pixelsOf(t, png([3, 2, 8, 0, 1], [0, 0, 0, 255, 0, 255, 0, 255, 0, 255])), expected);
 });
@@ -57,9 +66,18 @@ test("gives the same checksum however the pixels are packed", async (t) => {
 test("reads transparent colors and 16 bits", async (t) => {
   const palette = [chunk("PLTE", [1, 2, 3, 4, 5, 6]), chunk("tRNS", [7])];
   assert.equal(await pixelsOf(t, png([2, 1, 8, 3], [0, 0, 1], ...palette)), same([1, 2, 3, 7, 4, 5, 6, 255]));
-  assert.equal(await pixelsOf(t, png([2, 1, 8, 2], [0, 1, 2, 3, 1, 2, 4], chunk("tRNS", [0, 1, 0, 2, 0, 3]))), same([1, 2, 3, 0, 1, 2, 4, 255]));
-  assert.equal(await pixelsOf(t, png([2, 1, 4, 0], [0, 0x3f], chunk("tRNS", [0, 3]))), same([51, 51, 51, 0, 255, 255, 255, 255]));
-  assert.equal(await pixelsOf(t, png([2, 1, 16, 0], [0, 1, 2, 3, 4], chunk("tRNS", [3, 4]))), same([1, 2, 1, 2, 1, 2, 255, 255, 3, 4, 3, 4, 3, 4, 0, 0]));
+  assert.equal(
+    await pixelsOf(t, png([2, 1, 8, 2], [0, 1, 2, 3, 1, 2, 4], chunk("tRNS", [0, 1, 0, 2, 0, 3]))),
+    same([1, 2, 3, 0, 1, 2, 4, 255]),
+  );
+  assert.equal(
+    await pixelsOf(t, png([2, 1, 4, 0], [0, 0x3f], chunk("tRNS", [0, 3]))),
+    same([51, 51, 51, 0, 255, 255, 255, 255]),
+  );
+  assert.equal(
+    await pixelsOf(t, png([2, 1, 16, 0], [0, 1, 2, 3, 4], chunk("tRNS", [3, 4]))),
+    same([1, 2, 1, 2, 1, 2, 255, 255, 3, 4, 3, 4, 3, 4, 0, 0]),
+  );
 });
 
 test("shows the details, each in its line", async (t) => {
@@ -106,7 +124,13 @@ test("says when one is damaged or too large", async (t) => {
   const file = png([1, 1, 8, 0], [0, 1]);
   const wrong = Buffer.from(file);
   wrong[20]++;
-  for (const bytes of [wrong, file.subarray(0, -5), png([2, 1, 8, 0], [0, 1]), png([1, 1, 3, 0], [0, 1]), png([1, 1, 8, 0], [5, 1])]) {
+  for (const bytes of [
+    wrong,
+    file.subarray(0, -5),
+    png([2, 1, 8, 0], [0, 1]),
+    png([1, 1, 3, 0], [0, 1]),
+    png([1, 1, 8, 0], [5, 1]),
+  ]) {
     assert.equal((await convertBytes(t, bytes)).problem, "the PNG is damaged");
   }
   const text = chunk("zTXt", "a\0\0", deflateSync(Buffer.alloc(10_000)));

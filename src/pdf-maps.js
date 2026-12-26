@@ -112,7 +112,9 @@ function textOf(value) {
 // Letters of two bytes with the first one first. Some programs write only one byte.
 function lettersOfBytes(bytes) {
   if (bytes.length === 1) return String.fromCharCode(bytes[0]);
-  return Buffer.from(bytes.subarray(0, bytes.length & ~1)).swap16().toString("utf16le");
+  return Buffer.from(bytes.subarray(0, bytes.length & ~1))
+    .swap16()
+    .toString("utf16le");
 }
 
 // In a range, only the last letter changes.

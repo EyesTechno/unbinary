@@ -17,8 +17,21 @@ const ALLOWED = [
 // What programs write on every save.
 const CHANGING = new Set(["CreationDate", "ModDate", "Producer", "Creator", "Trapped"]);
 const COMMENTS = new Set([
-  "Text", "FreeText", "Highlight", "Underline", "Squiggly", "StrikeOut", "Stamp", "Caret", "Ink", "Line", "Square", "Circle", "Polygon",
-  "PolyLine", "FileAttachment",
+  "Text",
+  "FreeText",
+  "Highlight",
+  "Underline",
+  "Squiggly",
+  "StrikeOut",
+  "Stamp",
+  "Caret",
+  "Ink",
+  "Line",
+  "Square",
+  "Circle",
+  "Polygon",
+  "PolyLine",
+  "FileAttachment",
 ]);
 // Fields that are a password, and buttons, which have no value.
 const PASSWORD = 1 << 13;
@@ -143,7 +156,11 @@ const MOST_GROUPS = 20;
 const withValue = (label, value) => (value.trim() ? say`${label} ${value.trimEnd()}` : label);
 
 function valueOf(pdf, value) {
-  if (Array.isArray(value)) return pdf.list(value).map((item) => valueOf(pdf, item)).join(", ");
+  if (Array.isArray(value))
+    return pdf
+      .list(value)
+      .map((item) => valueOf(pdf, item))
+      .join(", ");
   // Names are in UTF-8.
   if (value instanceof Name) return oneLine(Buffer.from(value.name, "latin1").toString());
   if (value instanceof Stream) return oneLine(plainText(new Text(pdf.unpack(value) ?? Buffer.alloc(0))));

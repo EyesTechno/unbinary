@@ -91,7 +91,9 @@ function findIndexes(schema) {
     // An R-tree can have more columns of its own, in the table with its rows.
     const hasExtra = module === "geopoly" || (INTERNAL[module] === TREE && /,\s*\+/.test(options));
     const extra = hasExtra ? `${name}_rowid` : undefined;
-    const parts = INTERNAL[module].map((part) => `${name}_${part}`).filter((part) => tables.has(part) && part !== extra);
+    const parts = INTERNAL[module]
+      .map((part) => `${name}_${part}`)
+      .filter((part) => tables.has(part) && part !== extra);
     return [{ name, module, options, parts, extra }];
   });
 }

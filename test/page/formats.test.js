@@ -18,7 +18,9 @@ test("the tests of the formats pass with the code of the page", async (t) => {
   delete env.NODE_TEST_CONTEXT;
   const args = ["--test", "--test-reporter=tap", ...files.map((name) => join(folder, name))];
   const { stdout } = spawnSync(process.execPath, args, { env, encoding: "utf8", maxBuffer: Infinity });
-  const failed = stdout.split(/^(?=# Subtest: )/m).filter((result) => /^not ok /m.test(result) && !/WOFF2/i.test(result));
+  const failed = stdout
+    .split(/^(?=# Subtest: )/m)
+    .filter((result) => /^not ok /m.test(result) && !/WOFF2/i.test(result));
   assert.equal(failed.join(""), "");
   assert.ok(Number(/^# pass (\d+)$/m.exec(stdout)?.[1]) > 100, stdout.slice(-500));
 });

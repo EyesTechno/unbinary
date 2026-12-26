@@ -25,7 +25,9 @@ export async function convertBytes(t, bytes, limits) {
 function convertInPage(code, path, { seconds = 30, ...limits } = {}) {
   const args = [join(import.meta.dirname, "page/child.js"), code, path, JSON.stringify(limits)];
   try {
-    return JSON.parse(execFileSync(process.execPath, args, { timeout: seconds * 1000, killSignal: "SIGKILL", maxBuffer: Infinity }));
+    return JSON.parse(
+      execFileSync(process.execPath, args, { timeout: seconds * 1000, killSignal: "SIGKILL", maxBuffer: Infinity }),
+    );
   } catch (error) {
     // The page also stops the worker from outside.
     if (error.code === "ETIMEDOUT") return { problem: `it took more than ${seconds} seconds` };
@@ -211,10 +213,14 @@ export function makeOle(streams) {
 export function makeProperties(...sets) {
   const parts = sets.map(({ names = {}, ...values }) => {
     const items = Object.entries({ 1: 1252, ...values }).map(([id, value]) => {
-      if (typeof value === "string") return [id, Buffer.concat([numbers([30, value.length + 1]), pad(Buffer.from(`${value}\0`, "latin1"), 4)])];
+      if (typeof value === "string")
+        return [id, Buffer.concat([numbers([30, value.length + 1]), pad(Buffer.from(`${value}\0`, "latin1"), 4)])];
       return [id, Buffer.concat([numbers([id === "1" ? 2 : 3]), numbers([value])])];
     });
-    const list = Object.entries(names).flatMap(([id, name]) => [numbers([id, name.length + 1]), Buffer.from(`${name}\0`, "latin1")]);
+    const list = Object.entries(names).flatMap(([id, name]) => [
+      numbers([id, name.length + 1]),
+      Buffer.from(`${name}\0`, "latin1"),
+    ]);
     if (list.length > 0) items.push([0, pad(Buffer.concat([numbers([list.length / 2]), ...list]), 4)]);
     const contents = items.map(([, bytes]) => bytes);
     const start = 8 + items.length * 8;

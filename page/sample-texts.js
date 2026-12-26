@@ -49,7 +49,17 @@ export const TEXTS = {
     ending: "Cualquiera de las partes puede terminar este contrato con un mes de aviso por escrito.",
     added: "La empresa de limpieza devuelve todas las llaves el último día.",
     sheet: "Gastos",
-    rows: ["Concepto", "Enero", "Febrero", "Alquiler", "Electricidad", "Harina", "Total", "Hornos", "Descuento acordado por teléfono"],
+    rows: [
+      "Concepto",
+      "Enero",
+      "Febrero",
+      "Alquiler",
+      "Electricidad",
+      "Harina",
+      "Total",
+      "Hornos",
+      "Descuento acordado por teléfono",
+    ],
     travel: {
       title: "Normas de viaje",
       page: (page) => `Página ${page} de 2`,

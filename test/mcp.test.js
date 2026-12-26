@@ -10,11 +10,17 @@ import { makeWord, temporaryFolder } from "./helpers.js";
 
 // The messages as they are. mcp/client.spec.js does the same with the official client.
 const PROGRAM = join(import.meta.dirname, "..", "bin", "unbinary.js");
-const MODERN = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+const MODERN = {
+  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+  "io.modelcontextprotocol/clientCapabilities": {},
+};
 const word = (...texts) => makeWord(texts.map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join(""));
 
 const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: folder, encoding: "utf8" });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], {
+    cwd: folder,
+    encoding: "utf8",
+  });
 
 function commit(folder, files) {
   for (const [name, content] of Object.entries(files)) writeFileSync(join(folder, name), content);
@@ -26,7 +32,11 @@ function commit(folder, files) {
 function start(t, folder, args = []) {
   const temporary = temporaryFolder(t);
   const env = { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary };
-  const child = spawn(process.execPath, [PROGRAM, "mcp", ...args], { cwd: folder, env, stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(process.execPath, [PROGRAM, "mcp", ...args], {
+    cwd: folder,
+    env,
+    stdio: ["pipe", "pipe", "inherit"],
+  });
   t.after(() => child.kill("SIGKILL"));
   const lines = [];
   const waiting = new Map();
@@ -63,13 +73,24 @@ test("answers clients that start with initialize", async (t) => {
   const { ask, close } = start(t, temporaryFolder(t));
   const plain = { _meta: undefined };
   assert.equal((await ask("tools/list", plain)).error.code, -32602);
-  const { result } = await ask("initialize", { ...plain, protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
+  const { result } = await ask("initialize", {
+    ...plain,
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "t", version: "1" },
+  });
   assert.equal(result.protocolVersion, "2025-06-18");
   assert.deepEqual(result.capabilities, { tools: {} });
-  assert.equal((await ask("initialize", { ...plain, protocolVersion: "1999-01-01" })).result.protocolVersion, "2025-11-25");
+  assert.equal(
+    (await ask("initialize", { ...plain, protocolVersion: "1999-01-01" })).result.protocolVersion,
+    "2025-11-25",
+  );
   assert.deepEqual((await ask("ping", plain)).result, {});
   const { tools } = (await ask("tools/list", plain)).result;
-  assert.deepEqual(tools.map(({ name }) => name), ["read_binary_file", "compare_binary_files", "compare_binary_file_revisions"]);
+  assert.deepEqual(
+    tools.map(({ name }) => name),
+    ["read_binary_file", "compare_binary_files", "compare_binary_file_revisions"],
+  );
   assert.equal((await ask("resources/list", plain)).error.code, -32601);
   assert.equal(await close(), 0);
 });
@@ -83,7 +104,9 @@ test("answers clients that say the version in each request", async (t) => {
     assert.equal(answer.cacheScope, "private");
     assert.equal(answer._meta["io.modelcontextprotocol/serverInfo"].name, "unbinary");
   }
-  const wrong = await ask("tools/list", { _meta: { ...MODERN, "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
+  const wrong = await ask("tools/list", {
+    _meta: { ...MODERN, "io.modelcontextprotocol/protocolVersion": "1900-01-01" },
+  });
   assert.deepEqual(wrong.error.data, { supported: ["2026-07-28"], requested: "1900-01-01" });
   assert.equal(wrong.error.code, -32022);
   const { "io.modelcontextprotocol/clientCapabilities": _, ...partial } = MODERN;
@@ -109,9 +132,16 @@ test("goes on after messages that are wrong", async (t) => {
   send({ method: "notifications/other" });
   send({ id: 5, result: {} });
   await ask("server/discover", {}, "last \u2028");
-  assert.deepEqual(lines.map(({ id, error }) => [id, error?.code]), [
-    [undefined, -32700], [undefined, -32600], [undefined, -32600], ["a", -32602], ["last \u2028", undefined],
-  ]);
+  assert.deepEqual(
+    lines.map(({ id, error }) => [id, error?.code]),
+    [
+      [undefined, -32700],
+      [undefined, -32600],
+      [undefined, -32600],
+      ["a", -32602],
+      ["last \u2028", undefined],
+    ],
+  );
   assert.equal(await close(), 0);
 });
 
@@ -122,13 +152,14 @@ test("reads a file in pages", async (t) => {
   writeFileSync(join(folder, "empty.txt"), "");
   const { call, close } = start(t, folder);
   let all = "";
-  for (let offset = 0; offset !== undefined; ) {
+  for (let offset = 0; offset !== undefined;) {
     const { text, isError } = await call("read_binary_file", { path: "a.docx", offset, limit: 1001 });
     assert.equal(isError, false);
     const [, mark, content] = /^<(file-content-[\da-f-]{36})>\n([^]*)\n<\/\1>$/m.exec(text);
     assert.ok(mark);
     assert.ok(content.isWellFormed());
-    const [, from, to, total, next] = /^Characters (\d+) to (\d+) of (\d+)\. (?:There is more: use offset (\d+)|This is the end)/.exec(text);
+    const [, from, to, total, next] =
+      /^Characters (\d+) to (\d+) of (\d+)\. (?:There is more: use offset (\d+)|This is the end)/.exec(text);
     assert.equal(Number(from), offset);
     assert.ok(to - from <= 1001);
     all += content + (content.length < to - from ? "\n" : "");
@@ -140,7 +171,10 @@ test("reads a file in pages", async (t) => {
 
   const past = await call("read_binary_file", { path: "a.docx", offset: 1e9 });
   assert.match(past.text, /^offset is past the end: there are \d+ characters\.$/);
-  assert.deepEqual(await call("read_binary_file", { path: "empty.txt" }), { text: "The file is empty.", isError: false });
+  assert.deepEqual(await call("read_binary_file", { path: "empty.txt" }), {
+    text: "The file is empty.",
+    isError: false,
+  });
   await close();
 });
 
@@ -180,7 +214,16 @@ test("only reads inside its folders", async (t) => {
   if (process.platform !== "win32") symlinkSync(join(outside, "secret.docx"), join(folder, "file.docx"));
 
   const one = start(t, folder);
-  const refused = ["../secret.docx", "..", join(parent, "secret.docx"), join(outside, "secret.docx"), join("link", "secret.docx"), "../in too/b.docx", "good/b.docx", "a\0"];
+  const refused = [
+    "../secret.docx",
+    "..",
+    join(parent, "secret.docx"),
+    join(outside, "secret.docx"),
+    join("link", "secret.docx"),
+    "../in too/b.docx",
+    "good/b.docx",
+    "a\0",
+  ];
   if (process.platform !== "win32") refused.push("file.docx");
   else refused.push("\\\\localhost\\c$\\secret.docx");
   for (const path of refused) {
@@ -198,7 +241,8 @@ test("only reads inside its folders", async (t) => {
   await one.close();
 
   const two = start(t, parent, ["in", "in too"]);
-  for (const path of ["good/b.docx", join(other, "b.docx")]) assert.match((await two.call("read_binary_file", { path })).text, /^In the other\.$/m);
+  for (const path of ["good/b.docx", join(other, "b.docx")])
+    assert.match((await two.call("read_binary_file", { path })).text, /^In the other\.$/m);
   assert.match((await two.call("read_binary_file", { path: "../secret.docx" })).text, /outside/);
   await two.close();
 });
@@ -233,16 +277,23 @@ test("compares a file between revisions", async (t) => {
   const compare = async (values) => (await call("compare_binary_file_revisions", values)).text;
   assert.match(await compare({ path: "sub/b.docx" }), /^-In 14 days\.\n\+In 7 days\.$/m);
   assert.match(await compare({ path: "sub/a.docx", from: "first", to: "HEAD~1" }), /^-In 30 days\.\n\+In 14 days\.$/m);
-  assert.match(await compare({ path: "sub/b.docx", from: "first", old_path: "sub/a.docx" }), /^-In 30 days\.\n\+In 7 days\.$/m);
+  assert.match(
+    await compare({ path: "sub/b.docx", from: "first", old_path: "sub/a.docx" }),
+    /^-In 30 days\.\n\+In 7 days\.$/m,
+  );
   assert.match(await compare({ path: "sub/b.docx", from: "first", to: "HEAD" }), /^new file mode[^]*^\+In 14 days\.$/m);
   assert.match(await compare({ path: "gone.docx", from: "first" }), /^deleted file mode[^]*^-Gone\.$/m);
   assert.equal(await compare({ path: "sub/b.docx", from: "HEAD", to: "HEAD" }), "There are no differences.");
   assert.match(await compare({ path: "none.docx" }), /^none\.docx is not in HEAD or on disk/);
-  for (const from of ["none", "--all", "HEAD:sub/b.docx"]) assert.match(await compare({ path: "sub/b.docx", from }), /^There is no commit/);
+  for (const from of ["none", "--all", "HEAD:sub/b.docx"])
+    assert.match(await compare({ path: "sub/b.docx", from }), /^There is no commit/);
   await close();
 
   const below = start(t, join(folder, "sub"));
-  assert.match((await below.call("compare_binary_file_revisions", { path: "b.docx" })).text, /The git repository of b\.docx is in .* outside the folders/);
+  assert.match(
+    (await below.call("compare_binary_file_revisions", { path: "b.docx" })).text,
+    /The git repository of b\.docx is in .* outside the folders/,
+  );
   await below.close();
 });
 
@@ -312,7 +363,10 @@ test("stops when the client cancels or leaves", async (t) => {
   ask("tools/call", slow, "left");
   await ask("server/discover");
   assert.equal(await close(), 0);
-  assert.deepEqual(lines.filter(({ id }) => typeof id === "string"), []);
+  assert.deepEqual(
+    lines.filter(({ id }) => typeof id === "string"),
+    [],
+  );
 });
 
 test("does not start in a folder that is not there", (t) => {

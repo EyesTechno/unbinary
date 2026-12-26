@@ -18,25 +18,89 @@ const WRITTEN_BY_WORD = /^(toc \d|table of figures|index \d)$/i;
 const HEADING = /^heading [1-9]$/i;
 const COMMON_TABLES = /^(normal table|table grid)$/i;
 const DELETED = new Set(["w:del", "w:moveFrom"]);
-const SKIP = new Set(["w:pPr", "w:rPr", "w:tblPr", "w:tcPr", "w:trPr", "w:sectPr", "w:sdtPr", "w:instrText", "w:delInstrText"]);
+const SKIP = new Set([
+  "w:pPr",
+  "w:rPr",
+  "w:tblPr",
+  "w:tcPr",
+  "w:trPr",
+  "w:sectPr",
+  "w:sdtPr",
+  "w:instrText",
+  "w:delInstrText",
+]);
 
 // What an element of the file says about the text, and what is the case if nothing does.
 const SWITCHES = {
-  bold: "b", csBold: "bCs", italic: "i", csItalic: "iCs", strikethrough: "strike", "double strikethrough": "dstrike", "all caps": "caps",
-  "small caps": "smallCaps", hidden: "vanish", outline: "outline", shadow: "shadow", embossed: "emboss", engraved: "imprint", rtl: "rtl", cs: "cs",
+  bold: "b",
+  csBold: "bCs",
+  italic: "i",
+  csItalic: "iCs",
+  strikethrough: "strike",
+  "double strikethrough": "dstrike",
+  "all caps": "caps",
+  "small caps": "smallCaps",
+  hidden: "vanish",
+  outline: "outline",
+  shadow: "shadow",
+  embossed: "emboss",
+  engraved: "imprint",
+  rtl: "rtl",
+  cs: "cs",
 };
 // If a style of a paragraph and one of its words both say these, they undo each other.
-const TOGGLES = ["bold", "csBold", "italic", "csItalic", "strikethrough", "all caps", "small caps", "hidden", "outline", "shadow", "embossed", "engraved"];
+const TOGGLES = [
+  "bold",
+  "csBold",
+  "italic",
+  "csItalic",
+  "strikethrough",
+  "all caps",
+  "small caps",
+  "hidden",
+  "outline",
+  "shadow",
+  "embossed",
+  "engraved",
+];
 const PARAGRAPH_SWITCHES = {
-  close: "contextualSpacing", next: "keepNext", together: "keepLines", pageBreak: "pageBreakBefore", widow: "widowControl", bidi: "bidi",
+  close: "contextualSpacing",
+  next: "keepNext",
+  together: "keepLines",
+  pageBreak: "pageBreakBefore",
+  widow: "widowControl",
+  bidi: "bidi",
 };
 const TEXT_DEFAULTS = {
-  ascii: "Times New Roman", hAnsi: "Times New Roman", eastAsia: "Times New Roman", csFont: "Times New Roman", size: "10 pt", csSize: "10 pt",
-  underline: "none", color: "000000", highlight: "none", shade: "none", script: "baseline", spacing: "0 pt", position: "0 pt", scale: "100",
+  ascii: "Times New Roman",
+  hAnsi: "Times New Roman",
+  eastAsia: "Times New Roman",
+  csFont: "Times New Roman",
+  size: "10 pt",
+  csSize: "10 pt",
+  underline: "none",
+  color: "000000",
+  highlight: "none",
+  shade: "none",
+  script: "baseline",
+  spacing: "0 pt",
+  position: "0 pt",
+  scale: "100",
 };
 const PARAGRAPH_DEFAULTS = {
-  align: "left", left: "0 pt", right: "0 pt", first: say`first line 0 pt`, before: "0 pt", after: "0 pt", line: "240", rule: "auto", fill: "none",
-  borders: say`no border`, tabs: new Map(), widow: true, outline: "none",
+  align: "left",
+  left: "0 pt",
+  right: "0 pt",
+  first: say`first line 0 pt`,
+  before: "0 pt",
+  after: "0 pt",
+  line: "240",
+  rule: "auto",
+  fill: "none",
+  borders: say`no border`,
+  tabs: new Map(),
+  widow: true,
+  outline: "none",
 };
 
 // The kinds of format in the order to show them, each with what it depends on and its text.
@@ -44,7 +108,10 @@ const PARAGRAPH = {
   table: [],
   cell: [],
   style: [],
-  align: [["align"], ({ align, bidi }) => say`align ${word((bidi && { left: "right", right: "left" }[align]) || align)}`],
+  align: [
+    ["align"],
+    ({ align, bidi }) => say`align ${word((bidi && { left: "right", right: "left" }[align]) || align)}`,
+  ],
   bidi: [["bidi"], ({ bidi }) => (bidi ? say`right to left` : say`left to right`)],
   left: [["left"], ({ left }) => say`indent left ${left}`],
   right: [["right"], ({ right }) => say`indent right ${right}`],
@@ -52,7 +119,11 @@ const PARAGRAPH = {
   before: [["before"], ({ before }) => say`space before ${before}`],
   after: [["after"], ({ after }) => say`space after ${after}`],
   line: [["line", "rule"], (all) => line(all.line, { "w:lineRule": all.rule })],
-  close: [["close"], ({ close }) => (close ? say`no space between paragraphs of this style` : say`space between paragraphs of this style`)],
+  close: [
+    ["close"],
+    ({ close }) =>
+      close ? say`no space between paragraphs of this style` : say`space between paragraphs of this style`,
+  ],
   borders: [["borders"], (all) => all.borders],
   fill: [["fill"], ({ fill }) => (fill === "none" ? say`no fill` : say`fill ${fill}`)],
   tabs: [["tabs"], ({ tabs }) => tabsText(tabs)],
@@ -69,12 +140,18 @@ const TEXT = {
   size: [["size"], ({ size }) => size],
   bold: onOff("bold", say`bold`, say`not bold`),
   italic: onOff("italic", say`italic`, say`not italic`),
-  underline: [["underline"], ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${word(underline)}`)],
+  underline: [
+    ["underline"],
+    ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${word(underline)}`),
+  ],
   strikethrough: onOff("strikethrough", say`strikethrough`, say`not strikethrough`),
   double: onOff("double strikethrough", say`double strikethrough`, say`not double strikethrough`),
   script: [["script"], ({ script }) => (script === "baseline" ? say`not superscript or subscript` : word(script))],
   color: [["color"], ({ color }) => say`color ${color}`],
-  highlight: [["highlight"], ({ highlight }) => (highlight === "none" ? say`no highlight` : say`highlight ${word(highlight)}`)],
+  highlight: [
+    ["highlight"],
+    ({ highlight }) => (highlight === "none" ? say`no highlight` : say`highlight ${word(highlight)}`),
+  ],
   shade: [["shade"], ({ shade }) => (shade === "none" ? say`no fill` : say`fill ${shade}`)],
   caps: onOff("all caps", say`all caps`, say`not all caps`),
   small: onOff("small caps", say`small caps`, say`not small caps`),
@@ -96,7 +173,11 @@ const NUMBER = /^\s*(page|numpages|sectionpages)\b/i;
 // What is in the text without being letters.
 const SIGNS = { "w:tab": " ", "w:br": " ", "w:cr": " ", "w:noBreakHyphen": "\u2011" };
 
-const valuesOf = (run, name) => run.children.filter((item) => item.name === name).flatMap(({ children }) => children).join("");
+const valuesOf = (run, name) =>
+  run.children
+    .filter((item) => item.name === name)
+    .flatMap(({ children }) => children)
+    .join("");
 const valueOf = (element, name) => child(element, name)?.attributes["w:val"];
 
 // The formats that are not in a style, and the size and margins of the pages.
@@ -150,8 +231,10 @@ export class WordFormats {
 
   #block(item, context) {
     if (item.name === "w:p") this.#paragraph(item, context);
-    else if (item.name === "w:tbl") this.#blocks(item, { table: this.#table(valueOf(child(item, "w:tblPr"), "w:tblStyle")) });
-    else if (item.name === "w:tc") this.#blocks(item, { ...context, cell: shade(child(child(item, "w:tcPr"), "w:shd")) });
+    else if (item.name === "w:tbl")
+      this.#blocks(item, { table: this.#table(valueOf(child(item, "w:tblPr"), "w:tblStyle")) });
+    else if (item.name === "w:tc")
+      this.#blocks(item, { ...context, cell: shade(child(child(item, "w:tcPr"), "w:shd")) });
     else if (!DELETED.has(item.name)) this.#blocks(item, context);
   }
 
@@ -163,7 +246,11 @@ export class WordFormats {
     const runs = [];
     const boxes = [];
     this.#runs(element, runs, boxes, { open: [] });
-    this.#first ??= runs.map(({ text }) => text).join("").trim() || undefined;
+    this.#first ??=
+      runs
+        .map(({ text }) => text)
+        .join("")
+        .trim() || undefined;
 
     if (!WRITTEN_BY_WORD.test(name)) {
       const list = child(properties, "w:numPr");
@@ -359,7 +446,12 @@ function readText(element, themeFonts) {
     if (found !== undefined) facts[name] = text;
   };
   const fonts = child(element, "w:rFonts")?.attributes ?? {};
-  for (const [slot, fact] of [["ascii", "ascii"], ["hAnsi", "hAnsi"], ["eastAsia", "eastAsia"], ["cs", "csFont"]]) {
+  for (const [slot, fact] of [
+    ["ascii", "ascii"],
+    ["hAnsi", "hAnsi"],
+    ["eastAsia", "eastAsia"],
+    ["cs", "csFont"],
+  ]) {
     const theme = fonts[slot === "cs" ? "w:cstheme" : `w:${slot}Theme`];
     set(fact, theme === undefined ? fonts[`w:${slot}`] : (themeFonts[theme] ?? say`${theme} (theme)`));
   }
@@ -416,7 +508,14 @@ function readParagraph(element) {
 function readIndent(element) {
   const facts = {};
   if (!element) return facts;
-  const { "w:start": start, "w:left": left = start, "w:end": end, "w:right": right = end, "w:hanging": hanging, "w:firstLine": first } = element.attributes;
+  const {
+    "w:start": start,
+    "w:left": left = start,
+    "w:end": end,
+    "w:right": right = end,
+    "w:hanging": hanging,
+    "w:firstLine": first,
+  } = element.attributes;
   if (left !== undefined) facts.left = points(left, 20);
   if (right !== undefined) facts.right = points(right, 20);
   if (hanging !== undefined && hanging !== "0") facts.first = say`hanging ${points(hanging, 20)}`;
@@ -446,7 +545,10 @@ function readPart(zip, links, wanted) {
 function readThemeFonts(root) {
   const fonts = {};
   const scheme = child(child(root, "a:themeElements"), "a:fontScheme");
-  for (const [kind, name] of [["major", "a:majorFont"], ["minor", "a:minorFont"]]) {
+  for (const [kind, name] of [
+    ["major", "a:majorFont"],
+    ["minor", "a:minorFont"],
+  ]) {
     const typeface = (tag) => child(child(scheme, name), tag)?.attributes.typeface || undefined;
     fonts[`${kind}Ascii`] = typeface("a:latin");
     fonts[`${kind}HAnsi`] = typeface("a:latin");
@@ -482,7 +584,9 @@ function readIndents(root) {
 
 // The same text for the same formats.
 const signature = (properties) =>
-  properties?.children.map(({ name, attributes }) => (name ? `${name} ${Object.entries(attributes).join(" ")}` : "")).join("\n") ?? "";
+  properties?.children
+    .map(({ name, attributes }) => (name ? `${name} ${Object.entries(attributes).join(" ")}` : ""))
+    .join("\n") ?? "";
 
 const centimeters = (value) => {
   const size = inPoints(value, 20);

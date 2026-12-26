@@ -60,7 +60,8 @@ function pointsOf(element) {
   }
   if (child(element, "c:v")) points.set(0, textOf(child(element, "c:v")));
   for (const item of descendants(element)) {
-    if (/^c:(str|num)(Cache|Lit)$/.test(item.name)) for (const [index, value] of readPoints(item)) points.set(index, value);
+    if (/^c:(str|num)(Cache|Lit)$/.test(item.name))
+      for (const [index, value] of readPoints(item)) points.set(index, value);
   }
   return points;
 }
@@ -71,7 +72,10 @@ function readPoints(element) {
   return new Map(
     points.map((point) => {
       const value = textOf(child(point, "c:v") ?? { children: [] });
-      return [Number(point.attributes.idx), isNumber && value !== "" && Number.isFinite(Number(value)) ? String(Number(value)) : value];
+      return [
+        Number(point.attributes.idx),
+        isNumber && value !== "" && Number.isFinite(Number(value)) ? String(Number(value)) : value,
+      ];
     }),
   );
 }
@@ -80,7 +84,8 @@ function readPoints(element) {
 function* diagramLines(root) {
   const points = new Map();
   for (const point of child(root, "dgm:ptLst")?.children ?? []) {
-    if (point.name === "dgm:pt" && ["node", "doc", "asst"].includes(point.attributes.type ?? "node")) points.set(point.attributes.modelId, point);
+    if (point.name === "dgm:pt" && ["node", "doc", "asst"].includes(point.attributes.type ?? "node"))
+      points.set(point.attributes.modelId, point);
   }
   const below = new Map();
   const inside = new Set();
@@ -96,7 +101,10 @@ function* diagramLines(root) {
   function* show(id, level) {
     if (seen.has(id)) return;
     seen.add(id);
-    const lines = child(points.get(id), "dgm:t")?.children.filter(({ name }) => name === "a:p").map(paragraphText) ?? [];
+    const lines =
+      child(points.get(id), "dgm:t")
+        ?.children.filter(({ name }) => name === "a:p")
+        .map(paragraphText) ?? [];
     const text = lines.join("<br>");
     if (text) yield `${"  ".repeat(level)}- ${text}`;
     const next = text ? level + 1 : level;

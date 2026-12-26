@@ -222,7 +222,8 @@ function lettersOf(bytes) {
 function textOf(codes) {
   if (codes.length <= PIECE) return String.fromCharCode.apply(undefined, codes);
   const pieces = [];
-  for (let at = 0; at < codes.length; at += PIECE) pieces.push(String.fromCharCode.apply(undefined, codes.subarray(at, at + PIECE)));
+  for (let at = 0; at < codes.length; at += PIECE)
+    pieces.push(String.fromCharCode.apply(undefined, codes.subarray(at, at + PIECE)));
   return pieces.join("");
 }
 
@@ -257,7 +258,8 @@ function toBase64(bytes) {
   let text = "";
   for (let at = 0; at < bytes.length; at += 3) {
     const value = (bytes[at] << 16) | (bytes[at + 1] << 8) | bytes[at + 2];
-    for (let index = 0; index < 4; index++) text += at + index > bytes.length ? "=" : BASE64[(value >> (18 - index * 6)) & 63];
+    for (let index = 0; index < 4; index++)
+      text += at + index > bytes.length ? "=" : BASE64[(value >> (18 - index * 6)) & 63];
   }
   return text;
 }

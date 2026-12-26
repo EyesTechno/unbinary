@@ -4,7 +4,10 @@ import { contentOf, convertBytes, makeZip } from "../helpers.js";
 
 const NAMESPACES = ["office", "text", "table", "style"]
   .map((name) => `xmlns:${name}="urn:oasis:names:tc:opendocument:xmlns:${name}:1.0"`)
-  .concat('xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"', 'xmlns:xlink="http://www.w3.org/1999/xlink"')
+  .concat(
+    'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"',
+    'xmlns:xlink="http://www.w3.org/1999/xlink"',
+  )
   .concat('xmlns:dc="http://purl.org/dc/elements/1.1/"')
   .join(" ");
 const makeText = (body, parts = {}) =>
@@ -35,7 +38,12 @@ test("shows a table row in one line, with the repeated ones", async (t) => {
   const body = `<table:table><table:table-header-rows><table:table-row>${cell(p("a") + p("b"))}${cell(p("c"))}</table:table-row></table:table-header-rows>
     <table:table-row table:number-rows-repeated="2">${cell("", 'table:number-columns-repeated="2"')}</table:table-row>
     <table:table-row table:number-rows-repeated="1000000000">${cell(p("x"))}<table:covered-table-cell/></table:table-row></table:table>`;
-  assert.deepEqual(await contentOf(t, makeText(body)), ["| a<br>b | c |", "|  |  |", "|  |  |", "| x |  | (1000000000 times)"]);
+  assert.deepEqual(await contentOf(t, makeText(body)), [
+    "| a<br>b | c |",
+    "|  |  |",
+    "|  |  |",
+    "| x |  | (1000000000 times)",
+  ]);
 });
 
 test("marks tracked changes, also over several paragraphs", async (t) => {
@@ -56,9 +64,12 @@ test("marks tracked changes, also over several paragraphs", async (t) => {
 test("shows links, notes, comments, images and text boxes", async (t) => {
   const note = `<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>${p("A")}${p("B")}</text:note-body></text:note>`;
   const comment = `<office:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date>${p("Why?")}</office:annotation>`;
-  const image = '<draw:frame><draw:image xlink:href="./Pictures/1.png"/><draw:image xlink:href="Pictures/old.png"/></draw:frame>';
+  const image =
+    '<draw:frame><draw:image xlink:href="./Pictures/1.png"/><draw:image xlink:href="Pictures/old.png"/></draw:frame>';
   const box = `<draw:frame><draw:text-box>${p(" Box")}</draw:text-box></draw:frame><draw:rect>${p("")}</draw:rect>`;
-  const body = p(`<text:a xlink:href="https://example.com/">site</text:a> <text:a xlink:href="#1">top</text:a>${note}${comment} ${image}${box} end`);
+  const body = p(
+    `<text:a xlink:href="https://example.com/">site</text:a> <text:a xlink:href="#1">top</text:a>${note}${comment} ${image}${box} end`,
+  );
   assert.deepEqual(await contentOf(t, makeText(body)), [
     "[site](https://example.com/) top[footnote: A<br>B][comment Ann: Why?] [Pictures/1.png] end",
     "Box",
@@ -112,7 +123,8 @@ const RSID = 'xmlns:officeooo="http://openoffice.org/2009/office"';
 const style = (name, family, properties, attributes = "") =>
   `<style:style style:name="${name}" style:family="${family}" ${attributes}>${properties}</style:style>`;
 const ofText = (attributes) => `<style:text-properties ${attributes}/>`;
-const ofParagraph = (attributes, content = "") => `<style:paragraph-properties ${attributes}>${content}</style:paragraph-properties>`;
+const ofParagraph = (attributes, content = "") =>
+  `<style:paragraph-properties ${attributes}>${content}</style:paragraph-properties>`;
 
 function withStyles(body, automatic, { named = "", layout = "", pages = "", inStyles = "" } = {}) {
   return makeZip({
@@ -132,11 +144,26 @@ const formatsOf = async (t, file) => {
 test("shows the formats that are not in a style with a name", async (t) => {
   const named =
     style("Standard", "paragraph", ofText('fo:font-size="12pt"')) +
-    style("Text_20_body", "paragraph", ofParagraph('fo:text-align="justify"') + ofText('fo:font-size="110%"'), 'style:parent-style-name="Standard"') +
+    style(
+      "Text_20_body",
+      "paragraph",
+      ofParagraph('fo:text-align="justify"') + ofText('fo:font-size="110%"'),
+      'style:parent-style-name="Standard"',
+    ) +
     style("Strong_20_Emphasis", "text", ofText('fo:font-weight="bold"'), 'style:display-name="Strong Emphasis"');
   const automatic =
-    style("P1", "paragraph", ofParagraph('fo:text-align="center" fo:margin-left="0.5in"') + ofText('fo:font-size="16pt"'), 'style:parent-style-name="Standard"') +
-    style("P2", "paragraph", ofText('fo:font-size="13.2pt" fo:background-color="transparent"'), 'style:parent-style-name="Text_20_body"') +
+    style(
+      "P1",
+      "paragraph",
+      ofParagraph('fo:text-align="center" fo:margin-left="0.5in"') + ofText('fo:font-size="16pt"'),
+      'style:parent-style-name="Standard"',
+    ) +
+    style(
+      "P2",
+      "paragraph",
+      ofText('fo:font-size="13.2pt" fo:background-color="transparent"'),
+      'style:parent-style-name="Text_20_body"',
+    ) +
     style("T1", "text", ofText('fo:font-weight="bold" fo:color="#ff0000"')) +
     style("Table1.A1", "table-cell", '<style:table-cell-properties fo:background-color="#d9d9d9"/>');
   const span = (name, text) => `<text:span text:style-name="${name}">${text}</text:span>`;
@@ -154,7 +181,12 @@ test("shows the formats that are not in a style with a name", async (t) => {
 
 test("does not show what LibreOffice writes on its own", async (t) => {
   const automatic =
-    style("P1", "paragraph", ofParagraph('style:page-number="auto"') + ofText('officeooo:paragraph-rsid="001" fo:language="en" fo:country="IE"')) +
+    style(
+      "P1",
+      "paragraph",
+      ofParagraph('style:page-number="auto"') +
+        ofText('officeooo:paragraph-rsid="001" fo:language="en" fo:country="IE"'),
+    ) +
     style("T1", "text", ofText('officeooo:rsid="002"')) +
     style("T2", "text", ofText('fo:font-weight="bold" style:font-weight-asian="bold" style:font-size-complex="99pt"'));
   const span = (name, text) => `<text:span text:style-name="${name}">${text}</text:span>`;
@@ -163,21 +195,32 @@ test("does not show what LibreOffice writes on its own", async (t) => {
 });
 
 test("uses the formats of each script", async (t) => {
-  const automatic = style("T1", "text", ofText('fo:font-weight="bold" fo:font-size="12pt" style:font-size-asian="20pt" style:font-weight-complex="bold"'));
+  const automatic = style(
+    "T1",
+    "text",
+    ofText('fo:font-weight="bold" fo:font-size="12pt" style:font-size-asian="20pt" style:font-weight-complex="bold"'),
+  );
   const body = p(`<text:span text:style-name="T1">word 漢字 שלום</text:span>`);
-  assert.deepEqual(await formatsOf(t, withStyles(body, automatic)), ['"word", "שלום" in "word 漢字 שלום": bold', '"漢字" in "word 漢字 שלום": 20 pt']);
+  assert.deepEqual(await formatsOf(t, withStyles(body, automatic)), [
+    '"word", "שלום" in "word 漢字 שלום": bold',
+    '"漢字" in "word 漢字 שלום": 20 pt',
+  ]);
 });
 
 test("shows the size and margins of the pages that the text uses, with their headers", async (t) => {
   const layout = (name, attributes) =>
     `<style:page-layout style:name="${name}"><style:page-layout-properties fo:margin="2cm" ${attributes}/></style:page-layout>`;
   const styles = {
-    layout: layout("pm1", 'fo:page-width="21.001cm" fo:page-height="29.7cm"') + layout("pm2", 'fo:page-width="11.69in" fo:page-height="8.27in" fo:margin-left="3cm"'),
+    layout:
+      layout("pm1", 'fo:page-width="21.001cm" fo:page-height="29.7cm"') +
+      layout("pm2", 'fo:page-width="11.69in" fo:page-height="8.27in" fo:margin-left="3cm"'),
     pages: `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p text:style-name="P1">Acme</text:p></style:header></style:master-page>
       <style:master-page style:name="Wide_20_page" style:page-layout-name="pm2"/><style:master-page style:name="Envelope" style:page-layout-name="pm2"/>`,
     inStyles: style("P1", "paragraph", ofText('fo:font-style="italic"')),
   };
-  const automatic = style("P1", "paragraph", ofText('fo:font-weight="bold"')) + style("P2", "paragraph", "", 'style:master-page-name="Wide_20_page"');
+  const automatic =
+    style("P1", "paragraph", ofText('fo:font-weight="bold"')) +
+    style("P2", "paragraph", "", 'style:master-page-name="Wide_20_page"');
   const body = `<text:p text:style-name="P1">Text</text:p><text:p text:style-name="P2">Table</text:p>`;
   assert.deepEqual(await formatsOf(t, withStyles(body, automatic, styles)), [
     "Page (Standard): A4, margins 2 cm",

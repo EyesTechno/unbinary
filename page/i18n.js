@@ -20,7 +20,11 @@ function preferred() {
   } catch {
     // The browser blocks storage.
   }
-  return (globalThis.navigator?.languages ?? []).map((name) => name.slice(0, 2)).find((name) => Object.hasOwn(TEXTS, name)) ?? "en";
+  return (
+    (globalThis.navigator?.languages ?? [])
+      .map((name) => name.slice(0, 2))
+      .find((name) => Object.hasOwn(TEXTS, name)) ?? "en"
+  );
 }
 
 export let lang = preferred();

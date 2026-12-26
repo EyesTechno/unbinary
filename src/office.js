@@ -138,7 +138,10 @@ export function* section(title, lines) {
 
 // All the text inside an element.
 export const textOf = ({ children }) =>
-  children.map((item) => (typeof item === "string" ? item : textOf(item))).join("").trim();
+  children
+    .map((item) => (typeof item === "string" ? item : textOf(item)))
+    .join("")
+    .trim();
 
 // Every part with its checksum. Styles, images, macros and settings only show up here.
 export function* listParts(zip) {

@@ -3,7 +3,8 @@ const plural = (count, one, many) => `${count.toLocaleString("en")} ${count === 
 export default {
   pageTitle: "Compare two Word, Excel or PDF files without uploading them",
   locale: "en_US",
-  description: "See what changed between two versions of a Word, Excel, PowerPoint, PDF or OpenDocument file. Free, without an account, and the files stay in your browser.",
+  description:
+    "See what changed between two versions of a Word, Excel, PowerPoint, PDF or OpenDocument file. Free, without an account, and the files stay in your browser.",
   shareAlt: "A contract with the old line in red and the new one in green, and the words that changed marked",
   noScript: "This page needs JavaScript to read the files in your browser.",
   title: "See what changed between two files",
@@ -32,7 +33,8 @@ export default {
 
   identical: "The two files are identical.",
   sameText: "The text is the same, but the files are not.",
-  sameAll: "Everything that this page can read is the same. The files are not identical, which is normal if one was saved again.",
+  sameAll:
+    "Everything that this page can read is the same. The files are not identical, which is normal if one was saved again.",
   changes: ({ changed, added, removed, moved }) => {
     const parts = [
       changed && plural(changed, "line changed", "lines changed"),
@@ -65,10 +67,14 @@ export default {
   cut: (count) => `There are more changes. Only the first ${count.toLocaleString("en")} lines are here.`,
   madeWith: "Made with",
 
-  partsTitle: (count) => `Technical details: ${plural(count, "part inside the file is different", "parts inside the file are different")}`,
-  partsText: "A Word, Excel or PowerPoint file is a package of small files. These ones changed. Some of them change every time that somebody saves the file.",
-  pagesTitle: (count) => `Technical details: ${plural(count, "page of the PDF is drawn in another way", "pages of the PDF are drawn in another way")}`,
-  pagesText: "This includes the ones where the text changed, and also changes that the text does not show, such as a line or a color.",
+  partsTitle: (count) =>
+    `Technical details: ${plural(count, "part inside the file is different", "parts inside the file are different")}`,
+  partsText:
+    "A Word, Excel or PowerPoint file is a package of small files. These ones changed. Some of them change every time that somebody saves the file.",
+  pagesTitle: (count) =>
+    `Technical details: ${plural(count, "page of the PDF is drawn in another way", "pages of the PDF are drawn in another way")}`,
+  pagesText:
+    "This includes the ones where the text changed, and also changes that the text does not show, such as a line or a color.",
   page: (number) => `Page ${number}`,
   partKinds: { changed: "", added: " (new)", removed: " (removed)" },
   partNames: {
@@ -89,11 +95,15 @@ export default {
     macros: () => "the macros",
   },
   alsoDifferent: (names) => `Also different: ${names.join(", ")}. The page does not show what changed there.`,
-  looks: (pages) => `${pages.length === 1 ? "Page" : "Pages"} ${pages.slice(0, 20).join(", ")}${pages.length > 20 ? "…" : ""} ${pages.length === 1 ? "looks" : "look"} different, with the same text. It can be a line, a color or a font.`,
-  onlySaved: "Only the properties or settings changed, such as the date. This is normal if somebody opened the file and saved it again.",
-  onlyLook: "Something that this page does not show changed. It can be where something is on the page, a format in a kind of file where the page does not show them, or a small thing that the program writes when it saves.",
+  looks: (pages) =>
+    `${pages.length === 1 ? "Page" : "Pages"} ${pages.slice(0, 20).join(", ")}${pages.length > 20 ? "…" : ""} ${pages.length === 1 ? "looks" : "look"} different, with the same text. It can be a line, a color or a font.`,
+  onlySaved:
+    "Only the properties or settings changed, such as the date. This is normal if somebody opened the file and saved it again.",
+  onlyLook:
+    "Something that this page does not show changed. It can be where something is on the page, a format in a kind of file where the page does not show them, or a small thing that the program writes when it saves.",
   tracked: { added: "added", deleted: "deleted" },
-  hasTracked: ([before, after]) => `${before && after ? "Both versions have" : `The ${before ? "old" : "new"} version has`} tracked changes. What they add is underlined and what they delete is crossed out.`,
+  hasTracked: ([before, after]) =>
+    `${before && after ? "Both versions have" : `The ${before ? "old" : "new"} version has`} tracked changes. What they add is underlined and what they delete is crossed out.`,
   heading: (level) => `Heading ${level}`,
   item: "List",
   // The phrases that the page says in another way than the command line, as in es-phrases.js.
@@ -106,11 +116,17 @@ export default {
     [/DOCTYPE/, "it has a part that the page does not read for safety"],
     [/nested too deeply$|^it has too many groups/, "it has too many things inside others"],
     [/^it is encrypted$/, "it needs a password. Open it, save a copy without one and choose that copy"],
-    [/^it is of a kind that only/, "this page does not read SQLite databases or WOFF2 fonts, but the command line does"],
+    [
+      /^it is of a kind that only/,
+      "this page does not read SQLite databases or WOFF2 fonts, but the command line does",
+    ],
     [/^it is encrypted, damaged or/, "it is not one of the kinds of file that the page knows, or it is damaged"],
     [/^it is too large$/, "it has more than 100 MB"],
     [/too large once unpacked$/, "it has more than 150 MB once unpacked"],
-    [/^the browser could not open it$/, "the browser could not open it. If it is on another computer or in the cloud, download it first"],
+    [
+      /^the browser could not open it$/,
+      "the browser could not open it. If it is on another computer or in the cloud, download it first",
+    ],
   ],
   titles: [],
 
@@ -148,7 +164,9 @@ export default {
     ],
     [
       "For files in git",
-      ["The command line of unbinary shows the same in git diff, and also reads SQLite databases. It is free too: see the link to GitHub below."],
+      [
+        "The command line of unbinary shows the same in git diff, and also reads SQLite databases. It is free too: see the link to GitHub below.",
+      ],
     ],
   ],
   foot: "Free and open source, under the MIT License.",

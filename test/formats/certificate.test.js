@@ -84,7 +84,13 @@ test("reads several in text form, with the text around them", async (t) => {
 
 test("never shows a private key", async (t) => {
   const secret = "c2VjcmV0";
-  const labels = ["PRIVATE KEY", "RSA PRIVATE KEY", "ENCRYPTED PRIVATE KEY", "OPENSSH PRIVATE KEY", "SSL SESSION PARAMETERS"];
+  const labels = [
+    "PRIVATE KEY",
+    "RSA PRIVATE KEY",
+    "ENCRYPTED PRIVATE KEY",
+    "OPENSSH PRIVATE KEY",
+    "SSL SESSION PARAMETERS",
+  ];
   for (const label of labels) {
     const { text } = await convertBytes(t, pem("CERTIFICATE", SMALL) + pem(label, secret));
     assert.ok(text.includes(`\n== ${label}\nNot shown: 8 bytes ${short(secret)}\n`), label);
@@ -123,14 +129,28 @@ test("leaves other files that have a certificate inside to their own formats", a
   file.write("file.pem", 0);
   file.write("0000644\0", 100);
   file.write("00000000400\0", 124);
-  file.write(`${file.subarray(0, 512).reduce((sum, byte) => sum + byte, 8 * 32).toString(8).padStart(6, "0")}\0 `, 148);
+  file.write(
+    `${file
+      .subarray(0, 512)
+      .reduce((sum, byte) => sum + byte, 8 * 32)
+      .toString(8)
+      .padStart(6, "0")}\0 `,
+    148,
+  );
   file.write(pem("CERTIFICATE", SMALL), 512);
   assert.match((await convertBytes(t, file)).text, /^== Files\nfile.pem 644 256 bytes /);
-  assert.match((await convertBytes(t, `<a>\n${pem("CERTIFICATE", SMALL)}</a>`)).text, /^<a>\n-----BEGIN CERTIFICATE-----\n/);
+  assert.match(
+    (await convertBytes(t, `<a>\n${pem("CERTIFICATE", SMALL)}</a>`)).text,
+    /^<a>\n-----BEGIN CERTIFICATE-----\n/,
+  );
 });
 
 test("says when one is damaged", async (t) => {
-  for (const bytes of [full.subarray(0, 500), Buffer.from("3080308030803080", "hex"), Buffer.from([0x30, 0x84, 255, 255, 255, 255])]) {
+  for (const bytes of [
+    full.subarray(0, 500),
+    Buffer.from("3080308030803080", "hex"),
+    Buffer.from([0x30, 0x84, 255, 255, 255, 255]),
+  ]) {
     assert.match((await convertBytes(t, bytes)).problem, /damaged/);
   }
   assert.deepEqual(await contentOf(t, pem("CERTIFICATE", "YWJj")), ["== CERTIFICATE", `3 bytes ${short("abc")}`]);

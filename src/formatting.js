@@ -157,7 +157,8 @@ export class Formatting {
 
   #place(from, to, words) {
     const { text } = this.#paragraphs[from];
-    if (words.length === 0) return from === to ? quote(text) : say`${quote(text)} to ${quote(this.#paragraphs[to].text)}`;
+    if (words.length === 0)
+      return from === to ? quote(text) : say`${quote(text)} to ${quote(this.#paragraphs[to].text)}`;
     const parts = words.map(([start, end]) => text.slice(start, end).replace(AROUND, ""));
     const quotes = parts.map(quote).join(", ");
     const isClear = words.length === 1 && (parts[0].length >= CLEAR || !isSeen({ text: text.slice(0, words[0][0]) }));

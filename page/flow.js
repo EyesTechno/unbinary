@@ -27,7 +27,10 @@ export function compareFlow(before, after, isMixed) {
     isAlike: (index, other) => texts[0][index] === texts[1][other],
     isEnough: (_, count) => count >= MOVED.least,
   });
-  const marks = [marksOf(mine, changes, "from", "to", moved[0]), marksOf(theirs, changes, "newFrom", "newTo", moved[1])];
+  const marks = [
+    marksOf(mine, changes, "from", "to", moved[0]),
+    marksOf(theirs, changes, "newFrom", "newTo", moved[1]),
+  ];
   const steps = new Steps([before, after], marks);
   for (const group of groupLines(changes, mine, theirs, marks)) steps.addGroup(group);
   return steps.finish();

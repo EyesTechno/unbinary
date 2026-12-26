@@ -205,7 +205,7 @@ const readVersion = (node) =>
 // Git waits for all the text, so write it before the program ends.
 function writeAll(file, text) {
   const bytes = Buffer.from(text);
-  for (let at = 0; at < bytes.length; ) {
+  for (let at = 0; at < bytes.length;) {
     try {
       at += writeSync(file, bytes, at);
     } catch (error) {

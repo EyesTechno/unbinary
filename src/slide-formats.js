@@ -22,7 +22,10 @@ const TEXT = {
   size: [["size"], ({ size }) => size],
   bold: onOff("bold", say`bold`, say`not bold`),
   italic: onOff("italic", say`italic`, say`not italic`),
-  underline: [["underline"], ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${word(underline)}`)],
+  underline: [
+    ["underline"],
+    ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${word(underline)}`),
+  ],
   strike: [["strike"], ({ strike }) => (strike === "none" ? say`not strikethrough` : strike)],
   script: [["script"], ({ script }) => (script === "none" ? say`not superscript or subscript` : script)],
   color: [["color"], ({ color }) => say`color ${color}`],
@@ -31,11 +34,37 @@ const TEXT = {
   spacing: [["spacing"], ({ spacing }) => say`letter spacing ${spacing}`],
 };
 const DEFAULTS = {
-  align: "left", rtl: false, bullet: "none", left: "0 pt", right: "0 pt", first: say`first line 0 pt`, before: "0 pt", after: "0 pt", line: "1",
-  latin: "+mn-lt", ea: "+mn-ea", size: "18 pt", bold: false, italic: false, underline: "none", strike: "none", script: "none", color: "tx1",
-  highlight: "none", caps: "none", spacing: "0 pt",
+  align: "left",
+  rtl: false,
+  bullet: "none",
+  left: "0 pt",
+  right: "0 pt",
+  first: say`first line 0 pt`,
+  before: "0 pt",
+  after: "0 pt",
+  line: "1",
+  latin: "+mn-lt",
+  ea: "+mn-ea",
+  size: "18 pt",
+  bold: false,
+  italic: false,
+  underline: "none",
+  strike: "none",
+  script: "none",
+  color: "tx1",
+  highlight: "none",
+  caps: "none",
+  spacing: "0 pt",
 };
-const ALIGN = { l: "left", ctr: "center", r: "right", just: "justify", justLow: "justify low", dist: "distribute", thaiDist: "thai distribute" };
+const ALIGN = {
+  l: "left",
+  ctr: "center",
+  r: "right",
+  just: "justify",
+  justLow: "justify low",
+  dist: "distribute",
+  thaiDist: "thai distribute",
+};
 const UNDERLINES = { sng: "single", dbl: "double" };
 const STRIKES = { noStrike: "none", sngStrike: say`strikethrough`, dblStrike: say`double strikethrough` };
 const CAPS = { none: "none", all: say`all caps`, small: say`small caps` };
@@ -244,7 +273,10 @@ function holdersFor(holders, { type, index }, isMaster = false) {
 function readFonts(theme) {
   const scheme = child(child(theme, "a:themeElements"), "a:fontScheme");
   const fonts = {};
-  for (const [name, short] of [["a:majorFont", "+mj"], ["a:minorFont", "+mn"]]) {
+  for (const [name, short] of [
+    ["a:majorFont", "+mj"],
+    ["a:minorFont", "+mn"],
+  ]) {
     fonts[`${short}-lt`] = child(child(scheme, name), "a:latin")?.attributes.typeface || undefined;
     fonts[`${short}-ea`] = child(child(scheme, name), "a:ea")?.attributes.typeface || undefined;
   }
@@ -338,7 +370,10 @@ function readText(element) {
   if (color) facts.color = color;
   const highlight = colorOf(child(element, "a:highlight"));
   if (highlight) facts.highlight = highlight;
-  for (const [name, fact] of [["a:latin", "latin"], ["a:ea", "ea"]]) {
+  for (const [name, fact] of [
+    ["a:latin", "latin"],
+    ["a:ea", "ea"],
+  ]) {
     const font = child(element, name)?.attributes.typeface;
     if (font) facts[fact] = font;
   }
@@ -366,9 +401,11 @@ function colorOf(element) {
   const { val, lastClr } = color.attributes;
   const named = lastClr ?? val ?? Object.values(color.attributes).join(" ");
   const own = color.name === "a:srgbClr" ? val?.toUpperCase() : named;
-  const changes = color.children.filter(({ name }) => name).map(({ name, attributes }) => {
-    const amount = attributes.val === undefined ? "" : ` ${share(attributes.val)}%`;
-    return ` ${name.slice(2)}${amount}`;
-  });
+  const changes = color.children
+    .filter(({ name }) => name)
+    .map(({ name, attributes }) => {
+      const amount = attributes.val === undefined ? "" : ` ${share(attributes.val)}%`;
+      return ` ${name.slice(2)}${amount}`;
+    });
   return `${own}${changes.join("")}`;
 }

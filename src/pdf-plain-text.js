@@ -15,7 +15,9 @@ export function plainText(value) {
   if (start === "\xef\xbb\xbf") return bytes.toString("utf8", 3);
   if (start.startsWith("\xff\xfe")) return bytes.toString("utf16le", 2);
   if (start.startsWith("\xfe\xff")) {
-    const letters = Buffer.from(bytes.subarray(2, bytes.length & ~1)).swap16().toString("utf16le");
+    const letters = Buffer.from(bytes.subarray(2, bytes.length & ~1))
+      .swap16()
+      .toString("utf16le");
     // It can say its language between two of these.
     return letters.replace(/\x1b[^\x1b]*\x1b/g, "");
   }

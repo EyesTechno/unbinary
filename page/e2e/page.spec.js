@@ -22,7 +22,8 @@ const send = (page, selector, type, { files = [], content = "" }) =>
   page.locator(selector).evaluate(
     (target, { type, files, content }) => {
       const data = new DataTransfer();
-      for (const { name, bytes, lastModified } of files) data.items.add(new File([Uint8Array.from(bytes)], name, { lastModified }));
+      for (const { name, bytes, lastModified } of files)
+        data.items.add(new File([Uint8Array.from(bytes)], name, { lastModified }));
       if (content) data.setData("text/plain", content);
       const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true });
       // Firefox leaves out what a script puts in a ClipboardEvent.
@@ -76,7 +77,9 @@ test("works in Spanish, and changes language with files open", async ({ page }) 
   await expect(page).toHaveURL(/\/unbinary\/es\/$/);
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await page.getByLabel("Versión antigua").setInputFiles({ name: "a.docx", mimeType: "", buffer: Buffer.from("PK\x03\x04 cut") });
+  await page
+    .getByLabel("Versión antigua")
+    .setInputFiles({ name: "a.docx", mimeType: "", buffer: Buffer.from("PK\x03\x04 cut") });
   await page.getByLabel("Versión nueva").setInputFiles({ name: "b.docx", mimeType: "", buffer: word("a") });
   await expect(status(page)).toHaveText(/^No se pudo leer a\.docx: /);
   await expect(status(page)).not.toHaveText(/ZIP directory|damaged/);
@@ -96,7 +99,12 @@ test("the page in Spanish is in Spanish for everybody, and one can leave it", as
 
 test("works inside another page, in the language that it asks for", async ({ page, baseURL }) => {
   const host = new URL("/host.html", baseURL).href;
-  await page.route(host, (route) => route.fulfill({ contentType: "text/html", body: '<!DOCTYPE html><html lang="en"><title>Host</title><h1>Host</h1><iframe title="Compare" src="/unbinary/?embed&lang=es" style="width:100%;height:300px;border:0"></iframe>' }));
+  await page.route(host, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<!DOCTYPE html><html lang="en"><title>Host</title><h1>Host</h1><iframe title="Compare" src="/unbinary/?embed&lang=es" style="width:100%;height:300px;border:0"></iframe>',
+    }),
+  );
   await page.goto(host);
   const frame = page.frameLocator("iframe");
   await expect(frame.locator("html")).toHaveAttribute("lang", "es");
@@ -114,7 +122,9 @@ test("works inside another page, in the language that it asks for", async ({ pag
   await frame.getByRole("button", { name: "Word" }).click();
   await expect(frame.locator(".diff")).toBeVisible();
   expect(await heightOf()).toBeGreaterThan(before);
-  expect(await page.locator("iframe").evaluate((one) => one.contentDocument.documentElement.scrollWidth <= one.clientWidth)).toBe(true);
+  expect(
+    await page.locator("iframe").evaluate((one) => one.contentDocument.documentElement.scrollWidth <= one.clientWidth),
+  ).toBe(true);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
 
   await page.goto("es/?embed&lang=en");
@@ -129,13 +139,30 @@ test("works inside another page, in the language that it asks for", async ({ pag
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
 
-test("says the formats in Spanish, and leaves the text of the document as it is", async ({ page, context, browserName }) => {
+test("says the formats in Spanish, and leaves the text of the document as it is", async ({
+  page,
+  context,
+  browserName,
+}) => {
   const run = (text, format = "") => `<w:r><w:rPr>${format}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const line = (content, format = "") => `<w:p><w:pPr>${format}</w:pPr>${content}</w:p>`;
   const due = (format) => line(run("Payment is due in ") + run("14 days", format) + run("."));
   const note = line(run("[hidden] bold in Page: align center"));
-  const [clause, first, second] = [line(run("The clause that moves"), '<w:jc w:val="right"/>'), line(run("One that stays"), '<w:jc w:val="center"/>'), line(run("Another that stays"), '<w:jc w:val="both"/>')];
-  const files = [makeWord(clause + first + second + due("") + note), makeWord(first + second + clause + due('<w:b/><w:color w:val="FF0000"/><w:u w:val="wave"/>') + note.replace("[hidden]", "[hidden] not"))];
+  const [clause, first, second] = [
+    line(run("The clause that moves"), '<w:jc w:val="right"/>'),
+    line(run("One that stays"), '<w:jc w:val="center"/>'),
+    line(run("Another that stays"), '<w:jc w:val="both"/>'),
+  ];
+  const files = [
+    makeWord(clause + first + second + due("") + note),
+    makeWord(
+      first +
+        second +
+        clause +
+        due('<w:b/><w:color w:val="FF0000"/><w:u w:val="wave"/>') +
+        note.replace("[hidden]", "[hidden] not"),
+    ),
+  ];
   const added = '"14 days" en "Payment is due in 14 days.": negrita, subrayado ondulado, color FF0000';
   const expected = (rows) => expect(rows.filter({ hasText: "14 days" }).last()).toHaveText(`Nuevo: ${added}`);
 
@@ -144,7 +171,10 @@ test("says the formats in Spanish, and leaves the text of the document as it is"
   await page.getByLabel("Versión nueva").setInputFiles({ name: "b.docx", mimeType: "", buffer: files[1] });
   await expected(rows(page, "added"));
   await expect(rows(page, "added").first()).toHaveText("Nuevo: [hidden] not bold in Page: align center");
-  await expect(rows(page, "moved")).toHaveText(["Movido: The clause that moves", 'Movido: "The clause that moves": alineación: derecha']);
+  await expect(rows(page, "moved")).toHaveText([
+    "Movido: The clause that moves",
+    'Movido: "The clause that moves": alineación: derecha',
+  ]);
   await expect(page.locator(".diff")).toContainText("Formatos");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -152,7 +182,10 @@ test("says the formats in Spanish, and leaves the text of the document as it is"
   await expect(rows(page, "added").last()).toBeVisible();
   await page.emulateMedia({ media: null });
 
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Descargar" }).click()]);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar" }).click(),
+  ]);
   const other = await context.newPage();
   await other.setContent(await readFile(await download.path(), "utf8"));
   await expected(rows(other, "added"));
@@ -165,7 +198,9 @@ test("says the formats in Spanish, and leaves the text of the document as it is"
   }
 
   await page.getByLabel("Idioma").selectOption("en");
-  await expect(rows(page, "added").last()).toHaveText('New: "14 days" in "Payment is due in 14 days.": bold, underline wave, color FF0000');
+  await expect(rows(page, "added").last()).toHaveText(
+    'New: "14 days" in "Payment is due in 14 days.": bold, underline wave, color FF0000',
+  );
 });
 
 test("cannot connect to anything, and works without a connection", async ({ page, context, browserName }) => {
@@ -206,8 +241,11 @@ test("cannot connect to anything, and works without a connection", async ({ page
 
 test("gives the worker the rules of the page", async ({ page }) => {
   // The same rules, with a script that is only for this test.
-  const code = 'postMessage({ ready: true }); addEventListener("message", ({ data: { id } }) => fetch("https://example.com/").then(() => postMessage({ id, result: { kind: "identical" } }), (error) => postMessage({ id, error: String(error) })));';
-  await page.route("**/page/worker-code.js", (route) => route.fulfill({ contentType: "text/javascript", body: `export default ${JSON.stringify(code)};` }));
+  const code =
+    'postMessage({ ready: true }); addEventListener("message", ({ data: { id } }) => fetch("https://example.com/").then(() => postMessage({ id, result: { kind: "identical" } }), (error) => postMessage({ id, error: String(error) })));';
+  await page.route("**/page/worker-code.js", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: `export default ${JSON.stringify(code)};` }),
+  );
   const reached = [];
   await page.route("https://example.com/**", (route) => {
     reached.push(route.request().url());
@@ -221,12 +259,20 @@ test("gives the worker the rules of the page", async ({ page }) => {
 
 test("takes two files at once, the oldest first", async ({ page }) => {
   await page.goto("");
-  const files = [["report 10.docx", word("ten")], ["report 9.docx", word("nine")]];
+  const files = [
+    ["report 10.docx", word("ten")],
+    ["report 9.docx", word("nine")],
+  ];
   await page.getByLabel("New version").setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer })));
   await expect(rows(page, "removed")).toHaveText("Removed: nine");
   await page.getByRole("button", { name: "Swap the two files" }).click();
   await expect(rows(page, "removed")).toHaveText("Removed: ten");
-  await send(page, "h1", "drop", { files: [["a.docx", word("late"), 1.7e12], ["b.docx", word("early"), 1.6e12]] });
+  await send(page, "h1", "drop", {
+    files: [
+      ["a.docx", word("late"), 1.7e12],
+      ["b.docx", word("early"), 1.6e12],
+    ],
+  });
   await expect(rows(page, "removed")).toHaveText("Removed: early");
 });
 
@@ -274,7 +320,10 @@ test("shows the text of the files as text, with what is hidden in it", async ({ 
   await page.goto("");
   const code = "<img src=x onerror=alert(1)><script>alert(2)</script>";
   const escaped = code.replaceAll("<", "&lt;");
-  await choose(page, word("pay\u00a0now", "same"), word("pay now", "same", escaped, "abc\u202edcba"), [`${code}.docx`, "in\u202evoice.docx"]);
+  await choose(page, word("pay\u00a0now", "same"), word("pay now", "same", escaped, "abc\u202edcba"), [
+    `${code}.docx`,
+    "in\u202evoice.docx",
+  ]);
   await expect(rows(page, "added").nth(1)).toHaveText(`New: ${code}`);
   await expect(rows(page, "added").last()).toHaveText("New: abc\\u{202e}dcba");
   await expect(rows(page, "removed").locator("del").first()).toContainText("\\u{a0}");
@@ -293,7 +342,11 @@ test("says why a file cannot be read", async ({ page }) => {
     ["locked.docx", encrypted, /^locked\.docx could not be read: it needs a password\./],
     ["app.db", database, /does not read SQLite databases/],
     ["file.bin", Buffer.from([0, 1, 2, 3, 200]), /not one of the kinds of file that the page knows/],
-    ["cut.docx", good.subarray(0, 300), "cut.docx could not be read: it is damaged or not complete. Copy or download it again."],
+    [
+      "cut.docx",
+      good.subarray(0, 300),
+      "cut.docx could not be read: it is damaged or not complete. Copy or download it again.",
+    ],
   ];
   for (const [name, bytes, reason] of reasons) {
     await choose(page, good, bytes, ["good.docx", name]);
@@ -321,14 +374,23 @@ test("tells apart identical files and files where only a part is different", asy
 test("shows headings, lists and tracked changes as Word does, and not with signs", async ({ page }) => {
   await page.goto("");
   const run = (text) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
-  const styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="H"><w:name w:val="heading 1"/></w:style></w:styles>';
+  const styles =
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="H"><w:name w:val="heading 1"/></w:style></w:styles>';
   const styled = (style, content) => `<w:p><w:pPr>${style}</w:pPr>${content}</w:p>`;
   const [heading, item] = ['<w:pStyle w:val="H"/>', '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'];
-  const make = (...content) => makeWord(content.join(""), { rId1: ["styles", "styles.xml"] }, { "word/styles.xml": styles });
+  const make = (...content) =>
+    makeWord(content.join(""), { rId1: ["styles", "styles.xml"] }, { "word/styles.xml": styles });
   await choose(
     page,
     make(styled(heading, run("Pay")), styled(item, run("Within 30 days")), paragraph("End")),
-    make(styled(heading, run("Pay")), styled(item, `${run("Within ")}<w:del><w:r><w:delText>30</w:delText></w:r></w:del><w:ins>${run("14")}</w:ins>${run(" days")}`), styled(heading, run("End"))),
+    make(
+      styled(heading, run("Pay")),
+      styled(
+        item,
+        `${run("Within ")}<w:del><w:r><w:delText>30</w:delText></w:r></w:del><w:ins>${run("14")}</w:ins>${run(" days")}`,
+      ),
+      styled(heading, run("End")),
+    ),
   );
   await expect(page.locator(".row.heading").first()).toHaveText("Pay");
   await expect(page.locator(".row.added u")).toHaveText("(added: 14)");
@@ -340,7 +402,10 @@ test("shows headings, lists and tracked changes as Word does, and not with signs
 
 test("shows the title of a section that is new", async ({ page }) => {
   await page.goto("");
-  await choose(page, text("== Sheet: A", "one"), text("== Sheet: A", "one", "", "== Sheet: B", "two"), ["a.txt", "b.txt"]);
+  await choose(page, text("== Sheet: A", "one"), text("== Sheet: A", "one", "", "== Sheet: B", "two"), [
+    "a.txt",
+    "b.txt",
+  ]);
   await expect(rows(page, "section")).toHaveText("New: Sheet: B");
 });
 
@@ -350,7 +415,10 @@ test("shows text that moved in its new place", async ({ page }) => {
   await choose(page, word("one", "two", clause), word(clause, "one", "two"));
   await expect(status(page)).toHaveText("1 moved line.");
   await expect(rows(page, "moved")).toHaveText(`Moved: ${clause}`);
-  await expect(rows(page, "place")).toHaveText(["Moved here from further down", `1 line moved up from here: ${clause}`]);
+  await expect(rows(page, "place")).toHaveText([
+    "Moved here from further down",
+    `1 line moved up from here: ${clause}`,
+  ]);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
@@ -365,7 +433,9 @@ test("folds what did not change, and shows long results in parts", async ({ page
   await expect(gaps.first()).toHaveText("Show 196 lines without changes");
   await gaps.first().click();
   await expect(gaps).toHaveCount(1);
-  expect(await rows(page, "same").evaluateAll((all) => all.slice(0, 499).map((row) => row.textContent))).toEqual(lines.slice(0, 499));
+  expect(await rows(page, "same").evaluateAll((all) => all.slice(0, 499).map((row) => row.textContent))).toEqual(
+    lines.slice(0, 499),
+  );
 
   await choose(page, text("start"), text("start", ...lines), ["a.txt", "b.txt"]);
   await expect(status(page)).toHaveText("1,000 new lines.");
@@ -380,9 +450,17 @@ test("folds what did not change, and shows long results in parts", async ({ page
 test("downloads the changes as a page that anybody can open", async ({ page, context }) => {
   await page.goto("");
   const code = "<img src=x onerror=alert(1)></style>";
-  await choose(page, word("one", "two", ...numbers(400)), word("one", code.replaceAll("<", "&lt;"), ...numbers(400), "end"), [`${code}.docx`, "new.docx"]);
+  await choose(
+    page,
+    word("one", "two", ...numbers(400)),
+    word("one", code.replaceAll("<", "&lt;"), ...numbers(400), "end"),
+    [`${code}.docx`, "new.docx"],
+  );
   await expect(rows(page, "added").first()).toBeVisible();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download" }).click()]);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download" }).click(),
+  ]);
   expect(download.suggestedFilename()).toBe("new-changes.html");
   const content = await readFile(await download.path(), "utf8");
   const other = await context.newPage();
@@ -415,8 +493,12 @@ test("copies the changes as text, and with colors for Word and mail", async ({ p
     const [item] = await navigator.clipboard.read();
     return Promise.all(["text/plain", "text/html"].map(async (type) => (await item.getType(type)).text()));
   });
-  expect(plain).toBe("Changes between old.docx and new.docx\n1 line changed.\nWhere: main text (1)\n\none\nRemoved: two <b> 1\nNew: two <b> 2\n");
-  expect(html).toMatch(/background:\s*(#e5f6ec|rgb\(229, 246, 236\)).*>\+ two (&lt;|&#60;)b(&gt;|&#62;|>) <span style="background:\s*(#9fdfb8|rgb\(159, 223, 184\))[^>]*>2<\/span><\/p>/);
+  expect(plain).toBe(
+    "Changes between old.docx and new.docx\n1 line changed.\nWhere: main text (1)\n\none\nRemoved: two <b> 1\nNew: two <b> 2\n",
+  );
+  expect(html).toMatch(
+    /background:\s*(#e5f6ec|rgb\(229, 246, 236\)).*>\+ two (&lt;|&#60;)b(&gt;|&#62;|>) <span style="background:\s*(#9fdfb8|rgb\(159, 223, 184\))[^>]*>2<\/span><\/p>/,
+  );
 });
 
 test("stops a file that takes too long, with the button or after a time", async ({ page }) => {
@@ -483,5 +565,13 @@ test("gives the same text as the command line", async ({ page }) => {
   await expect(rows(page, "added").first()).toBeVisible();
   const added = await rows(page, "added").allTextContents();
   const lines = expected.slice(0, expected.indexOf("\n\n== Parts")).split("\n");
-  expect(added.map((line) => line.replace(/^New: /, ""))).toEqual(lines.map((line) => line.replace(/^== /, "").replace(/ \(word\/.*\)$/, "").replace(/^#+ /, "").replace(/^- /, "• ")));
+  expect(added.map((line) => line.replace(/^New: /, ""))).toEqual(
+    lines.map((line) =>
+      line
+        .replace(/^== /, "")
+        .replace(/ \(word\/.*\)$/, "")
+        .replace(/^#+ /, "")
+        .replace(/^- /, "• "),
+    ),
+  );
 });

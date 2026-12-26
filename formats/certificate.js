@@ -5,39 +5,82 @@ const PEM_START = /^-----BEGIN ([A-Z\d .#-]+)-----[ \t]*\r?$/m;
 const SIGNED_DATA = "1.2.840.113549.1.7.2";
 
 const NAMES = {
-  "2.5.4.3": "CN", "2.5.4.4": "SN", "2.5.4.5": "serialNumber", "2.5.4.6": "C", "2.5.4.7": "L", "2.5.4.8": "ST",
-  "2.5.4.9": "street", "2.5.4.10": "O", "2.5.4.11": "OU", "2.5.4.12": "title", "2.5.4.15": "businessCategory",
-  "2.5.4.17": "postalCode", "2.5.4.42": "GN", "2.5.4.97": "organizationIdentifier",
-  "0.9.2342.19200300.100.1.1": "UID", "0.9.2342.19200300.100.1.25": "DC", "1.2.840.113549.1.9.1": "emailAddress",
-  "1.3.6.1.4.1.311.60.2.1.1": "jurisdictionL", "1.3.6.1.4.1.311.60.2.1.2": "jurisdictionST",
+  "2.5.4.3": "CN",
+  "2.5.4.4": "SN",
+  "2.5.4.5": "serialNumber",
+  "2.5.4.6": "C",
+  "2.5.4.7": "L",
+  "2.5.4.8": "ST",
+  "2.5.4.9": "street",
+  "2.5.4.10": "O",
+  "2.5.4.11": "OU",
+  "2.5.4.12": "title",
+  "2.5.4.15": "businessCategory",
+  "2.5.4.17": "postalCode",
+  "2.5.4.42": "GN",
+  "2.5.4.97": "organizationIdentifier",
+  "0.9.2342.19200300.100.1.1": "UID",
+  "0.9.2342.19200300.100.1.25": "DC",
+  "1.2.840.113549.1.9.1": "emailAddress",
+  "1.3.6.1.4.1.311.60.2.1.1": "jurisdictionL",
+  "1.3.6.1.4.1.311.60.2.1.2": "jurisdictionST",
   "1.3.6.1.4.1.311.60.2.1.3": "jurisdictionC",
 };
 
 const ALGORITHMS = {
-  "1.2.840.113549.1.1.1": "RSA", "1.2.840.113549.1.1.2": "RSA with MD2", "1.2.840.113549.1.1.4": "RSA with MD5",
-  "1.2.840.113549.1.1.5": "RSA with SHA-1", "1.2.840.113549.1.1.10": "RSA-PSS",
-  "1.2.840.113549.1.1.11": "RSA with SHA-256", "1.2.840.113549.1.1.12": "RSA with SHA-384",
-  "1.2.840.113549.1.1.13": "RSA with SHA-512", "1.2.840.113549.1.1.14": "RSA with SHA-224",
-  "1.2.840.10040.4.1": "DSA", "1.2.840.10040.4.3": "DSA with SHA-1", "2.16.840.1.101.3.4.3.2": "DSA with SHA-256",
-  "1.2.840.10045.2.1": "EC", "1.2.840.10045.4.1": "ECDSA with SHA-1", "1.2.840.10045.4.3.1": "ECDSA with SHA-224",
-  "1.2.840.10045.4.3.2": "ECDSA with SHA-256", "1.2.840.10045.4.3.3": "ECDSA with SHA-384",
-  "1.2.840.10045.4.3.4": "ECDSA with SHA-512", "1.3.101.110": "X25519", "1.3.101.111": "X448",
-  "1.3.101.112": "Ed25519", "1.3.101.113": "Ed448",
-  "2.16.840.1.101.3.4.3.17": "ML-DSA-44", "2.16.840.1.101.3.4.3.18": "ML-DSA-65", "2.16.840.1.101.3.4.3.19": "ML-DSA-87",
+  "1.2.840.113549.1.1.1": "RSA",
+  "1.2.840.113549.1.1.2": "RSA with MD2",
+  "1.2.840.113549.1.1.4": "RSA with MD5",
+  "1.2.840.113549.1.1.5": "RSA with SHA-1",
+  "1.2.840.113549.1.1.10": "RSA-PSS",
+  "1.2.840.113549.1.1.11": "RSA with SHA-256",
+  "1.2.840.113549.1.1.12": "RSA with SHA-384",
+  "1.2.840.113549.1.1.13": "RSA with SHA-512",
+  "1.2.840.113549.1.1.14": "RSA with SHA-224",
+  "1.2.840.10040.4.1": "DSA",
+  "1.2.840.10040.4.3": "DSA with SHA-1",
+  "2.16.840.1.101.3.4.3.2": "DSA with SHA-256",
+  "1.2.840.10045.2.1": "EC",
+  "1.2.840.10045.4.1": "ECDSA with SHA-1",
+  "1.2.840.10045.4.3.1": "ECDSA with SHA-224",
+  "1.2.840.10045.4.3.2": "ECDSA with SHA-256",
+  "1.2.840.10045.4.3.3": "ECDSA with SHA-384",
+  "1.2.840.10045.4.3.4": "ECDSA with SHA-512",
+  "1.3.101.110": "X25519",
+  "1.3.101.111": "X448",
+  "1.3.101.112": "Ed25519",
+  "1.3.101.113": "Ed448",
+  "2.16.840.1.101.3.4.3.17": "ML-DSA-44",
+  "2.16.840.1.101.3.4.3.18": "ML-DSA-65",
+  "2.16.840.1.101.3.4.3.19": "ML-DSA-87",
 };
 
 const CURVES = {
-  "1.2.840.10045.3.1.7": "P-256", "1.3.132.0.34": "P-384", "1.3.132.0.35": "P-521", "1.3.132.0.10": "secp256k1",
+  "1.2.840.10045.3.1.7": "P-256",
+  "1.3.132.0.34": "P-384",
+  "1.3.132.0.35": "P-521",
+  "1.3.132.0.10": "secp256k1",
 };
 
 const KEY_USES = [
-  "digital signature", "content commitment", "key encipherment", "data encipherment", "key agreement",
-  "certificate signing", "CRL signing", "encipher only", "decipher only",
+  "digital signature",
+  "content commitment",
+  "key encipherment",
+  "data encipherment",
+  "key agreement",
+  "certificate signing",
+  "CRL signing",
+  "encipher only",
+  "decipher only",
 ];
 
 const PURPOSES = {
-  "2.5.29.37.0": "any", "1.3.6.1.5.5.7.3.1": "server authentication", "1.3.6.1.5.5.7.3.2": "client authentication",
-  "1.3.6.1.5.5.7.3.3": "code signing", "1.3.6.1.5.5.7.3.4": "email protection", "1.3.6.1.5.5.7.3.8": "time stamping",
+  "2.5.29.37.0": "any",
+  "1.3.6.1.5.5.7.3.1": "server authentication",
+  "1.3.6.1.5.5.7.3.2": "client authentication",
+  "1.3.6.1.5.5.7.3.3": "code signing",
+  "1.3.6.1.5.5.7.3.4": "email protection",
+  "1.3.6.1.5.5.7.3.8": "time stamping",
   "1.3.6.1.5.5.7.3.9": "OCSP signing",
 };
 
@@ -77,7 +120,7 @@ export default {
 // Text around the blocks is shown too, because it often says what each certificate is.
 function* pemLines(text) {
   const parts = [];
-  for (let rest = text; rest; ) {
+  for (let rest = text; rest;) {
     const start = PEM_START.exec(rest);
     if (!start) {
       parts.push({ text: rest });
@@ -143,7 +186,11 @@ function* signedDataLines(bytes) {
   const [, wrapper] = childrenOf(read(bytes, 0));
   const parts = childrenOf(childrenOf(wrapper)[0]);
   const content = childrenOf(parts[2])[1];
-  const itemsOf = (tag) => parts.slice(3).filter((part) => part.tag === tag).flatMap(childrenOf);
+  const itemsOf = (tag) =>
+    parts
+      .slice(3)
+      .filter((part) => part.tag === tag)
+      .flatMap(childrenOf);
   const lists = itemsOf(0xa1).length;
   yield "== Signed data";
   if (content) yield `Content: ${checksum(content.content)}`;
@@ -161,7 +208,14 @@ function bodyParts(body) {
   const [serial, , issuer, validity, subject, key, ...others] = parts;
   if (serial?.tag !== 0x02 || [issuer, validity, subject, key].some((part) => part?.tag !== 0x30)) throw damaged();
   const extensions = others.find(({ tag }) => tag === 0xa3);
-  return { serial, issuer, validity, subject, key, extensions: extensions ? childrenOf(childrenOf(extensions)[0]) : [] };
+  return {
+    serial,
+    issuer,
+    validity,
+    subject,
+    key,
+    extensions: extensions ? childrenOf(childrenOf(extensions)[0]) : [],
+  };
 }
 
 function* certificateLines(bytes) {
@@ -347,7 +401,7 @@ function read(bytes, at, depth = 0) {
 function childrenOf(element) {
   if (!element || !(element.tag & 0x20)) throw damaged();
   const children = [];
-  for (let at = 0; at < element.content.length; ) {
+  for (let at = 0; at < element.content.length;) {
     const child = read(element.content, at);
     children.push(child);
     at = child.end;

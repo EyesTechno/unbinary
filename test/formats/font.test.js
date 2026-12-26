@@ -17,7 +17,11 @@ function nameTable(...records) {
     at += text.length;
     return entry;
   });
-  return Buffer.concat([u16(0, records.length, 6 + records.length * 12), ...entries, ...records.map((record) => record[4])]);
+  return Buffer.concat([
+    u16(0, records.length, 6 + records.length * 12),
+    ...entries,
+    ...records.map((record) => record[4]),
+  ]);
 }
 
 // "A" to "C", and "x" and "z" through a list of glyphs, where "y" has none.
@@ -36,7 +40,12 @@ head.writeUInt16BE(1000, 18);
 const TABLES = {
   "OS/2": u16(4, 0, 700, 5),
   cmap: list(3, 1, SEGMENTS),
-  fvar: Buffer.concat([u16(1, 0, 16, 2, 1, 20, 0, 0), Buffer.from("wght"), u32(100 * 65536, 400 * 65536, 900 * 65536), u16(0, 256)]),
+  fvar: Buffer.concat([
+    u16(1, 0, 16, 2, 1, 20, 0, 0),
+    Buffer.from("wght"),
+    u32(100 * 65536, 400 * 65536, 900 * 65536),
+    u16(0, 256),
+  ]),
   "cvt ": Buffer.from("abcd"),
   head,
   maxp: u32(0x5000, 0x70000),
@@ -58,7 +67,12 @@ function font(tables, start = 0) {
     at += content.length;
     return entry;
   });
-  return Buffer.concat([u32(0x10000), u16(entries.length, 0, 0, 0), ...directory, ...entries.map(([, content]) => content)]);
+  return Buffer.concat([
+    u32(0x10000),
+    u16(entries.length, 0, 0, 0),
+    ...directory,
+    ...entries.map(([, content]) => content),
+  ]);
 }
 
 const DETAILS = [
@@ -77,7 +91,13 @@ const DETAILS = [
   "U+0078",
   "U+007A",
 ];
-const TABLE_LINES = ["", "== Tables", ...Object.keys(TABLES).sort().map((tag) => `${tag.trim()} ${short(TABLES[tag])}`)];
+const TABLE_LINES = [
+  "",
+  "== Tables",
+  ...Object.keys(TABLES)
+    .sort()
+    .map((tag) => `${tag.trim()} ${short(TABLES[tag])}`),
+];
 
 test("shows the names, sizes, characters and tables", async (t) => {
   assert.deepEqual(await contentOf(t, font(TABLES)), [...DETAILS, ...TABLE_LINES]);
@@ -94,7 +114,12 @@ test("shows the same for WOFF", async (t) => {
     at += part.length;
     return Buffer.concat([Buffer.from(tag), u32(at - part.length, part.length, content.length, 0)]);
   });
-  const header = Buffer.concat([Buffer.from("wOFF"), u32(0x10000, 0), u16(entries.length, 0), u32(0, 0, at, 5, 5, 0, 0)]);
+  const header = Buffer.concat([
+    Buffer.from("wOFF"),
+    u32(0x10000, 0),
+    u16(entries.length, 0),
+    u32(0, 0, at, 5, 5, 0, 0),
+  ]);
   const file = Buffer.concat([header, ...directory, ...parts, Buffer.from("<xml>")]);
   assert.deepEqual(await contentOf(t, file), [...DETAILS, ...TABLE_LINES, `Metadata: ${short("<xml>")}`]);
 });
@@ -106,8 +131,12 @@ test("shows the same for WOFF2, and which tables are in its short form", async (
   const packed = brotliCompressSync(Buffer.concat([...tables.map(([, content]) => content), Buffer.from("xyz")]));
   // "glyf" is number 10, had 200 bytes and now 3.
   const file = Buffer.concat([
-    Buffer.from("wOF2"), u32(0x10000, 0), u16(tables.length + 1, 0), u32(0, packed.length, 0, 0, 0, 0, 0, 0),
-    Buffer.from([...directory, 10, ...size(200), 3]), packed,
+    Buffer.from("wOF2"),
+    u32(0x10000, 0),
+    u16(tables.length + 1, 0),
+    u32(0, packed.length, 0, 0, 0, 0, 0, 0),
+    Buffer.from([...directory, 10, ...size(200), 3]),
+    packed,
   ]);
   const lines = [...TABLE_LINES.slice(2), `glyf ${short("xyz")} in the short form of WOFF2`].sort();
   assert.deepEqual(await contentOf(t, file), [...DETAILS, "", "== Tables", ...lines]);
@@ -117,7 +146,12 @@ test("reads several fonts in a file, and every character", async (t) => {
   const one = { cmap: list(3, 10, WIDE) };
   const start = 20;
   const first = font(one, start);
-  const file = Buffer.concat([Buffer.from("ttcf"), u32(0x10000, 2, start, start + first.length), first, font({ maxp: u32(0x5000, 0x20000) }, start + first.length)]);
+  const file = Buffer.concat([
+    Buffer.from("ttcf"),
+    u32(0x10000, 2, start, start + first.length),
+    first,
+    font({ maxp: u32(0x5000, 0x20000) }, start + first.length),
+  ]);
   assert.deepEqual(await contentOf(t, file), [
     "== Font: without a name",
     "Characters: 4",
@@ -137,6 +171,11 @@ test("reads several fonts in a file, and every character", async (t) => {
 test("says when one is damaged", async (t) => {
   const endless = Buffer.concat([u16(12, 0), u32(40, 0, 0xffffffff, 0x41, 0x43, 1)]);
   const huge = Buffer.concat([u16(12, 0), u32(40, 0, 1, 0, 0xffffffff, 1)]);
-  const files = [font(TABLES).subarray(0, 300), font({ cmap: list(3, 10, endless) }), font({ cmap: list(3, 10, huge) }), font({ head: u16(1, 2) })];
+  const files = [
+    font(TABLES).subarray(0, 300),
+    font({ cmap: list(3, 10, endless) }),
+    font({ cmap: list(3, 10, huge) }),
+    font({ head: u16(1, 2) }),
+  ];
   for (const file of files) assert.equal((await convertBytes(t, file)).problem, "the font is damaged");
 });

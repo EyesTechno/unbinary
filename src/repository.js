@@ -198,7 +198,11 @@ const attributeLines = (extensions, only) => [
 // On Linux, attributes tell REPORT.DOCX from report.docx.
 const anyCase = (extension) => extension.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
 
-const readExtension = (line) => line.split(" ")[0].slice(2).replace(/\[(.).\]/g, "$1");
+const readExtension = (line) =>
+  line
+    .split(" ")[0]
+    .slice(2)
+    .replace(/\[(.).\]/g, "$1");
 
 // What is around the lines that setup added. As latin1, which keeps every byte, because names can be in any encoding.
 // People and their editors can change the file, so a line that is not one of setup always stays.

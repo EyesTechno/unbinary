@@ -9,12 +9,33 @@ const PREFIXES = {
   "http://www.w3.org/1999/xlink": "xlink",
 };
 
-const SKIPPED = new Set(["head", "script", "style", "template", "rp", "svg:title", "svg:desc", "svg:metadata", "svg:style"]);
+const SKIPPED = new Set([
+  "head",
+  "script",
+  "style",
+  "template",
+  "rp",
+  "svg:title",
+  "svg:desc",
+  "svg:metadata",
+  "svg:style",
+]);
 const BLOCKS = new Set(
   `address article aside blockquote body caption center dd details dialog div dl dt fieldset figcaption figure footer form
-  header hgroup html legend main menu nav ol p pre section summary table tbody tfoot thead ul svg:svg svg:text`.split(/\s+/),
+  header hgroup html legend main menu nav ol p pre section summary table tbody tfoot thead ul svg:svg svg:text`.split(
+    /\s+/,
+  ),
 );
-const MEDIA = { img: "src", audio: "src", video: "src", source: "src", iframe: "src", embed: "src", object: "data", "svg:image": "xlink:href" };
+const MEDIA = {
+  img: "src",
+  audio: "src",
+  video: "src",
+  source: "src",
+  iframe: "src",
+  embed: "src",
+  object: "data",
+  "svg:image": "xlink:href",
+};
 
 // The text of a page of XHTML or SVG, one line for each paragraph. `part` is its name, to find what it links to.
 export function pageLines(bytes, part) {
@@ -59,7 +80,8 @@ class Reader {
     const name = element.name.replace(/^html:/, "");
     if (SKIPPED.has(name)) return;
     if (/^h[1-6]$/.test(name)) this.#addBlock(element, (lines) => [`${"#".repeat(name[1])} ${lines.join("<br>")}`]);
-    else if (name === "li") this.#addBlock(element, (lines) => lines.map((line, index) => `${index === 0 ? "- " : "  "}${line}`));
+    else if (name === "li")
+      this.#addBlock(element, (lines) => lines.map((line, index) => `${index === 0 ? "- " : "  "}${line}`));
     else if (name === "dd") this.#addBlock(element, (lines) => lines.map((line) => `  ${line}`));
     else if (name === "tr") this.#readRow(element);
     else if (name === "br") this.endLine();
@@ -74,7 +96,8 @@ class Reader {
     } else if (name === "math:math") this.#text += attributes.alttext || formulaText(element);
     else {
       const target = attributes[MEDIA[name]] ?? (name === "svg:image" ? attributes.href : undefined);
-      if (target !== undefined) this.#text += `[${resolve(target, this.#part)}${attributes.alt ? `: ${attributes.alt}` : ""}]`;
+      if (target !== undefined)
+        this.#text += `[${resolve(target, this.#part)}${attributes.alt ? `: ${attributes.alt}` : ""}]`;
       if (!BLOCKS.has(name)) this.readInside(element);
       else this.#addBlock(element, (lines) => lines, this.#keepSpaces || name === "pre");
     }

@@ -25,7 +25,8 @@ export default {
     const body = child(document, "office:body").children.find(({ name }) => name);
     const styles = new Map();
     for (const { name, attributes, children } of child(document, "office:automatic-styles")?.children ?? []) {
-      if (name === "style:style") styles.set(attributes["style:name"], child({ children }, "style:drawing-page-properties")?.attributes);
+      if (name === "style:style")
+        styles.set(attributes["style:name"], child({ children }, "style:drawing-page-properties")?.attributes);
     }
     const footers = new Map();
     for (const { name, attributes, children } of body.children) {
@@ -61,12 +62,15 @@ function* drawingLines(page) {
 
 function* slideLines(page, style, footers) {
   // The title is in the first line, which git diff repeats after each "@@".
-  const title = [...shapesOf(page)].find((shape) => shape.attributes["presentation:class"] === "title" && textOf(shape).length > 0);
+  const title = [...shapesOf(page)].find(
+    (shape) => shape.attributes["presentation:class"] === "title" && textOf(shape).length > 0,
+  );
   const hidden = style["presentation:visibility"] === "hidden" ? " (hidden)" : "";
   yield `== Slide${title ? `: ${textOf(title).join("<br>")}` : ""}${hidden}`;
   yield* shapeLines(page, title);
 
-  const footer = style["presentation:display-footer"] === "true" && footers.get(page.attributes["presentation:use-footer-name"]);
+  const footer =
+    style["presentation:display-footer"] === "true" && footers.get(page.attributes["presentation:use-footer-name"]);
   if (footer) yield say`[footer] ${footer}`;
   const notes = child(page, "presentation:notes");
   const lines = notes ? [...shapeLines(notes)] : [];

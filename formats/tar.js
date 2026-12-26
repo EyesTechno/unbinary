@@ -136,7 +136,7 @@ function number(header, at, length) {
 // Each record is its length, a name and a value, such as "20 path=folder/file\n".
 function readRecords(content) {
   const records = {};
-  for (let at = 0; at < content.length && content[at] !== 0; ) {
+  for (let at = 0; at < content.length && content[at] !== 0;) {
     const [start, length] = /^(\d{1,9}) /.exec(content.toString("latin1", at, at + 10)) ?? [];
     const end = at + Number(length);
     const equals = content.indexOf("=", at);

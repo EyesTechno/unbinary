@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { main } from "../src/cli.js";
@@ -13,7 +22,10 @@ const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: join(import.meta.dirname, "no-such-file"), GIT_CONFIG_NOSYSTEM: "1" });
 
 const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: folder, encoding: "utf8" });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+    cwd: folder,
+    encoding: "utf8",
+  });
 
 // A repository with a Word file that changed.
 function makeRepository(t) {
@@ -46,7 +58,8 @@ test("setup makes git diff readable, and remove leaves everything as it was", as
 
   const { code, out } = await run(folder, "setup");
   assert.equal(code, 0);
-  for (const text of ["diff.unbinary.textconv = sh ", "*.[dD][oO][cC][xX] diff=unbinary", ...files]) assert.ok(out.includes(text), text);
+  for (const text of ["diff.unbinary.textconv = sh ", "*.[dD][oO][cC][xX] diff=unbinary", ...files])
+    assert.ok(out.includes(text), text);
   assert.match(git(folder, "diff"), CHANGE);
   assert.equal(git(folder, "status", "--porcelain"), " M contract.docx\n");
 
@@ -67,14 +80,18 @@ test("setup works from its own copy, and keeps the old one if it fails", async (
   const folder = makeRepository(t);
   await run(folder, "setup");
   const program = join(folder, ".git", "unbinary");
-  const setUpAgain = () => spawnSync(process.execPath, [join(program, "bin", "unbinary.js"), "setup"], { cwd: folder, encoding: "utf8" });
+  const setUpAgain = () =>
+    spawnSync(process.execPath, [join(program, "bin", "unbinary.js"), "setup"], { cwd: folder, encoding: "utf8" });
   assert.equal(setUpAgain().status, 0);
   assert.match(git(folder, "diff"), CHANGE);
 
   rmSync(join(program, "LICENSE"));
   assert.equal(setUpAgain().status, 2);
   assert.match(git(folder, "diff"), CHANGE);
-  assert.deepEqual(readdirSync(join(folder, ".git")).filter((name) => name.startsWith("unbinary")), ["unbinary"]);
+  assert.deepEqual(
+    readdirSync(join(folder, ".git")).filter((name) => name.startsWith("unbinary")),
+    ["unbinary"],
+  );
 });
 
 test("setup and remove keep every byte of the attributes that are not theirs", async (t) => {
@@ -107,19 +124,23 @@ test("setup and remove keep every byte of the attributes that are not theirs", a
   }
 });
 
-test("remove keeps a link to the attributes, and cleans the file", { skip: process.platform === "win32" }, async (t) => {
-  const folder = makeRepository(t);
-  const path = join(folder, ".git", "info", "attributes");
-  const real = join(folder, "..", "my attributes");
-  mkdirSync(join(folder, ".git", "info"), { recursive: true });
-  writeFileSync(real, "");
-  symlinkSync(real, path);
-  await run(folder, "setup");
-  assert.match(git(folder, "diff"), CHANGE);
-  await run(folder, "remove");
-  assert.equal(read(path), "");
-  assert.equal(read(real), "");
-});
+test(
+  "remove keeps a link to the attributes, and cleans the file",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const folder = makeRepository(t);
+    const path = join(folder, ".git", "info", "attributes");
+    const real = join(folder, "..", "my attributes");
+    mkdirSync(join(folder, ".git", "info"), { recursive: true });
+    writeFileSync(real, "");
+    symlinkSync(real, path);
+    await run(folder, "setup");
+    assert.match(git(folder, "diff"), CHANGE);
+    await run(folder, "remove");
+    assert.equal(read(path), "");
+    assert.equal(read(real), "");
+  },
+);
 
 test("it works in the history, from a subfolder, in a worktree and after moving the repository", async (t) => {
   const folder = makeRepository(t);
@@ -148,7 +169,17 @@ test("reads names in upper case, also where git tells them apart", async (t) => 
   const folder = makeRepository(t);
   await run(folder, "setup");
   for (const ignoreCase of ["true", "false"]) {
-    const output = git(folder, "-c", `core.ignorecase=${ignoreCase}`, "check-attr", "diff", "A.DOCX", "a.Docx", "a.DB3", "a.docxx");
+    const output = git(
+      folder,
+      "-c",
+      `core.ignorecase=${ignoreCase}`,
+      "check-attr",
+      "diff",
+      "A.DOCX",
+      "a.Docx",
+      "a.DB3",
+      "a.docxx",
+    );
     assert.deepEqual(output.match(/\w+$/gm), ["unbinary", "unbinary", "unbinary", "unspecified"]);
   }
 });
@@ -157,7 +188,10 @@ test("--only leaves the other files as they were", async (t) => {
   const folder = makeRepository(t);
   assert.equal((await run(folder, "setup", "--only", ".PLIST, docx")).code, 0);
   const attributes = join(folder, ".git", "info", "attributes");
-  assert.deepEqual(read(attributes).match(/^\*.*$/gm), ["*.[pP][lL][iI][sS][tT] diff=unbinary", "*.[dD][oO][cC][xX] diff=unbinary"]);
+  assert.deepEqual(read(attributes).match(/^\*.*$/gm), [
+    "*.[pP][lL][iI][sS][tT] diff=unbinary",
+    "*.[dD][oO][cC][xX] diff=unbinary",
+  ]);
   assert.match(git(folder, "diff"), CHANGE);
   writeFileSync(join(folder, ".git", "unbinary", "src", "cli.js"), "older");
   assert.match((await run(folder, "status")).out, /use "setup --only plist,docx" again/);
@@ -253,7 +287,10 @@ test("says which version of Node.js it needs", (t) => {
   const folder = makeRepository(t);
   const program = join(import.meta.dirname, "..", "bin", "unbinary.js");
   const older = 'data:text/javascript,Object.defineProperty(process, "version", { value: "v20.19.0" })';
-  const { status, stderr } = spawnSync(process.execPath, ["--import", older, program, "setup"], { cwd: folder, encoding: "utf8" });
+  const { status, stderr } = spawnSync(process.execPath, ["--import", older, program, "setup"], {
+    cwd: folder,
+    encoding: "utf8",
+  });
   assert.deepEqual([status, stderr], [2, "unbinary needs Node.js 22.13 or later, and this is v20.19.0.\n"]);
   assert.match(git(folder, "diff"), /Binary files/);
 });
@@ -290,8 +327,22 @@ test("explains wrong uses", async (t) => {
   // So that git does not find a repository in a folder above.
   process.env.GIT_CEILING_DIRECTORIES = join(folder, "..");
   t.after(() => delete process.env.GIT_CEILING_DIRECTORIES);
-  assert.deepEqual(await run(folder, "setup"), { code: 2, out: "", error: "This folder is not in a git repository.\n" });
-  for (const args of [["show"], ["other"], ["toString"], ["compare", "x"], ["show", "x", "--word-diff"], ["setup", "x"], ["remove", "--dry-run"], ["status", "x"], ["--wrong"]]) {
+  assert.deepEqual(await run(folder, "setup"), {
+    code: 2,
+    out: "",
+    error: "This folder is not in a git repository.\n",
+  });
+  for (const args of [
+    ["show"],
+    ["other"],
+    ["toString"],
+    ["compare", "x"],
+    ["show", "x", "--word-diff"],
+    ["setup", "x"],
+    ["remove", "--dry-run"],
+    ["status", "x"],
+    ["--wrong"],
+  ]) {
     assert.equal((await run(folder, ...args)).code, 2, args.join(" "));
   }
   assert.equal((await run(folder)).code, 0);

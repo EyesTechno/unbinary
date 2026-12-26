@@ -7,7 +7,8 @@ const NAMESPACES = ["office", "text", "table", "style"]
   .concat('xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"')
   .concat('xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"')
   .join(" ");
-const STYLES = '<style:style style:name="ta2" style:family="table"><style:table-properties table:display="false"/></style:style>';
+const STYLES =
+  '<style:style style:name="ta2" style:family="table"><style:table-properties table:display="false"/></style:style>';
 const makeSheets = (content) =>
   makeZip({
     mimetype: "application/vnd.oasis.opendocument.spreadsheet",
@@ -19,7 +20,8 @@ const makeSheet = (rows) => makeSheets(`<table:table table:name="Budget">${rows}
 const row = (cells, attributes = "") => `<table:table-row ${attributes}>${cells}</table:table-row>`;
 const cell = (attributes, content = "") => `<table:table-cell ${attributes}>${content}</table:table-cell>`;
 const text = (value) => cell('office:value-type="string"', `<text:p>${value}</text:p>`);
-const number = (value, attributes = "") => cell(`office:value-type="float" office:value="${value}" ${attributes}`, "<text:p>shown</text:p>");
+const number = (value, attributes = "") =>
+  cell(`office:value-type="float" office:value="${value}" ${attributes}`, "<text:p>shown</text:p>");
 
 test("shows a row in each line, with its columns and the empty rows", async (t) => {
   const rows = `<table:table-header-rows>${row(text("Rent") + cell('table:number-columns-repeated="2"') + number("0.10"))}</table:table-header-rows>
@@ -27,12 +29,24 @@ test("shows a row in each line, with its columns and the empty rows", async (t) 
     ${row(number("7", 'table:number-columns-repeated="2"') + text("12") + text("a</text:p><text:p>b"), 'table:number-rows-repeated="2"')}
     ${row(cell('table:number-columns-repeated="16384"'), 'table:number-rows-repeated="1048570"')}`;
   const line = 'A: 7 | B: 7 | C: "12" | D: a\\nb';
-  assert.deepEqual(await contentOf(t, makeSheet(rows)), ["== Sheet: Budget", "A: Rent | D: 0.1", "(3 empty rows)", line, line]);
+  assert.deepEqual(await contentOf(t, makeSheet(rows)), [
+    "== Sheet: Budget",
+    "A: Rent | D: 0.1",
+    "(3 empty rows)",
+    line,
+    line,
+  ]);
 });
 
 test("shows what is repeated many times only once", async (t) => {
-  const rows = row(number("1", 'table:number-columns-repeated="5000"') + text("end"), 'table:number-rows-repeated="1000000"');
-  assert.deepEqual(await contentOf(t, makeSheet(rows)), ["== Sheet: Budget", "A: 1 (5000 times) | GJI: end (1000000 times)"]);
+  const rows = row(
+    number("1", 'table:number-columns-repeated="5000"') + text("end"),
+    'table:number-rows-repeated="1000000"',
+  );
+  assert.deepEqual(await contentOf(t, makeSheet(rows)), [
+    "== Sheet: Budget",
+    "A: 1 (5000 times) | GJI: end (1000000 times)",
+  ]);
 });
 
 test("shows the value of each type, and not how the program writes it", async (t) => {
@@ -53,7 +67,8 @@ test("shows the value of each type, and not how the program writes it", async (t
 
 test("shows formulas with their last value", async (t) => {
   const formula = `of:=SUM([.A1:.B$2];[$&apos;My .x&apos;.C3])&amp;"[.A1]"`;
-  const cells = number("3", `table:formula='${formula}'`) + cell('table:formula="of:={1;2}" table:number-matrix-rows-spanned="1"');
+  const cells =
+    number("3", `table:formula='${formula}'`) + cell('table:formula="of:={1;2}" table:number-matrix-rows-spanned="1"');
   assert.deepEqual(await contentOf(t, makeSheet(row(cells))), [
     "== Sheet: Budget",
     `A: =SUM(A1:B$2;$'My .x'.C3)&"[.A1]" -> 3 | B: {={1;2}}`,
@@ -61,7 +76,8 @@ test("shows formulas with their last value", async (t) => {
 });
 
 test("shows hidden sheets, names and comments, but not shapes", async (t) => {
-  const comment = "<office:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date><text:p>Check</text:p><text:p>it</text:p></office:annotation>";
+  const comment =
+    "<office:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date><text:p>Check</text:p><text:p>it</text:p></office:annotation>";
   const names = (list) => `<table:named-expressions>${list}</table:named-expressions>`;
   const local = names('<table:named-range table:name="Area" table:cell-range-address="$B.$A$1:.$B$2"/>');
   const first = `<table:shapes><draw:rect><text:p>no</text:p></draw:rect></table:shapes>${row(cell("") + cell("", `${comment}<draw:rect><text:p>no</text:p></draw:rect>`))}`;

@@ -163,7 +163,10 @@ function bytesOf85(digits) {
 }
 
 function unpackHex(data) {
-  const digits = data.toString("latin1").replace(/>.*/s, "").replace(/[^\da-f]/gi, "");
+  const digits = data
+    .toString("latin1")
+    .replace(/>.*/s, "")
+    .replace(/[^\da-f]/gi, "");
   return Buffer.from(digits, "hex");
 }
 

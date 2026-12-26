@@ -57,7 +57,9 @@ test("shows tables, images and links", async (t) => {
   const table = `<p:graphicFrame><a:graphic><a:tbl><a:tr>${cell(p("a") + p("b"))}${cell(p("c"))}</a:tr></a:tbl></a:graphic></p:graphicFrame>`;
   const image = '<p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill></p:pic>';
   const link = '<a:hlinkClick r:id="rId2"/>';
-  const text = shape(p(`${run("See ")}${run("the ", link)}${run("site", link)}`) + p('<a:fld type="datetime1"><a:t>1/1</a:t></a:fld>'));
+  const text = shape(
+    p(`${run("See ")}${run("the ", link)}${run("site", link)}`) + p('<a:fld type="datetime1"><a:t>1/1</a:t></a:fld>'),
+  );
   const links = { rId1: ["image", "../media/image1.png"], rId2: ["hyperlink", "https://example.com/"] };
   assert.deepEqual(await contentOf(t, makePowerPoint([[slide(table + image + text), links]])), [
     "== Slide",
@@ -88,7 +90,10 @@ test("shows notes and both kinds of comments", async (t) => {
       `<p188:cm authorId="{B}"><p188:replyLst><p188:reply authorId="{C}"><p188:txBody>${p("Yes")}</p188:txBody></p188:reply></p188:replyLst>
        <p188:txBody>${p("Sure?")}</p188:txBody></p188:cm>`,
     ),
-    "ppt/notesSlides/notes1.xml": xml("p:notes", `<p:cSld><p:spTree>${shape(p("Smile") + p("Wait"))}${shape(NUMBER)}</p:spTree></p:cSld>`),
+    "ppt/notesSlides/notes1.xml": xml(
+      "p:notes",
+      `<p:cSld><p:spTree>${shape(p("Smile") + p("Wait"))}${shape(NUMBER)}</p:spTree></p:cSld>`,
+    ),
   };
   const main = { rId1: ["commentAuthors", "commentAuthors.xml"], rId2: ["authors", "authors.xml"] };
   const file = makePowerPoint([[slide(shape(p("Text"))), links]], { links: main, parts });
@@ -114,7 +119,9 @@ test("says when a slide is missing", async (t) => {
 test("shows the text of charts after their name", async (t) => {
   const chart = `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" ${NAMESPACES}><c:title>${p("Sales")}</c:title></c:chartSpace>`;
   const frame = '<p:graphicFrame><a:graphic><c r:id="rId1"/></a:graphic></p:graphicFrame>';
-  const file = makePowerPoint([[slide(frame), { rId1: ["chart", "../charts/chart1.xml"] }]], { parts: { "ppt/charts/chart1.xml": chart } });
+  const file = makePowerPoint([[slide(frame), { rId1: ["chart", "../charts/chart1.xml"] }]], {
+    parts: { "ppt/charts/chart1.xml": chart },
+  });
   assert.deepEqual(await contentOf(t, file), ["== Slide", "[ppt/charts/chart1.xml]", "  Sales"]);
 });
 
@@ -124,8 +131,13 @@ test("shows only the formats that do not come from the layout, the master or the
   const holder = (type, style) =>
     `<p:sp><p:nvSpPr><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:txBody><a:lstStyle>${style}</a:lstStyle></p:txBody></p:sp>`;
   const parts = {
-    "ppt/slideLayouts/layout1.xml": xml("p:sldLayout", `<p:cSld><p:spTree>${holder("title", '<a:lvl1pPr algn="ctr"/>')}</p:spTree></p:cSld>`),
-    "ppt/slideLayouts/_rels/layout1.xml.rels": relationshipsXml({ rId1: ["slideMaster", "../slideMasters/master1.xml"] }),
+    "ppt/slideLayouts/layout1.xml": xml(
+      "p:sldLayout",
+      `<p:cSld><p:spTree>${holder("title", '<a:lvl1pPr algn="ctr"/>')}</p:spTree></p:cSld>`,
+    ),
+    "ppt/slideLayouts/_rels/layout1.xml.rels": relationshipsXml({
+      rId1: ["slideMaster", "../slideMasters/master1.xml"],
+    }),
     "ppt/slideMasters/master1.xml": xml(
       "p:sldMaster",
       `<p:cSld><p:spTree/></p:cSld><p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="4400" b="1"/></a:lvl1pPr></p:titleStyle>
@@ -137,8 +149,12 @@ test("shows only the formats that do not come from the layout, the master or the
       '<a:themeElements><a:fontScheme><a:minorFont><a:latin typeface="Aptos"/></a:minorFont></a:fontScheme></a:themeElements>',
     ),
   };
-  const text = (content, attributes = "", inside = "") => `<a:r><a:rPr ${attributes}>${inside}</a:rPr><a:t>${content}</a:t></a:r>`;
-  const same = shape(`<a:p><a:pPr algn="ctr"/>${text("Plan", 'sz="4400" b="1" lang="en-IE" dirty="0"')}</a:p>`, "title");
+  const text = (content, attributes = "", inside = "") =>
+    `<a:r><a:rPr ${attributes}>${inside}</a:rPr><a:t>${content}</a:t></a:r>`;
+  const same = shape(
+    `<a:p><a:pPr algn="ctr"/>${text("Plan", 'sz="4400" b="1" lang="en-IE" dirty="0"')}</a:p>`,
+    "title",
+  );
   const body = shape(
     `<a:p>${text("Pay in ")}${text("14 ", 'b="1" err="1"')}${text("days", 'b="1" lang="es-ES"')}${text(" or", "", '<a:latin typeface="Aptos"/>')}${text("less", "", fill("ff0000"))}</a:p>
      <a:p><a:pPr algn="r"/>${text("Total", 'sz="3600"')}</a:p>`,
@@ -160,7 +176,10 @@ test("shows the fill of slides, shapes and cells", async (t) => {
   const box = `<p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr><p:spPr>${fill("00AA00")}</p:spPr><p:txBody>${p("Box")}</p:txBody></p:sp>`;
   const cell = `<a:tc><a:txBody>${p("Cell")}</a:txBody><a:tcPr>${fill("D9D9D9")}</a:tcPr></a:tc>`;
   const table = `<p:graphicFrame><a:graphic><a:tbl><a:tr>${cell}</a:tr></a:tbl></a:graphic></p:graphicFrame>`;
-  const content = xml("p:sld", `<p:cSld><p:bg><p:bgPr>${fill("000080")}</p:bgPr></p:bg><p:spTree>${box}${table}</p:spTree></p:cSld>`);
+  const content = xml(
+    "p:sld",
+    `<p:cSld><p:bg><p:bgPr>${fill("000080")}</p:bgPr></p:bg><p:spTree>${box}${table}</p:spTree></p:cSld>`,
+  );
   assert.deepEqual(await contentOf(t, makePowerPoint([[content]])), [
     "== Slide",
     "Box",

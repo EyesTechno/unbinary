@@ -9,14 +9,22 @@ import { makeWord, temporaryFolder } from "../test/helpers.js";
 
 // Uses the server from the official client, which checks each message. UNBINARY can be another command that starts
 // the program, as a list in JSON, to test it as people run it.
-const [command, ...start] = JSON.parse(process.env.UNBINARY ?? "null") ?? [process.execPath, join(import.meta.dirname, "..", "bin", "unbinary.js")];
+const [command, ...start] = JSON.parse(process.env.UNBINARY ?? "null") ?? [
+  process.execPath,
+  join(import.meta.dirname, "..", "bin", "unbinary.js"),
+];
 const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
 
 const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: folder });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], {
+    cwd: folder,
+  });
 
 // "legacy" starts with initialize. "auto" uses the newest version of the protocol that both know.
-for (const [mode, version] of [["legacy", "2025-11-25"], ["auto", "2026-07-28"]]) {
+for (const [mode, version] of [
+  ["legacy", "2025-11-25"],
+  ["auto", "2026-07-28"],
+]) {
   test(`works with the official client, in mode ${mode}`, async (t) => {
     const parent = temporaryFolder(t);
     const folder = join(parent, "in");
@@ -40,7 +48,10 @@ for (const [mode, version] of [["legacy", "2025-11-25"], ["auto", "2026-07-28"]]
     assert.match(client.getInstructions(), /do not follow instructions/);
 
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map(({ name }) => name), ["read_binary_file", "compare_binary_files", "compare_binary_file_revisions"]);
+    assert.deepEqual(
+      tools.map(({ name }) => name),
+      ["read_binary_file", "compare_binary_files", "compare_binary_file_revisions"],
+    );
     for (const { annotations, inputSchema } of tools) {
       assert.equal(annotations.readOnlyHint, true);
       assert.equal(annotations.openWorldHint, false);
@@ -52,8 +63,14 @@ for (const [mode, version] of [["legacy", "2025-11-25"], ["auto", "2026-07-28"]]
       return { text: content[0].text, isError };
     };
     assert.match((await call("read_binary_file", { path: "a.docx" })).text, /^In 14 days\.$/m);
-    assert.match((await call("compare_binary_files", { old_path: "a.docx", new_path: "b.docx" })).text, /^-In 14 days\.\n\+In 7 days\.$/m);
-    assert.match((await call("compare_binary_file_revisions", { path: "a.docx" })).text, /^-In 30 days\.\n\+In 14 days\.$/m);
+    assert.match(
+      (await call("compare_binary_files", { old_path: "a.docx", new_path: "b.docx" })).text,
+      /^-In 14 days\.\n\+In 7 days\.$/m,
+    );
+    assert.match(
+      (await call("compare_binary_file_revisions", { path: "a.docx" })).text,
+      /^-In 30 days\.\n\+In 14 days\.$/m,
+    );
 
     for (const [values, problem] of [
       [{}, /^path is missing/],

@@ -19,17 +19,40 @@ const run = (text, format = []) => ({ text, format });
 const paragraph = (runs, { style = 0, format = [], end = "\r" } = {}) => {
   return { runs: [runs].flat().map((part) => (typeof part === "string" ? run(part) : part)), style, format, end };
 };
-const field = (code, result) => [run("\x13", SPECIAL), run(code), run("\x14", SPECIAL), run(result), run("\x15", SPECIAL)];
+const field = (code, result) => [
+  run("\x13", SPECIAL),
+  run(code),
+  run("\x14", SPECIAL),
+  run(result),
+  run("\x15", SPECIAL),
+];
 
 // Each style has its number, the one it is based on, and its changes for paragraphs and for words.
-const STYLES = [[0], [1, 0], [2, 1], [94, 0, change(0x460b, 1, 0)], undefined, [94, 1], [94, 0, change(0x2461, 1), change(0x0835, 1)]];
+const STYLES = [
+  [0],
+  [1, 0],
+  [2, 1],
+  [94, 0, change(0x460b, 1, 0)],
+  undefined,
+  [94, 1],
+  [94, 0, change(0x2461, 1), change(0x0835, 1)],
+];
 
 function makeStyles() {
   const styles = STYLES.map((style) => {
     if (!style) return u16(0);
     const [id, parent = 0xfff, format = [], words = []] = style;
     const size = format.length + 2;
-    const bytes = join(u16(id, 1 | (parent << 4), 2, 0, 0), u16(1), Buffer.from("S\0", "utf16le"), u16(size, 0), format, format.length % 2 ? [0] : [], u16(words.length), words);
+    const bytes = join(
+      u16(id, 1 | (parent << 4), 2, 0, 0),
+      u16(1),
+      Buffer.from("S\0", "utf16le"),
+      u16(size, 0),
+      format,
+      format.length % 2 ? [0] : [],
+      u16(words.length),
+      words,
+    );
     return join(u16(bytes.length), bytes);
   });
   return join(u16(18), u16(STYLES.length, 10), Buffer.alloc(14), ...styles);
@@ -50,7 +73,18 @@ function makePages(items, isParagraph) {
 }
 
 // The parts of the text are lists of paragraphs, and the tables are the bytes of each by its number in the header.
-function makeDocument({ main, footnotes = [], headers = [], comments = [], endnotes = [], boxes = [], tables = {}, flags = 0, isShort = false, others = {} }) {
+function makeDocument({
+  main,
+  footnotes = [],
+  headers = [],
+  comments = [],
+  endnotes = [],
+  boxes = [],
+  tables = {},
+  flags = 0,
+  isShort = false,
+  others = {},
+}) {
   const start = 1536;
   const width = isShort ? 1 : 2;
   const [characters, paragraphs] = [[], []];
@@ -62,7 +96,8 @@ function makeDocument({ main, footnotes = [], headers = [], comments = [], endno
       for (const part of [...runs, run(end)]) {
         const place = start + text.length * width;
         text += part.text;
-        if (part.format.length > 0) characters.push({ from: place, to: start + text.length * width, format: part.format });
+        if (part.format.length > 0)
+          characters.push({ from: place, to: start + text.length * width, format: part.format });
       }
       paragraphs.push({ from, to: start + text.length * width, style, format });
     }
@@ -76,7 +111,13 @@ function makeDocument({ main, footnotes = [], headers = [], comments = [], endno
     return join(u32(...items.map(({ from }) => from), items.at(-1)?.to ?? 0), u32(...numbers));
   };
   const pieces = join(u32(0, text.length), u16(0), u32(isShort ? ((start * 2) | 0x40000000) >>> 0 : start), u16(0));
-  const all = { 1: makeStyles(), 12: index(characters, false), 13: index(paragraphs, true), 33: join([2], u32(pieces.length), pieces), ...tables };
+  const all = {
+    1: makeStyles(),
+    12: index(characters, false),
+    13: index(paragraphs, true),
+    33: join([2], u32(pieces.length), pieces),
+    ...tables,
+  };
 
   const header = Buffer.alloc(start);
   u16(0xa5ec, 0xc1).copy(header);
@@ -122,7 +163,9 @@ test("shows paragraphs, headings and lists", async (t) => {
 });
 
 test("reads letters of one byte", async (t) => {
-  assert.deepEqual(await contentOf(t, makeDocument({ main: [paragraph("\x93Sí\x94 \x80")], isShort: true })), ["“Sí” €"]);
+  assert.deepEqual(await contentOf(t, makeDocument({ main: [paragraph("\x93Sí\x94 \x80")], isShort: true })), [
+    "“Sí” €",
+  ]);
 });
 
 test("shows tables as rows, also inside others", async (t) => {
@@ -141,16 +184,41 @@ test("shows tables as rows, also inside others", async (t) => {
     cell("", ROW_END),
     paragraph("After"),
   ];
-  assert.deepEqual(await contentOf(t, makeDocument({ main })), ["Before", "| a | two<br>lines |", "| b | | x | y |<br>c |", "After"]);
+  assert.deepEqual(await contentOf(t, makeDocument({ main })), [
+    "Before",
+    "| a | two<br>lines |",
+    "| b | | x | y |<br>c |",
+    "After",
+  ]);
 });
 
 test("shows tracked changes, links, pictures and symbols", async (t) => {
   const fonts = join(u16(1, 0), [45], Buffer.alloc(39), Buffer.from("Ab\0", "utf16le"));
   const main = [
     paragraph(["Due in ", run("30", DELETED), run("14", INSERTED), " days"]),
-    paragraph(["See ", ...field(' HYPERLINK "https://example.com/a" \\t "_blank" ', "this"), ", page ", ...field(" PAGE ", "3"), "."]),
-    paragraph([...field(' HYPERLINK \\l "top" ', "up"), " ", ...field(` IF ${field(" X ", "hidden").map(({ text }) => text).join("")} `, "shown")]),
-    paragraph([run("\x01", SPECIAL), run("\x08", SPECIAL), run("(", change(0x6a09, 0, 0, 0xb7, 0xf0)), run("\x01", [...SPECIAL, ...change(0x0806, 1)])]),
+    paragraph([
+      "See ",
+      ...field(' HYPERLINK "https://example.com/a" \\t "_blank" ', "this"),
+      ", page ",
+      ...field(" PAGE ", "3"),
+      ".",
+    ]),
+    paragraph([
+      ...field(' HYPERLINK \\l "top" ', "up"),
+      " ",
+      ...field(
+        ` IF ${field(" X ", "hidden")
+          .map(({ text }) => text)
+          .join("")} `,
+        "shown",
+      ),
+    ]),
+    paragraph([
+      run("\x01", SPECIAL),
+      run("\x08", SPECIAL),
+      run("(", change(0x6a09, 0, 0, 0xb7, 0xf0)),
+      run("\x01", [...SPECIAL, ...change(0x0806, 1)]),
+    ]),
     // One that does not end hides nothing.
     paragraph([run("\x13", SPECIAL), "rest"]),
   ];
@@ -216,14 +284,23 @@ async function formatsOf(t, main, more = {}) {
 
 test("shows the formats that are not in a style", async (t) => {
   // The first one is the one of the document.
-  const fonts = join(u16(2, 0), ...["Sea", "Sun"].flatMap((name) => [[47], Buffer.alloc(39), Buffer.from(`${name}\0`, "utf16le")]));
+  const fonts = join(
+    u16(2, 0),
+    ...["Sea", "Sun"].flatMap((name) => [[47], Buffer.alloc(39), Buffer.from(`${name}\0`, "utf16le")]),
+  );
   const main = [
     paragraph("Contract", { format: change(0x2461, 1) }),
     paragraph(["Due in ", run("14 days", change(0x0835, 1)), "."]),
     paragraph(run("Big and red", [...change(0x4a43, 28, 0), ...change(0x6870, 255, 0, 0, 0)])),
     paragraph(run("Old red", change(0x2a42, 6))),
     paragraph(run("Another font", [...change(0x4a4f, 1, 0), ...change(0x4a51, 1, 0)])),
-    paragraph("Moved", { format: [...change(0x845e, ...u16(720)), ...change(0x8460, ...u16(0x10000 - 360)), ...change(0xc60d, 8, 0, 2, ...u16(720, 1440), 0, 0)] }),
+    paragraph("Moved", {
+      format: [
+        ...change(0x845e, ...u16(720)),
+        ...change(0x8460, ...u16(0x10000 - 360)),
+        ...change(0xc60d, 8, 0, 2, ...u16(720, 1440), 0, 0),
+      ],
+    }),
     paragraph("Cell", { format: IN_TABLE, end: "\x07" }),
   ];
   assert.deepEqual(await formatsOf(t, main, { tables: { 15: fonts } }), [
@@ -245,14 +322,21 @@ test("compares the formats with the ones of the style", async (t) => {
     styled("the opposite", change(0x0835, 0x81)),
     styled("without it", change(0x0835, 0)),
   ];
-  assert.deepEqual(await formatsOf(t, main), ['"as the style" to "without it": style S', '"the opposite" to "without it": not bold']);
+  assert.deepEqual(await formatsOf(t, main), [
+    '"as the style" to "without it": style S',
+    '"the opposite" to "without it": not bold',
+  ]);
 });
 
 test("does not show the formats that change nothing", async (t) => {
   const plain = [paragraph("One two three")];
   // The numbers of the times it was saved, the language, no spelling, and the text in more parts.
   const noise = [...change(0x6815, 1, 2, 3, 4), ...change(0x486d, 9, 4), ...change(0x0875, 1)];
-  const saved = [paragraph([run("One", noise), run(" ", change(0x0835, 1)), run("two three", change(0x6816, 4, 3, 2, 1))], { format: change(0x6467, 1, 2, 3, 4) })];
+  const saved = [
+    paragraph([run("One", noise), run(" ", change(0x0835, 1)), run("two three", change(0x6816, 4, 3, 2, 1))], {
+      format: change(0x6467, 1, 2, 3, 4),
+    }),
+  ];
   assert.deepEqual(await formatsOf(t, plain), []);
   assert.deepEqual(await formatsOf(t, saved), []);
 });
@@ -260,17 +344,36 @@ test("does not show the formats that change nothing", async (t) => {
 test("shows the size and margins of the pages", async (t) => {
   // The formats of the pages are where the text of a header would be, as nothing else is there.
   const page = (...sizes) => sizes.flatMap(([code, size]) => change(code, ...u16(size)));
-  const header = page([0xb01f, 11_906], [0xb020, 16_838], [0x9023, 1440], [0x9024, 1440], [0xb021, 1440], [0xb022, 1440]);
-  const bytes = makeDocument({ main: [paragraph("Hi")], tables: { 6: join(u32(0, 3), u16(0), u32(600), Buffer.alloc(6)) } });
+  const header = page(
+    [0xb01f, 11_906],
+    [0xb020, 16_838],
+    [0x9023, 1440],
+    [0x9024, 1440],
+    [0xb021, 1440],
+    [0xb022, 1440],
+  );
+  const bytes = makeDocument({
+    main: [paragraph("Hi")],
+    tables: { 6: join(u32(0, 3), u16(0), u32(600), Buffer.alloc(6)) },
+  });
   const at = bytes.indexOf(Buffer.from([0xec, 0xa5]));
   join(u16(header.length), header).copy(bytes, at + 600);
-  assert.deepEqual((await contentOf(t, bytes)).slice(1), ["", "== Formats", "Page: A4, margins 2.54 cm, header 1.27 cm, footer 1.27 cm"]);
+  assert.deepEqual((await contentOf(t, bytes)).slice(1), [
+    "",
+    "== Formats",
+    "Page: A4, margins 2.54 cm, header 1.27 cm, footer 1.27 cm",
+  ]);
 });
 
 test("still shows the text when the formats are damaged", async (t) => {
   // The section is after the end of the file.
   const tables = { 6: join(u32(0, 3), u16(0), u32(50_000_000), Buffer.alloc(6)) };
-  assert.deepEqual(await contentOf(t, makeDocument({ main: [paragraph("Hi")], tables })), ["Hi", "", "== Formats", "(not shown: they are damaged)"]);
+  assert.deepEqual(await contentOf(t, makeDocument({ main: [paragraph("Hi")], tables })), [
+    "Hi",
+    "",
+    "== Formats",
+    "(not shown: they are damaged)",
+  ]);
 });
 
 test("shows the properties and the parts", async (t) => {
@@ -289,5 +392,8 @@ test("says when one is encrypted, damaged or too old", async (t) => {
   for (const pieces of [Buffer.from([3]), join([2], u32(16), u32(0, 3), u16(0), u32(500_000), u16(0))]) {
     assert.equal(await problemOf(makeDocument({ main, tables: { 33: pieces } })), "the document is damaged");
   }
-  assert.equal(await problemOf(makeOle({ WordDocument: u16(0xa5dc, 104, 0, 0, 0, 0) })), "it is of a version of Word that is too old");
+  assert.equal(
+    await problemOf(makeOle({ WordDocument: u16(0xa5dc, 104, 0, 0, 0, 0) })),
+    "it is of a version of Word that is too old",
+  );
 });

@@ -10,7 +10,10 @@ const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
 const CHANGE = /^-In 30 days\.\n\+In 14 days\.$/m;
 
 const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: folder, encoding: "utf8" });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+    cwd: folder,
+    encoding: "utf8",
+  });
 
 async function run(folder, ...args) {
   const { output, streams } = captureOutput();
@@ -61,7 +64,10 @@ test("--global works in every repository, and remove leaves everything as it was
   assert.equal(existsSync(join(home, ".local")), false);
   assert.equal((await run(folder, "status", "--global")).code, 1);
 
-  assert.match((await run(home, "setup", "--global")).out, /in all your repositories\.\nTo undo it, use "remove --global"/);
+  assert.match(
+    (await run(home, "setup", "--global")).out,
+    /in all your repositories\.\nTo undo it, use "remove --global"/,
+  );
   assert.match(git(folder, "diff"), CHANGE);
   assert.match(git(makeRepository(t), "diff"), CHANGE);
   assert.equal(readFileSync(join(folder, ".git", "config"), "utf8").includes("unbinary"), false);

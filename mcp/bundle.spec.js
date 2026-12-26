@@ -18,7 +18,10 @@ const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
 // Some clients do not start a program, but run the server inside their own.
 const INSIDE = ["--import", pathToFileURL(join(ROOT, "test", "inside-client.js")).href];
 
-for (const [where, options] of [["as a program", []], ["inside the client", INSIDE]]) {
+for (const [where, options] of [
+  ["as a program", []],
+  ["inside the client", INSIDE],
+]) {
   test(`the server starts as the manifest says, ${where}`, { timeout: 60_000 }, async (t) => {
     const client = new Client({ name: "test", version: "1.0.0" });
     // Before the folder is deleted, because Windows does not delete the one of a program that runs.
@@ -35,13 +38,18 @@ for (const [where, options] of [["as a program", []], ["inside the client", INSI
 
     const { command, args } = manifest.server.mcp_config;
     // A list takes the place of its argument.
-    const filled = args.flatMap((text) => (text === "${user_config.folders}" ? folders : text.replace("${__dirname}", bundle)));
+    const filled = args.flatMap((text) =>
+      text === "${user_config.folders}" ? folders : text.replace("${__dirname}", bundle),
+    );
     assert.ok(!filled.some((text) => text.includes("${")));
     const transport = new StdioClientTransport({ command, args: [...options, ...filled], cwd: parent });
     await client.connect(transport);
     assert.equal(client.getServerVersion().version, manifest.version);
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map(({ name }) => name), manifest.tools.map(({ name }) => name));
+    assert.deepEqual(
+      tools.map(({ name }) => name),
+      manifest.tools.map(({ name }) => name),
+    );
 
     const call = async (name, values) => {
       const { content, isError } = await client.callTool({ name, arguments: values });

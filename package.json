@@ -16,6 +16,11 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "node --test \"test/**/*.test.js\""
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
   }
 }

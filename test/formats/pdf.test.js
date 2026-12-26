@@ -5,9 +5,15 @@ import { deflateSync } from "node:zlib";
 import { contentOf, convertBytes } from "../helpers.js";
 
 // The instructions of a page end with a new line.
-const describe = (content) => `content ${content.length + 1} bytes ${createHash("sha256").update(`${content}\n`).digest("hex").slice(0, 16)}`;
+const describe = (content) =>
+  `content ${content.length + 1} bytes ${createHash("sha256").update(`${content}\n`).digest("hex").slice(0, 16)}`;
 const latin1 = (text) => Buffer.from(text, "latin1");
-const stream = (content, dict = "") => Buffer.concat([latin1(`<<${dict} /Length ${content.length}>>\nstream\n`), Buffer.from(content), latin1("\nendstream")]);
+const stream = (content, dict = "") =>
+  Buffer.concat([
+    latin1(`<<${dict} /Length ${content.length}>>\nstream\n`),
+    Buffer.from(content),
+    latin1("\nendstream"),
+  ]);
 const packed = (content, dict = "") => stream(deflateSync(content), `/Filter /FlateDecode ${dict}`);
 
 // The objects are { number: content }, and the first one is the root.
@@ -21,10 +27,17 @@ function makePdf(objects, { trailer = "", table = true } = {}) {
   };
   for (const [number, content] of Object.entries(objects)) {
     places.push([number, size]);
-    add(Buffer.concat([latin1(`${number} 0 obj\n`), Buffer.isBuffer(content) ? content : latin1(content), latin1("\nendobj\n")]));
+    add(
+      Buffer.concat([
+        latin1(`${number} 0 obj\n`),
+        Buffer.isBuffer(content) ? content : latin1(content),
+        latin1("\nendobj\n"),
+      ]),
+    );
   }
   const start = size;
-  if (table) add(`xref\n${places.map(([number, at]) => `${number} 1\n${String(at).padStart(10, "0")} 00000 n \n`).join("")}`);
+  if (table)
+    add(`xref\n${places.map(([number, at]) => `${number} 1\n${String(at).padStart(10, "0")} 00000 n \n`).join("")}`);
   add(`trailer\n<</Root 1 0 R ${trailer}>>\nstartxref\n${start}\n%%EOF\n`);
   return Buffer.concat(parts);
 }
@@ -54,7 +67,8 @@ async function pageOf(t, bytes) {
 const show = (text) => `BT /F 10 Tf 10 50 Td ${text} ET`;
 
 test("shows the text of each page, in lines", async (t) => {
-  const content = "BT /F 10 Tf 10 80 Td (One \\(1\\)) Tj 0 -12 Td [(Tw) 20 (o) -400 (words)] TJ 14 TL (Three) ' 60 0 Td (far) Tj ET";
+  const content =
+    "BT /F 10 Tf 10 80 Td (One \\(1\\)) Tj 0 -12 Td [(Tw) 20 (o) -400 (words)] TJ 14 TL (Three) ' 60 0 Td (far) Tj ET";
   const bytes = makePdf({
     1: "<</Type /Catalog /Pages 2 0 R>>",
     2: "<</Type /Pages /Kids [3 0 R 6 0 R] /Count 2 /MediaBox [0 0 200 100] /Resources <</Font <</F 5 0 R>>>>>>",
@@ -81,8 +95,14 @@ test("shows the text of each page, in lines", async (t) => {
 });
 
 test("does not add spaces to a text only because it moved", async (t) => {
-  const places = Array.from({ length: 40 }, (_, index) => `1 0 0 1 ${index * 7.3} ${800 - index * 12.7} Tm [(A) -150 (B) -160 (C)] TJ`);
-  assert.deepEqual(await pageOf(t, makePage(`BT /F 9.96 Tf ${places.join(" ")} ET`)), places.map(() => "AB C"));
+  const places = Array.from(
+    { length: 40 },
+    (_, index) => `1 0 0 1 ${index * 7.3} ${800 - index * 12.7} Tm [(A) -150 (B) -160 (C)] TJ`,
+  );
+  assert.deepEqual(
+    await pageOf(t, makePage(`BT /F 9.96 Tf ${places.join(" ")} ET`)),
+    places.map(() => "AB C"),
+  );
 });
 
 test("does not take long with a very long page", async (t) => {
@@ -92,7 +112,8 @@ test("does not take long with a very long page", async (t) => {
 });
 
 test("knows the letters of each kind of font", async (t) => {
-  const letters = async (font, text, others = {}) => (await pageOf(t, makePage(show(`${text} Tj`), { font, others })))[0];
+  const letters = async (font, text, others = {}) =>
+    (await pageOf(t, makePage(show(`${text} Tj`), { font, others })))[0];
   const type1 = (rest) => `<</Type /Font /Subtype /Type1 /BaseFont ${rest}>>`;
   assert.equal(await letters(type1("/Helvetica /Encoding /WinAnsiEncoding"), "(\\200 \\351)"), "€ é");
   assert.equal(await letters(type1("/Helvetica /Encoding /MacRomanEncoding"), "(\\216)"), "é");
@@ -101,28 +122,37 @@ test("knows the letters of each kind of font", async (t) => {
   const differences = "/Helvetica /Encoding <</Differences [1 /eacute /uni20AC /f_i /fi /u1F600 /strange]>>";
   assert.equal(await letters(type1(differences), "<010203040506>"), "é€fifi😀\ufffd");
 
-  const map = "1 beginbfchar <01> <00410042> endbfchar 2 beginbfrange <02> <04> <0061> <05> <06> [<0078> <D83DDE00>] endbfrange";
+  const map =
+    "1 beginbfchar <01> <00410042> endbfchar 2 beginbfrange <02> <04> <0061> <05> <06> [<0078> <D83DDE00>] endbfrange";
   assert.equal(await letters(type1("/X /ToUnicode 10 0 R"), "<010203040506>", { 10: packed(map) }), "ABabcx😀");
 
   const long = "1 beginbfrange <00> <FF> <0100> endbfrange 1 beginbfrange <02> <02> <0062> endbfrange";
   assert.equal(await letters(type1("/X /ToUnicode 10 0 R"), "<0102>", { 10: packed(long) }), "āb");
 
-  const composite = (rest, child = "") => `<</Type /Font /Subtype /Type0 ${rest} /DescendantFonts [<</Subtype /CIDFontType2 ${child}>>]>>`;
-  assert.equal(await letters(composite("/Encoding /Identity-H /ToUnicode 10 0 R"), "<00010003>", { 10: stream(map) }), "ABb");
+  const composite = (rest, child = "") =>
+    `<</Type /Font /Subtype /Type0 ${rest} /DescendantFonts [<</Subtype /CIDFontType2 ${child}>>]>>`;
+  assert.equal(
+    await letters(composite("/Encoding /Identity-H /ToUnicode 10 0 R"), "<00010003>", { 10: stream(map) }),
+    "ABb",
+  );
   assert.equal(await letters(composite("/Encoding /90ms-RKSJ-H"), "<41 93FA 967B>"), "A日本");
   assert.equal(await letters(composite("/Encoding /UniGB-UCS2-H"), "<4E2D 6587>"), "中文");
 });
 
 test("uses the letters inside the font if the PDF does not say them", async (t) => {
   // A font with only a list: the glyph 1 is A, and the 2 is B.
-  const list = Buffer.from("00000001 0003 0001 0000000c 000c 0000 0000001c 00000000 00000001 00000041 00000042 00000001".replaceAll(" ", ""), "hex");
+  const list = Buffer.from(
+    "00000001 0003 0001 0000000c 000c 0000 0000001c 00000000 00000001 00000041 00000042 00000001".replaceAll(" ", ""),
+    "hex",
+  );
   const head = Buffer.alloc(28);
   head.writeUInt16BE(1, 4);
   head.write("cmap", 12);
   head.writeUInt32BE(28, 20);
   head.writeUInt32BE(list.length, 24);
   const others = { 10: stream(Buffer.concat([head, list])), 11: stream(Buffer.from([0, 0, 0, 0, 0, 1])) };
-  const font = (map) => `<</Type /Font /Subtype /Type0 /Encoding /Identity-H /DescendantFonts [<</FontDescriptor <</FontFile2 10 0 R>> ${map}>>]>>`;
+  const font = (map) =>
+    `<</Type /Font /Subtype /Type0 /Encoding /Identity-H /DescendantFonts [<</FontDescriptor <</FontFile2 10 0 R>> ${map}>>]>>`;
   assert.deepEqual(await pageOf(t, makePage(show("<00010002> Tj"), { font: font(""), others })), ["AB"]);
   assert.deepEqual(await pageOf(t, makePage(show("<00020001> Tj"), { font: font("/CIDToGIDMap 11 0 R"), others })), [
     "A\ufffd",
@@ -135,7 +165,10 @@ test("uses the letters inside the font if the PDF does not say them", async (t) 
 
 test("says when nobody can know the letters", async (t) => {
   const font = "<</Type /Font /Subtype /Type3 /FontMatrix [0.01 0 0 0.01 0 0] /Encoding <</Differences [1 /a1 /a2]>>>>";
-  assert.deepEqual(await pageOf(t, makePage(show("<0102> Tj"), { font })), ["\ufffd\ufffd", "(the file does not say what 2 of the letters are)"]);
+  assert.deepEqual(await pageOf(t, makePage(show("<0102> Tj"), { font })), [
+    "\ufffd\ufffd",
+    "(the file does not say what 2 of the letters are)",
+  ]);
 });
 
 test("shows text in drawings, and the one that takes the place of letters", async (t) => {
@@ -153,13 +186,18 @@ test("shows text in drawings, and the one that takes the place of letters", asyn
 });
 
 test("reads a drawing that is on every page, such as a logo, without counting it each time", async (t) => {
-  const others = { 10: packed(`${"1 2 m 3 4 l S ".repeat(100)} BT /F 10 Tf 10 80 Td (Logo) Tj ET`, "/Type /XObject /Subtype /Form") };
+  const others = {
+    10: packed(`${"1 2 m 3 4 l S ".repeat(100)} BT /F 10 Tf 10 80 Td (Logo) Tj ET`, "/Type /XObject /Subtype /Form"),
+  };
   const lines = [];
   for (let number = 100; number < 150; number++) {
     others[number] = "<</Type /Page /Contents 4 0 R /Resources <</Font <</F 5 0 R>> /XObject <</X 10 0 R>>>>>>";
     lines.push("== Page", "Logo", "Text");
   }
-  others[2] = `<</Type /Pages /Kids [${Object.keys(others).filter((number) => number >= 100).map((number) => `${number} 0 R`).join(" ")}]>>`;
+  others[2] = `<</Type /Pages /Kids [${Object.keys(others)
+    .filter((number) => number >= 100)
+    .map((number) => `${number} 0 R`)
+    .join(" ")}]>>`;
   const { text } = await convertBytes(t, makePage(`/X Do ${show("(Text) Tj")}`, { others }), { unpackedBytes: 20_000 });
   assert.deepEqual(text.split("\n").slice(0, 200).filter(Boolean).slice(0, 150), lines);
 });
@@ -218,7 +256,12 @@ test("shows bookmarks, attachments and properties", async (t) => {
 });
 
 test("reads objects that are packed together, with a table that is packed too", async (t) => {
-  const objects = ["<</Type /Catalog /Pages 2 0 R>>", "<</Type /Pages /Kids [3 0 R]>>", "<</Type /Page /Contents 4 0 R /Resources <</Font <</F 5 0 R>>>>>>", FONT];
+  const objects = [
+    "<</Type /Catalog /Pages 2 0 R>>",
+    "<</Type /Pages /Kids [3 0 R]>>",
+    "<</Type /Page /Contents 4 0 R /Resources <</Font <</F 5 0 R>>>>>>",
+    FONT,
+  ];
   const numbers = [1, 2, 3, 5];
   let at = 0;
   const places = objects.map((object, index) => {
@@ -229,14 +272,35 @@ test("reads objects that are packed together, with a table that is packed too", 
   const first = `${places.join(" ")} `;
   const start = latin1("%PDF-1.7\n4 0 obj\n");
   const page = Buffer.concat([stream(show("(Packed) Tj")), latin1("\nendobj\n6 0 obj\n")]);
-  const list = Buffer.concat([packed(first + objects.join(" "), `/Type /ObjStm /N 4 /First ${first.length}`), latin1("\nendobj\n")]);
+  const list = Buffer.concat([
+    packed(first + objects.join(" "), `/Type /ObjStm /N 4 /First ${first.length}`),
+    latin1("\nendobj\n"),
+  ]);
   const table = start.length + page.length + list.length;
-  const rows = [[2, 6], [2, 6], [2, 6], [1, 9], [2, 6], [1, start.length + page.length - 8], [1, table]];
+  const rows = [
+    [2, 6],
+    [2, 6],
+    [2, 6],
+    [1, 9],
+    [2, 6],
+    [1, start.length + page.length - 8],
+    [1, table],
+  ];
   // Each row is stored as its difference with the one above.
   const bytes = rows.map(([kind, place]) => [kind, place >> 8, place & 255, 0]);
-  const packedRows = bytes.flatMap((row, index) => [2, ...row.map((byte, column) => (byte - (bytes[index - 1]?.[column] ?? 0)) & 255)]);
+  const packedRows = bytes.flatMap((row, index) => [
+    2,
+    ...row.map((byte, column) => (byte - (bytes[index - 1]?.[column] ?? 0)) & 255),
+  ]);
   const dict = "/Type /XRef /W [1 2 1] /Index [1 7] /Root 1 0 R /DecodeParms <</Predictor 12 /Columns 4>>";
-  const file = Buffer.concat([start, page, list, latin1("7 0 obj\n"), packed(Buffer.from(packedRows), dict), latin1(`\nendobj\nstartxref\n${table}\n%%EOF`)]);
+  const file = Buffer.concat([
+    start,
+    page,
+    list,
+    latin1("7 0 obj\n"),
+    packed(Buffer.from(packedRows), dict),
+    latin1(`\nendobj\nstartxref\n${table}\n%%EOF`),
+  ]);
   assert.deepEqual(await pageOf(t, file), ["Packed"]);
   // Without the table, it finds them.
   assert.deepEqual(await pageOf(t, file.subarray(0, -30)), ["Packed"]);
@@ -245,7 +309,10 @@ test("reads objects that are packed together, with a table that is packed too", 
 test("reads other kinds of compression", async (t) => {
   const content = show("(Hi) Tj");
   const hex = stream(`${latin1(content).toString("hex")}>`, "/Filter /ASCIIHexDecode");
-  const runs = stream(Buffer.concat([Buffer.from([content.length - 1]), latin1(content), Buffer.from([255, 32, 128])]), "/Filter [/RunLengthDecode]");
+  const runs = stream(
+    Buffer.concat([Buffer.from([content.length - 1]), latin1(content), Buffer.from([255, 32, 128])]),
+    "/Filter [/RunLengthDecode]",
+  );
   // The example in the specification of LZW, as text in base 85.
   const lzw = stream(Buffer.from("800b6050220c0c8501", "hex"), "/Filter /LZWDecode");
   const base85 = stream("<~9jqo^~>", "/Filter /ASCII85Decode");
@@ -272,10 +339,15 @@ test("reads files with damage, and says which parts it could not read", async (t
   assert.deepEqual(await pageOf(t, makePage(show("(Text) Tj"), { table: false })), ["Text"]);
   assert.deepEqual(await pageOf(t, latin1(text.replace("%PDF-1.7\n", "%PDF-1.7\n% moves all the places\n"))), ["Text"]);
   assert.deepEqual(await pageOf(t, latin1(text.replace(/\/Length \d+/g, "/Length 3"))), ["Text"]);
-  assert.deepEqual(await pageOf(t, makePage(stream("not packed", "/Filter /FlateDecode"))), ["(a part of this page is damaged)"]);
+  assert.deepEqual(await pageOf(t, makePage(stream("not packed", "/Filter /FlateDecode"))), [
+    "(a part of this page is damaged)",
+  ]);
   assert.deepEqual(await pageOf(t, makePage(`) >> ] 5 Td (a) Tm ${show("(Text) Tj 1 Td")} Q Q EMC`)), ["Text"]);
   // Groups that are inside themselves.
-  assert.deepEqual(await contentOf(t, makePdf({ 1: "<</Pages 2 0 R>>", 2: "<</Kids [2 0 R 3 0 R]>>", 3: "3 0 R" })), []);
+  assert.deepEqual(
+    await contentOf(t, makePdf({ 1: "<</Pages 2 0 R>>", 2: "<</Kids [2 0 R 3 0 R]>>", 3: "3 0 R" })),
+    [],
+  );
 
   for (const bytes of [latin1("%PDF-1.7\n"), makePdf({ 1: "<<>>" }), makePdf({ 1: "[".repeat(100_000) })]) {
     assert.equal((await convertBytes(t, bytes)).problem, "the PDF is damaged");
@@ -292,7 +364,9 @@ test("stops with drawings that repeat themselves too much", async (t) => {
     const resources = `/Resources <</XObject <</X ${number + 1} 0 R>>>>`;
     others[number] = stream("/X Do ".repeat(20), `/Subtype /Form ${resources}`);
   }
-  const { problem } = await convertBytes(t, makePage("/X Do", { resources: "/XObject <</X 10 0 R>>", others }), { seconds: 1 });
+  const { problem } = await convertBytes(t, makePage("/X Do", { resources: "/XObject <</X 10 0 R>>", others }), {
+    seconds: 1,
+  });
   assert.equal(problem, "it took more than 1 seconds");
 });
 
