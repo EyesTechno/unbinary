@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contentOf, makeZip, relationshipsXml } from "../helpers.js";
+import { contentOf, convertBytes, makeZip, relationshipsXml } from "../helpers.js";
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -207,6 +207,15 @@ test("shows links, frozen rows and what a protected sheet allows", async (t) => 
     "Locked: the list of sheets, with a password",
   ]);
   assert.doesNotMatch(lines.join(), /CAFE|c2VjcmV0/);
+});
+
+test("does not take long with as many links as Excel allows", async (t) => {
+  const numbers = Array.from({ length: 65_000 }, (_, index) => index + 1);
+  const after = `<hyperlinks>${numbers.map((number) => `<hyperlink ref="A${number}" r:id="rId${number}"/>`).join("")}</hyperlinks>`;
+  const links = Object.fromEntries(numbers.map((number) => [`rId${number}`, ["hyperlink", `https://example.com/${number}`]]));
+  const file = makeExcel("", { after, parts: { "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml(links) } });
+  const { text } = await convertBytes(t, file, { seconds: 8 });
+  assert.ok(text.includes("\n[link A65000] https://example.com/65000\n"), text.slice(0, 200));
 });
 
 test("does not show what is only split, or a protection that is off", async (t) => {

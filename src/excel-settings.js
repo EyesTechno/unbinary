@@ -58,10 +58,12 @@ export function* settingLines(elements, zip, sheet) {
 
 function linkLines(items, links) {
   const lines = new Map();
+  // Excel allows 65,530 links in a sheet, so looking through all of them for each one takes too long.
+  const byId = new Map(links.map((link) => [link.id, link]));
   for (const { name, attributes } of items) {
     if (name !== "s:hyperlink") continue;
     const { ref = "", "r:id": id, location, tooltip } = attributes;
-    const link = id === undefined ? undefined : links.find((item) => item.id === id);
+    const link = id === undefined ? undefined : byId.get(id);
     const target = link?.url ?? link?.part ?? "";
     // A place in this file, or in the one that it links to.
     const place = location ? (target ? `#${location}` : location) : "";
