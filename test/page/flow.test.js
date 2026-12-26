@@ -13,7 +13,7 @@ test("only shows the lines where a word changed, wherever the lines and pages en
   const before = ["== Page", "The client pays each invoice within", "30 days by bank transfer. A late pay-", "ment has no cost.", "Page 1 of 2", "[link] https://example.com", "", "== Page", "Either party can end this.", "Page 2 of 2"];
   const after = ["== Page", "The client", "pays each invoice within 14 days by bank", "transfer. A late payment has", "Page 1 of 3", "", "== Page", "no cost.", "Page 2 of 3", "[link] https://example.com", "", "== Page", "Either party can", "end this.", "Page 3 of 3"];
   const comparison = compare(before, after);
-  assert.deepEqual(comparison.summary(), { changed: 1, added: 0, removed: 0, sections: [["== Page 1", 1]] });
+  assert.deepEqual(comparison.summary(), { changed: 1, added: 0, removed: 0, moved: 0, sections: [["== Page 1", 1]] });
   assert.deepEqual(show(comparison), ["- <30> days by bank transfer. A late pay-", "+ pays each invoice within <14> days by bank"]);
 });
 

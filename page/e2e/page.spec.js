@@ -231,6 +231,16 @@ test("shows the title of a section that is new", async ({ page }) => {
   await expect(rows(page, "section")).toHaveText("New: Sheet: B");
 });
 
+test("shows text that moved in its new place", async ({ page }) => {
+  await page.goto("");
+  const clause = "Each party answers for its own mistakes.";
+  await choose(page, word("one", "two", clause), word(clause, "one", "two"));
+  await expect(status(page)).toHaveText("1 moved line.");
+  await expect(rows(page, "moved")).toHaveText(`Moved: ${clause}`);
+  await expect(rows(page, "place")).toHaveText(["Moved here from further down", `1 line moved up from here: ${clause}`]);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
 test("folds what did not change, and shows long results in parts", async ({ page }) => {
   await page.goto("");
   const lines = numbers(1000);

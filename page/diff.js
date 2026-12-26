@@ -179,6 +179,9 @@ export function pairLines(before, after) {
   return order;
 }
 
+export const alike = (line, other) => likeness(countWords(line), countWords(other));
+export const wordsIn = (line) => countWords(line).total;
+
 function countWords(line) {
   const counts = new Map();
   let total = 0;

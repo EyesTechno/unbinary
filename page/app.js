@@ -146,10 +146,15 @@ function addRows(table, rows, isLast) {
 // If one of these changes, nobody could see what is different.
 const showCodes = (text) => text.replace(/[\u00a0\u00ad\u200b-\u200f\u2060]/g, (letter) => `\\u{${letter.charCodeAt(0).toString(16)}}`);
 
-function makeRow({ kind, number, pieces, hidden }) {
+function makeRow({ kind, number, count, isUp, pieces, hidden }) {
+  if (kind === "arrived") return make("div", { className: `row place ${isUp ? "up" : "down"}`, textContent: t.arrived(isUp) });
+  if (kind === "left") {
+    const text = escapeUnsafe(pieces.map(([piece]) => piece).join(""));
+    return make("div", { className: `row place ${isUp ? "up" : "down"}` }, `${t.left(count, isUp)}: `, make("q", { dir: "auto", textContent: text }));
+  }
   const isTitle = kind === "title";
   const row = make(isTitle ? "h3" : "div", { className: `row ${kind}`, dir: "auto" });
-  if (kind === "removed" || kind === "added") row.append(make("span", { className: "hidden", dir: "ltr", textContent: t[kind] }));
+  if (["removed", "added", "moved"].includes(kind)) row.append(make("span", { className: "hidden", dir: "ltr", textContent: t[kind] }));
   if (number) row.append(make("span", { className: "number", dir: "ltr" }, make("span", { className: "hidden", textContent: `${t.row} ` }), String(number), make("span", { className: "hidden", textContent: ": " })));
   if (isTitle) row.append(escapeUnsafe(translateTitle(pieces[0][0])));
   else {
@@ -161,7 +166,7 @@ function makeRow({ kind, number, pieces, hidden }) {
       pieces = [[others.length > 0 ? first.slice(3) : translateTitle(first), isChanged], ...others];
     }
     for (const [text, isChanged] of pieces) {
-      if (isChanged) row.append(make(kind === "added" ? "ins" : "del", { textContent: showCodes(escapeUnsafe(text)) }));
+      if (isChanged) row.append(make(kind === "removed" ? "del" : "ins", { textContent: showCodes(escapeUnsafe(text)) }));
       else row.append(escapeUnsafe(text));
     }
   }
