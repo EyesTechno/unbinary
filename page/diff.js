@@ -235,43 +235,4 @@ function cut(words, changes, from, to) {
   return pieces;
 }
 
-const CONTEXT = 3;
-
-// The changes with some equal lines around them, joined when they are close: { changes, from, to, newFrom, newTo }.
-export function makeHunks(changes, length) {
-  const hunks = [];
-  for (const change of changes) {
-    const last = hunks.at(-1);
-    if (last && change.from - last.changes.at(-1).to <= CONTEXT * 2) last.changes.push(change);
-    else hunks.push({ changes: [change] });
-  }
-  for (const hunk of hunks) {
-    const [first, last] = [hunk.changes[0], hunk.changes.at(-1)];
-    const above = Math.min(CONTEXT, first.from);
-    const below = Math.min(CONTEXT, length - last.to);
-    Object.assign(hunk, { from: first.from - above, to: last.to + below, newFrom: first.newFrom - above, newTo: last.newTo + below });
-  }
-  return hunks;
-}
-
-// The text that git would write, with the title of the section of each part.
-export function writeDiff(names, before, after, changes) {
-  const range = (from, to) => (to - from === 1 ? `${to}` : `${to === from ? from : from + 1},${to - from}`);
-  const lines = [`--- ${names[0]}`, `+++ ${names[1]}`];
-  let title;
-  let seen = 0;
-  for (const hunk of makeHunks(changes, before.length)) {
-    for (; seen < hunk.from; seen++) if (isTitle(before[seen])) title = before[seen];
-    lines.push(`@@ -${range(hunk.from, hunk.to)} +${range(hunk.newFrom, hunk.newTo)} @@${title ? ` ${title}` : ""}`);
-    let at = hunk.from;
-    for (const { from, to, newFrom, newTo } of hunk.changes) {
-      for (; at < from; at++) lines.push(` ${before[at]}`);
-      for (; at < to; at++) lines.push(`-${before[at]}`);
-      for (let index = newFrom; index < newTo; index++) lines.push(`+${after[index]}`);
-    }
-    for (; at < hunk.to; at++) lines.push(` ${before[at]}`);
-  }
-  return `${lines.join("\n")}\n`;
-}
-
 export const isTitle = (line) => line.startsWith("== ");

@@ -98,3 +98,13 @@ footer nav a { display: inline-block; padding: 12px 16px 12px 0; }
   .numbered .row, .numbered .gap { padding-left: 64px; }
   .row .number { left: 20px; width: 34px; font-size: 13px; }
 }
+@media print {
+  :root { color-scheme: light; }
+  main { max-width: none; padding: 0; }
+  h1 { font-size: 28px; }
+  #files { grid-template-columns: 1fr 1fr; }
+  .slot label { min-height: 0; }
+  #lead, #swap, #examples, #about, .buttons, footer nav, footer p[data-text], #result details:not([open]) { display: none; }
+  .row { break-inside: avoid; }
+  .diff { overflow: visible; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

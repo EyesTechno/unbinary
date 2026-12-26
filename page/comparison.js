@@ -1,7 +1,7 @@
 import { File } from "../src/file.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 import { toText } from "../src/text.js";
-import { alike, findChanges, isTitle, markWords, pairLines, wordsIn, writeDiff } from "./diff.js";
+import { alike, findChanges, isTitle, markWords, pairLines, wordsIn } from "./diff.js";
 import { compareFlow } from "./flow.js";
 import { withMemory } from "./memory.js";
 import { findMoved, withoutNumber } from "./moved.js";
@@ -213,22 +213,17 @@ export class Comparison {
 
   // The next rows, at least this many if there are.
   next(count) {
-    const rows = [];
-    while (rows.length < count) {
-      const { value, done } = this.#rows.next();
-      if (done) return { rows, isLast: true };
-      rows.push(value);
-    }
-    return { rows, isLast: false };
+    return take(this.#rows, count);
+  }
+
+  // The rows from the start, without a change in what comes next.
+  first(count) {
+    return take(this.#makeRows(), count);
   }
 
   // Lines of the new file.
   equalRows(from, count) {
     return this.#after.slice(from, from + count).map((_, index) => this.#sameRow(from + index));
-  }
-
-  write(names) {
-    return writeDiff(names, this.#before, this.#after, findChanges(this.#before, this.#after));
   }
 
   *#makeRows() {
@@ -327,6 +322,16 @@ function markCells(before, after, followed) {
   }
   addSame(before.length);
   return marked;
+}
+
+function take(iterator, count) {
+  const rows = [];
+  while (rows.length < count) {
+    const { value, done } = iterator.next();
+    if (done) return { rows, isLast: true };
+    rows.push(value);
+  }
+  return { rows, isLast: false };
 }
 
 // { pieces, hidden } with how many characters are not shown.

@@ -6,11 +6,13 @@ import { Comparison, readFile } from "./comparison.js";
 import formats from "./formats.js";
 
 const ROWS = 300;
+// The most that a page to download can have. The page makes it, and it has to stay quick.
+const MOST_ROWS = 20_000;
 
 let comparison;
 
 const actions = {
-  async compare({ files, names }, tell) {
+  async compare({ files }, tell) {
     comparison = undefined;
     const contents = [];
     for (const file of files) {
@@ -33,9 +35,10 @@ const actions = {
     if (sides.some(({ problem }) => problem)) return { kind: "unreadable", problems: sides.map(({ problem }) => problem) };
     tell({ step: "compare" });
     comparison = new Comparison(...sides);
-    return { kind: "compared", ...comparison.summary(), hasNumbers: comparison.hasNumbers, parts: comparison.parts, diff: new Blob([comparison.write(names)]), ...comparison.next(ROWS) };
+    return { kind: "compared", ...comparison.summary(), hasNumbers: comparison.hasNumbers, parts: comparison.parts, ...comparison.next(ROWS) };
   },
   more: () => comparison.next(ROWS),
+  all: () => comparison.first(MOST_ROWS),
   equal: ({ from, count }) => comparison.equalRows(from, count),
 };
 

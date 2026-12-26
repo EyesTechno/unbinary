@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findChanges, makeHunks, markWords, pairLines, writeDiff } from "../../page/diff.js";
+import { findChanges, markWords, pairLines } from "../../page/diff.js";
 
 let seed = 5;
 const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
@@ -72,16 +72,4 @@ test("marks the words that changed", () => {
   assert.deepEqual(marked("支付期限为三十天", "支付期限为十四天"), ["支付期限为[三]十天", "支付期限为十[四]天"]);
   // With so little in common, marks would only be noise.
   assert.deepEqual(marked("one two three four five", "six seven eight nine one"), ["one two three four five", "six seven eight nine one"]);
-});
-
-test("writes the same as git", () => {
-  const before = ["== Page", ...Array.from({ length: 20 }, (_, index) => String(index))];
-  const after = before.with(2, "x").with(8, "y").with(18, "z");
-  const changes = findChanges(before, after);
-  assert.equal(makeHunks(changes, before.length).length, 2);
-  assert.equal(
-    writeDiff(["a", "b"], before, after, changes),
-    "--- a\n+++ b\n@@ -1,12 +1,12 @@\n == Page\n 0\n-1\n+x\n 2\n 3\n 4\n 5\n 6\n-7\n+y\n 8\n 9\n 10\n@@ -16,6 +16,6 @@ == Page\n 14\n 15\n 16\n-17\n+z\n 18\n 19\n",
-  );
-  assert.equal(writeDiff(["a", "b"], [], ["n"], findChanges([], ["n"])), "--- a\n+++ b\n@@ -0,0 +1 @@\n+n\n");
 });

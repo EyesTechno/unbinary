@@ -264,18 +264,46 @@ test("folds what did not change, and shows long results in parts", async ({ page
   await expect(page.getByRole("button", { name: "Show more changes" })).toHaveCount(0);
 });
 
-test("copies and downloads the changes", async ({ page, context, browserName }) => {
+test("downloads the changes as a page that anybody can open", async ({ page, context }) => {
   await page.goto("");
-  await choose(page, word("one", "two"), word("one", "three"), ["old.docx", "new.docx"]);
-  const expected = "--- old.docx\n+++ new.docx\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n";
+  const code = "<img src=x onerror=alert(1)></style>";
+  await choose(page, word("one", "two", ...numbers(400)), word("one", code.replaceAll("<", "&lt;"), ...numbers(400), "end"), [`${code}.docx`, "new.docx"]);
+  await expect(rows(page, "added").first()).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download" }).click()]);
-  expect(download.suggestedFilename()).toBe("new.diff");
-  expect(await readFile(await download.path(), "utf8")).toBe(expected);
-  if (browserName !== "chromium") return;
+  expect(download.suggestedFilename()).toBe("new - changes.html");
+  const content = await readFile(await download.path(), "utf8");
+  const other = await context.newPage();
+  const asked = [];
+  other.on("request", (request) => asked.push(request.url()));
+  let dialogs = 0;
+  other.on("dialog", (dialog) => dialogs++ && dialog.dismiss());
+  await other.route("https://report.test/", (route) => route.fulfill({ contentType: "text/html", body: content }));
+  await other.goto("https://report.test/");
+  await expect(other).toHaveTitle(`Changes between ${code}.docx and new.docx`);
+  await expect(rows(other, "removed")).toHaveText("Removed: two");
+  await expect(rows(other, "added")).toHaveText([`New: ${code}`, "New: end"]);
+  await expect(other.locator(".gap")).toHaveText("394 lines without changes");
+  await expect(other.locator("main img, main script, main button")).toHaveCount(0);
+  expect((await new AxeBuilder({ page: other }).analyze()).violations).toEqual([]);
+  expect([asked, dialogs]).toEqual([["https://report.test/"], 0]);
+  // The page goes on where it was.
+  await page.getByRole("button", { name: /394 lines/ }).click();
+  await expect(page.getByRole("button", { name: /94 lines/ })).toBeVisible();
+});
+
+test("copies the changes as text, and with colors for Word and mail", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("");
+  await choose(page, word("one", "two &lt;b> 1"), word("one", "two &lt;b> 2"), ["old.docx", "new.docx"]);
   await page.getByRole("button", { name: "Copy the changes" }).click();
   await expect(page.getByText("Copied.")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+  const [plain, html] = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return Promise.all(["text/plain", "text/html"].map(async (type) => (await item.getType(type)).text()));
+  });
+  expect(plain).toBe("Changes between old.docx and new.docx\n1 line changed.\nWhere: main text (1)\n\none\nRemoved: two <b> 1\nNew: two <b> 2\n");
+  expect(html).toMatch(/background:\s*(#e5f6ec|rgb\(229, 246, 236\)).*>\+ two (&lt;|&#60;)b(&gt;|&#62;|>) <span style="background:\s*(#9fdfb8|rgb\(159, 223, 184\))[^>]*>2<\/span><\/p>/);
 });
 
 test("stops a file that takes too long, with the button or after a time", async ({ page }) => {
@@ -340,7 +368,7 @@ test("gives the same text as the command line", async ({ page }) => {
   const { text: expected } = await convert(path);
   await choose(page, text("another"), first.bytes, ["a.txt", "b.docx"]);
   await expect(rows(page, "added").first()).toBeVisible();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download" }).click()]);
-  const added = (await readFile(await download.path(), "utf8")).split("\n").filter((line) => /^\+(?!\+\+)/.test(line));
-  expect(added.map((line) => line.slice(1)).join("\n")).toBe(expected.slice(0, expected.indexOf("\n\n== Parts")));
+  const added = await rows(page, "added").allTextContents();
+  const lines = expected.slice(0, expected.indexOf("\n\n== Parts")).split("\n");
+  expect(added.map((line) => line.replace(/^New: /, ""))).toEqual(lines.map((line) => line.replace(/^== /, "").replace(/ \(word\/.*\)$/, "")));
 });
