@@ -26,7 +26,35 @@ test("marks headings and lists, also from styles based on others", async (t) => 
     p("Loop", '<w:pStyle w:val="Loop"/>'),
   ].join("");
   const file = makeWord(body, { rId1: ["styles", "styles.xml"] }, { "word/styles.xml": styles });
-  assert.deepEqual(await contentOf(t, file), ["## Heading", "- Item", "  - Inner", "Not a list", "Loop"]);
+  const lines = await contentOf(t, file);
+  assert.deepEqual(lines.slice(0, 5), ["## Heading", "- Item", "  - Inner", "Not a list", "Loop"]);
+});
+
+test("shows each style in one line, by name", async (t) => {
+  const styles = wordXml(
+    "styles",
+    `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:ascii="Old" w:hAnsiTheme="minorHAnsi" w:cs="Arial"/><w:sz w:val="22"/>
+       <w:szCs w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>
+     <w:style w:type="paragraph" w:styleId="T"><w:name w:val="Title"/><w:basedOn w:val="N"/><w:next w:val="N"/><w:rsid w:val="00F91EE7"/>
+       <w:pPr><w:keepNext/><w:spacing w:before="240" w:after="0" w:line="276" w:lineRule="auto"/><w:ind w:left="720" w:hanging="5"/><w:jc w:val="center"/></w:pPr>
+       <w:rPr><w:b/><w:bCs/><w:i w:val="0"/><w:iCs/><w:color w:val="2F5496" w:themeColor="accent1" w:themeShade="BF"/><w:spacing w:val="-10"/>
+       <w:sz w:val="33"/><w:u w:val="single"/><w:kern w:val="28"/></w:rPr></w:style>
+     <w:style w:type="table" w:styleId="G"><w:name w:val="Grid"/><w:basedOn w:val="Gone"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblBorders>
+       <w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:color="auto"/><w:left w:val="nil"/></w:tblBorders></w:tblPr>
+       <w:tblStylePr w:type="firstRow"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="FDE9D9"/></w:tcPr></w:tblStylePr></w:style>
+     <w:style w:styleId="N"><w:name w:val="Normal"/><w:pPr><w:spacing w:line="240" w:lineRule="exact"/><w:tabs><w:tab w:val="left" w:pos="100"/></w:tabs></w:pPr></w:style>`,
+  );
+  const file = makeWord(p("Text"), { rId1: ["styles", "styles.xml"] }, { "word/styles.xml": styles });
+  assert.deepEqual(await contentOf(t, file), [
+    "Text",
+    "",
+    "== Styles",
+    "Defaults: font minorHAnsi (theme), cs font Arial, 11 pt",
+    "Grid (table, based on Gone): tblInd w=0 type=dxa, border top+bottom single 0.5 pt auto, border left none, firstRow [fill FDE9D9]",
+    "Normal (paragraph): line exactly 12 pt, tab left at 5 pt",
+    "Title (paragraph, based on Normal): keep with next, space before 12 pt, space after 0 pt, line 1.15, indent left 36 pt, hanging 0.25 pt, " +
+      "align center, bold, not italic, cs italic, color 2F5496 (theme accent1 shade BF), letter spacing -0.5 pt, 16.5 pt, underline single, kern 28",
+  ]);
 });
 
 test("shows a table row in one line, with tables inside others", async (t) => {
