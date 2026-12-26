@@ -2,7 +2,7 @@ import { posix } from "node:path";
 import { checksum } from "./checksum.js";
 import { Unreadable } from "./limits.js";
 import { Phrase, say } from "./phrase.js";
-import { readXml, readXmlParts, readXmlTree } from "./xml.js";
+import { readXml, readXmlTree } from "./xml.js";
 
 const OFFICE = "http://schemas.openxmlformats.org";
 // The "Strict" variant of the same formats.
@@ -40,7 +40,6 @@ const PREFIXES = {
 };
 
 export const readOfficeXml = (zip, part) => readXml(zip.read(part), PREFIXES);
-export const readOfficeParts = (zip, part, whole) => readXmlParts(zip.read(part), PREFIXES, whole);
 export const readOfficeTree = (zip, part) => readXmlTree(zip.read(part), PREFIXES);
 
 export const isZip = (file) => file.bytes.length > 4 && file.bytes.readUInt32LE(0) === 0x04034b50;

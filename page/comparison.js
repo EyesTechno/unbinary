@@ -138,8 +138,8 @@ export class Comparison {
   }
 
   #compareLines() {
-    const [before, after] = [this.#before, this.#after];
-    this.#addSteps(findChanges(before, after), [before, after], [before, after]);
+    const lines = [this.#before, this.#after];
+    this.#addSteps(findChanges(...lines), lines, lines);
   }
 
   #compareSheets() {
@@ -164,10 +164,13 @@ export class Comparison {
   // Finds the partner of each line and, with the rows that have one, where the rows moved. With that, a formula is the
   // same if its references only followed them.
   #pairRows(keys) {
-    const textsOf = (lines, { numbers }) => lines.map((line, index) => (numbers[index] > 0 ? valuesOf(line) : line));
-    const texts = [textsOf(this.#before, this.#sheets[0]), textsOf(this.#after, this.#sheets[1])];
+    const changes = findChanges(...keys);
+    const texts = [this.#before, this.#after].map((lines, side) => {
+      const { numbers } = this.#sheets[side];
+      return mapChanged(lines, changes, side, (line, index) => (numbers[index] > 0 ? valuesOf(line) : line));
+    });
     this.#steps = [];
-    this.#addSteps(findChanges(...keys), keys, texts);
+    this.#addSteps(changes, keys, texts);
     // Each line on its own, also the ones that are the same.
     const steps = this.#steps.flatMap((step) => {
       if (!step.count) return [step];
@@ -225,7 +228,7 @@ export class Comparison {
   }
 
   #findMoved(changes, keys, texts) {
-    const plainKeys = keys.map((lines) => lines.map(withoutNumber));
+    const plainKeys = keys.map((lines, side) => mapChanged(lines, changes, side, withoutNumber));
     const [isAlone, isNewAlone] = findAlone(changes, plainKeys);
     // A title belongs to what is below it.
     const canMove = (lines, isFree) => (index) => Boolean(isFree[index]) && !isTitle(lines[index]);
@@ -450,6 +453,17 @@ export class Comparison {
     const kind = isTitle(line) ? "title" : "same";
     return { kind, number: this.#numberOf(1, index), ...this.#cut(1, index, [[line, false]]) };
   }
+}
+
+// The lines of one side, with map(line, index) for the ones that changed. In a large file that is much less work than all
+// of them.
+function mapChanged(lines, changes, side, map) {
+  const mapped = [...lines];
+  const [start, end] = side === 0 ? ["from", "to"] : ["newFrom", "newTo"];
+  for (const change of changes) {
+    for (let index = change[start]; index < change[end]; index++) mapped[index] = map(lines[index], index);
+  }
+  return mapped;
 }
 
 // Which lines have no partner, on both sides. The keys are without numbers, so that a line that only has another one,

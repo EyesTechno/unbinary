@@ -26,7 +26,7 @@ export default {
   comparing: "Comparing…",
   stopped: {
     cancelled: "Cancelled.",
-    time: "It took more than 30 seconds, so the page stopped it.",
+    time: "It took more than 30 seconds, so the page stopped it. The command line of unbinary is faster with large files.",
     memory: "These files need more memory than the browser gives to a page.",
     load: "A part of this page did not load. Check your connection and load the page again.",
   },

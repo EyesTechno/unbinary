@@ -62,6 +62,7 @@ test("rejects damaged XML", () => {
     assert.throws(() => read(xml), /damaged/, xml);
   }
   assert.throws(() => readXmlTree(Buffer.from("")), /damaged/);
+  assert.throws(() => readXmlTree(Buffer.from("<a/><b>")), /damaged/);
   assert.throws(() => read("<a>".repeat(1000)), /nested too deeply/);
 });
 

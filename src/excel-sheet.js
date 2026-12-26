@@ -3,9 +3,10 @@ import { moveFormula } from "./excel-references.js";
 import { decode, RULES, ruleLines } from "./excel-rules.js";
 import { SETTINGS, settingLines } from "./excel-settings.js";
 import { RichText } from "./excel-text.js";
-import { isTrue, readOfficeParts } from "./office.js";
+import { isTrue, readOfficeXml } from "./office.js";
 import { say } from "./phrase.js";
 import { columnName, columnNumber, emptyRows, quoteText, Ranges, showNumber, sortRanges } from "./sheet.js";
+import { readElement } from "./xml.js";
 
 const WHOLE = new Set([...RULES, ...SETTINGS]);
 
@@ -38,8 +39,9 @@ class Sheet {
   // The rows come as they are read, because a sheet can be very large.
   *lines() {
     const { zip, styles } = this.#book;
-    for (const event of readOfficeParts(zip, this.#part, WHOLE)) {
-      if (event.element) this.#others.push(event.element);
+    const events = readOfficeXml(zip, this.#part);
+    for (const event of events) {
+      if (WHOLE.has(event.open)) this.#others.push(readElement(event, events));
       else if (this.#cell) this.#readCell(event);
       else if (event.open) this.#open(event.open, event.attributes);
       else if (event.close === "s:row" && this.#cells.length > 0) yield* this.#rowLines();
