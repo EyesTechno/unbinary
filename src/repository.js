@@ -1,0 +1,92 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PROGRAM = fileURLToPath(new URL("../", import.meta.url));
+const COPIED = ["bin", "formats", "src", "package.json", "LICENSE"];
+const START = "# unbinary: start\n";
+const END = "# unbinary: end\n";
+const SECTION = "diff.unbinary";
+
+// Found again on each run, so it still works if the repository moves, and in every worktree.
+const SETTINGS = {
+  [`${SECTION}.textconv`]: 'sh "$(git rev-parse --git-common-dir)/unbinary/bin/textconv.sh"',
+  // The lines that git repeats after each "@@", here the name of the sheet, table or section.
+  [`${SECTION}.xfuncname`]: "^== .*",
+};
+
+export class NotARepository extends Error {}
+
+// `git` runs in `folder`. Everything it writes is inside the .git of that repository.
+export function openRepository(folder) {
+  const git = (...args) => execFileSync("git", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  let common;
+  try {
+    common = resolve(folder, git("rev-parse", "--git-common-dir").replace(/\r?\n$/, ""));
+  } catch (error) {
+    throw new NotARepository(error.code === "ENOENT" ? "Git is not installed." : "This folder is not in a git repository.");
+  }
+  const program = join(common, "unbinary");
+  const attributes = join(common, "info", "attributes");
+  const config = join(common, "config");
+
+  const isSetUp = () => {
+    try {
+      git("config", "--local", "--get-regexp", "^diff\\.unbinary\\.");
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  return {
+    // What setup writes, to show it.
+    describe(formats) {
+      const settings = Object.entries(SETTINGS).map(([name, value]) => `  ${name} = ${value}`);
+      const lines = attributeLines(formats).map((line) => `  ${line}`);
+      return [`${program}`, "  a copy of this program", config, ...settings, attributes, ...lines];
+    },
+
+    // The attributes go last, because they are what makes git use the rest.
+    setUp(formats) {
+      const { before, after } = readAttributes(attributes);
+      rmSync(program, { recursive: true, force: true });
+      for (const name of COPIED) cpSync(join(PROGRAM, name), join(program, name), { recursive: true });
+      writeFileSync(join(program, "bin", "node-path"), `${process.execPath.replaceAll("\\", "/")}\n`);
+      for (const [name, value] of Object.entries(SETTINGS)) git("config", "--local", "--replace-all", name, value);
+
+      const separator = before && !before.endsWith("\n") ? "\n" : "";
+      mkdirSync(dirname(attributes), { recursive: true });
+      writeFileSync(attributes, `${before}${separator}${START}${attributeLines(formats).join("\n")}\n${END}${after}`);
+    },
+
+    // Returns false if there was nothing to remove.
+    remove() {
+      const { before, after, found } = readAttributes(attributes);
+      const wasSetUp = isSetUp();
+      if (!found && !wasSetUp && !existsSync(program)) return false;
+      if (found && before + after === "") rmSync(attributes);
+      else if (found) writeFileSync(attributes, before + after);
+      if (wasSetUp) git("config", "--local", "--remove-section", SECTION);
+      rmSync(program, { recursive: true, force: true });
+      return true;
+    },
+
+    program,
+    config,
+    attributes,
+  };
+}
+
+const attributeLines = (formats) =>
+  formats.flatMap(({ extensions }) => extensions.map((extension) => `*.${extension} diff=unbinary`));
+
+// What is around the lines that setup added.
+function readAttributes(path) {
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const start = text.indexOf(START);
+  const end = text.indexOf(END, start);
+  if (start === -1 || end === -1) return { before: text, after: "", found: false };
+  return { before: text.slice(0, start), after: text.slice(end + END.length), found: true };
+}

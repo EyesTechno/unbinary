@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { test } from "node:test";
+import { convert } from "../src/convert.js";
+import { convertBytes, makeWord, makeZip, wordParts } from "./helpers.js";
+
+const paragraph = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+test("ends with the checksum of the file", async (t) => {
+  const file = makeWord(paragraph("a"));
+  const { text } = await convertBytes(t, file);
+  assert.ok(text.endsWith(`\n\n== File\n${file.length} bytes, sha256 ${sha256(file)}\n`));
+  assert.equal((await convertBytes(t, file)).text, text);
+});
+
+test("leaves text as it is, such as a Git LFS pointer", async (t) => {
+  for (const text of ["", "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a\nsize 12345\n", "ñ\r\n\x1b[31m"]) {
+    assert.equal((await convertBytes(t, text)).text, text);
+  }
+});
+
+test("shows control characters instead of sending them to the terminal", async (t) => {
+  const { text } = await convertBytes(t, makeWord(paragraph("a&#27;[31mb\u202ec&#0;\u200fd")));
+  assert.ok(text.startsWith("a\\u{1b}[31mb\\u{202e}c\\u{0}\u200fd\n"));
+});
+
+test("shows one line with the reason, the size and the checksum when it cannot read a file", async (t) => {
+  const word = makeWord(paragraph("a".repeat(1000)));
+  const doctype = makeZip({ ...wordParts(""), "word/document.xml": "<!DOCTYPE a><a/>" });
+  const cases = [
+    [Buffer.from([0, 1, 2]), "it is encrypted, damaged or in a format that unbinary does not know"],
+    [Buffer.from("d0cf11e0a1b11ae1", "hex"), "it is encrypted, damaged or in a format that unbinary does not know"],
+    [word.subarray(0, -30), "the ZIP directory is missing"],
+    [doctype, "its XML has a DOCTYPE, which is not read for safety"],
+    [word, "it is too large", { fileBytes: 10 }],
+    [word, "its content is too large once unpacked", { unpackedBytes: 500 }],
+    [word, "it has too much text", { outputLength: 500 }],
+  ];
+  for (const [bytes, reason, limits] of cases) {
+    const { text, problem } = await convertBytes(t, bytes, limits);
+    assert.equal(problem, reason);
+    assert.equal(text, `unbinary could not read this file: ${reason}. ${bytes.length} bytes, sha256 ${sha256(bytes)}\n`);
+  }
+});
+
+test("stops a file that takes too much time or memory", async (t) => {
+  const large = makeWord(paragraph("a").repeat(300_000));
+  assert.match((await convertBytes(t, large, { seconds: 0.05 })).problem, /took more than 0.05 seconds/);
+  assert.match((await convertBytes(t, large, { memoryMegabytes: 20 })).problem, /too much memory/);
+});
+
+test("deletes its temporary files", async (t) => {
+  const mine = () => readdirSync(tmpdir()).filter((name) => /^unbinary-[\da-f-]{36}$/.test(name)).length;
+  const before = mine();
+  await convertBytes(t, Buffer.concat([Buffer.from("SQLite format 3\0"), Buffer.alloc(1000, 1)]));
+  assert.equal(mine(), before);
+});
+
+test("fails if there is no file", async () => {
+  await assert.rejects(convert("does-not-exist"), { code: "ENOENT" });
+});

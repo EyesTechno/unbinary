@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { contentOf, convertBytes, makeWord, makeZip, wordParts, wordXml } from "../helpers.js";
+
+const p = (text, properties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+
+test("shows paragraphs, tabs and line breaks", async (t) => {
+  const body = `${p("One &amp; two")}<w:p/><w:p><w:r><w:t>a</w:t><w:tab/><w:t>b</w:t><w:br/><w:t>c</w:t></w:r></w:p>`;
+  assert.deepEqual(await contentOf(t, makeWord(body)), ["One & two", "", "a\tb", "c"]);
+});
+
+test("marks headings and lists, also from styles based on others", async (t) => {
+  const styles = wordXml(
+    "styles",
+    `<w:style w:styleId="Titre2"><w:name w:val="heading 2"/></w:style>
+     <w:style w:styleId="Mine"><w:name w:val="Mine"/><w:basedOn w:val="Titre2"/></w:style>
+     <w:style w:styleId="Bullet"><w:name w:val="List Bullet"/><w:pPr><w:numPr><w:numId w:val="3"/></w:numPr></w:pPr></w:style>
+     <w:style w:styleId="Loop"><w:name w:val="Loop"/><w:basedOn w:val="Loop"/></w:style>`,
+  );
+  const list = '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr>';
+  const body = [
+    p("Heading", '<w:pStyle w:val="Mine"/>'),
+    p("Item", '<w:pStyle w:val="Bullet"/>'),
+    p("Inner", list),
+    p("Not a list", '<w:pStyle w:val="Bullet"/><w:numPr><w:numId w:val="0"/></w:numPr>'),
+    p("Loop", '<w:pStyle w:val="Loop"/>'),
+  ].join("");
+  const file = makeWord(body, { rId1: ["styles", "styles.xml"] }, { "word/styles.xml": styles });
+  assert.deepEqual(await contentOf(t, file), ["## Heading", "- Item", "  - Inner", "Not a list", "Loop"]);
+});
+
+test("shows a table row in one line, with tables inside others", async (t) => {
+  const cell = (content) => `<w:tc>${content}</w:tc>`;
+  const inner = `<w:tbl><w:tr>${cell(p("x"))}${cell(p("y"))}</w:tr></w:tbl>`;
+  const body = `<w:tbl>
+    <w:tr>${cell(p("a") + p("b"))}<w:sdt><w:sdtContent>${cell(p("c"))}</w:sdtContent></w:sdt></w:tr>
+    <w:tr><w:trPr><w:ins w:id="1"/></w:trPr>${cell(inner + p(""))}</w:tr></w:tbl>`;
+  assert.deepEqual(await contentOf(t, makeWord(body)), ["| a<br>b | c |", "{+| | x | y |<br> |+}"]);
+});
+
+test("marks tracked changes", async (t) => {
+  const body = `<w:p><w:r><w:t>in </w:t></w:r><w:del w:id="1"><w:r><w:delText>30</w:delText></w:r></w:del>
+    <w:ins w:id="2"><w:r><w:t>14</w:t></w:r></w:ins><w:r><w:t> days</w:t></w:r></w:p>`;
+  assert.deepEqual(await contentOf(t, makeWord(body)), ["in [-30-]{+14+} days"]);
+});
+
+test("shows links, notes, comments, headers and images", async (t) => {
+  const body = `<w:p><w:hyperlink r:id="rId1"><w:r><w:t>site</w:t></w:r></w:hyperlink>
+    <w:r><w:footnoteReference w:id="2"/><w:commentReference w:id="0"/>
+    <w:drawing><a:blip xmlns:a="urn:a" r:embed="rId5"/></w:drawing></w:r></w:p>`;
+  const links = {
+    rId1: ["hyperlink", "https://example.com/?a=1&amp;b=2"],
+    rId2: ["footnotes", "footnotes.xml"],
+    rId3: ["comments", "comments.xml"],
+    rId4: ["header", "header1.xml"],
+    rId5: ["image", "media/image1.png"],
+    rId6: ["footer", "footer1.xml"],
+  };
+  const separator = `<w:footnote w:id="0" w:type="separator">${p("no")}</w:footnote>`;
+  const parts = {
+    "word/footnotes.xml": wordXml("footnotes", `${separator}<w:footnote w:id="2">${p(" A note")}</w:footnote>`),
+    "word/comments.xml": wordXml("comments", `<w:comment w:id="0" w:author="Ann">${p("Why?")}${p("Really")}</w:comment>`),
+    "word/header1.xml": wordXml("hdr", p("Draft")),
+    "word/footer1.xml": wordXml("ftr", p("")),
+    "word/media/image1.png": "image",
+  };
+  assert.deepEqual(await contentOf(t, makeWord(body, links, parts)), [
+    "[site](https://example.com/?a=1&b=2)[footnote 2][comment 0][word/media/image1.png]",
+    "",
+    "== Comments (word/comments.xml)",
+    "[comment 0] Ann: Why?",
+    "Really",
+    "",
+    "== Footnotes (word/footnotes.xml)",
+    "[footnote 2] A note",
+    "",
+    "== Header (word/header1.xml)",
+    "Draft",
+  ]);
+});
+
+test("shows a text box once, after its paragraph", async (t) => {
+  const box = `<w:drawing><w:txbxContent>${p("Box")}</w:txbxContent></w:drawing>`;
+  const body = `<w:p><w:r><w:t>Before</w:t></w:r><w:r><mc:AlternateContent>
+    <mc:Choice>${box}</mc:Choice><mc:Fallback>${box}</mc:Fallback></mc:AlternateContent></w:r><w:r><w:t> after</w:t></w:r></w:p>`;
+  assert.deepEqual(await contentOf(t, makeWord(body)), ["Before after", "Box"]);
+});
+
+test("reads the Strict variant and other prefixes", async (t) => {
+  const parts = wordParts("");
+  parts["word/document.xml"] =
+    '<document xmlns="http://purl.oclc.org/ooxml/wordprocessingml/main"><body><p><r><t>Strict</t></r></p></body></document>';
+  assert.deepEqual(await contentOf(t, makeZip(parts)), ["Strict"]);
+});
+
+test("lists each part, so a change of style is visible", async (t) => {
+  const convertWith = async (color) => {
+    const { text } = await convertBytes(t, makeWord(p("Same"), {}, { "word/theme.xml": `<a>${color}</a>` }));
+    return text.split("\n");
+  };
+  const [red, blue] = [await convertWith("red"), await convertWith("blu")];
+  const changed = red.filter((line, index) => line !== blue[index]).map((line) => line.split(" ")[0]);
+  assert.deepEqual(changed.slice(0, 1), ["word/theme.xml"]);
+  assert.equal(changed.length, 2);
+  assert.match(red.find((line) => line.startsWith("word/theme.xml")), /^word\/theme\.xml 10 bytes [\da-f]{16}$/);
+});

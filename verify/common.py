@@ -1,0 +1,86 @@
+"""Compares what unbinary prints with what another program reads from the same files."""
+
+import hashlib
+import re
+import signal
+import subprocess
+import sys
+import zipfile
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from decimal import Decimal
+from functools import partial
+from pathlib import Path
+
+PROGRAM = Path(__file__).parent.parent / "bin" / "unbinary.js"
+SECONDS = 60
+UNSAFE = re.compile("[\0-\x08\n-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ufeff]")
+
+
+def escape(text):
+    """Control characters, the way unbinary shows them."""
+    short = {"\n": "\\n", "\r": "\\r"}
+    return UNSAFE.sub(lambda m: short.get(m[0], f"\\u{{{ord(m[0]):x}}}"), text)
+
+
+def number(value):
+    """The shortest number that is the same, as JavaScript writes it."""
+    digits = Decimal(repr(value)).normalize()
+    if value == 0 or -7 < digits.adjusted() < 21:
+        return f"{digits:f}"
+    return re.sub(r"E([+-])", r"e\1", f"{digits:E}")
+
+
+def zip_parts(path):
+    with zipfile.ZipFile(path) as file:
+        names = sorted({name for name in file.namelist() if not name.endswith("/")}, key=lambda n: n.encode("utf-16-be"))
+        yield from ["", "== Parts"]
+        for name in names:
+            content = file.read(name)
+            yield f"{name} {len(content)} bytes {hashlib.sha256(content).hexdigest()[:16]}"
+
+
+def file_lines(path):
+    content = Path(path).read_bytes()
+    return ["", "== File", f"{len(content)} bytes, sha256 {hashlib.sha256(content).hexdigest()}", ""]
+
+
+def too_slow(*_):
+    raise TimeoutError(f"the reference took more than {SECONDS} seconds")
+
+
+def compare(reference, path):
+    run = subprocess.run(["node", PROGRAM, "show", path], capture_output=True)
+    ours = run.stdout.decode()
+    # Some files are made to take forever.
+    signal.signal(signal.SIGALRM, too_slow)
+    signal.alarm(SECONDS)
+    try:
+        expected = [escape(line) for line in reference(path)] + file_lines(path)
+        # Python keeps halves of characters that no UTF-8 text can have.
+        expected = "\n".join(expected).encode("utf-8", "surrogatepass").decode("utf-8", "replace").split("\n")
+    except Exception as error:
+        kind = "both could not read it" if run.returncode else "only unbinary could read it"
+        return kind, f"{type(error).__name__}: {error}"[:150]
+    finally:
+        signal.alarm(0)
+    if run.returncode:
+        return "only the reference could read it", ours.strip()[:150]
+    got = ours.split("\n")
+    if got == expected:
+        return "equal", ""
+    pairs = zip(got + [None] * len(expected), expected + [None] * len(got))
+    index, (mine, theirs) = next((i, pair) for i, pair in enumerate(pairs) if pair[0] != pair[1])
+    return "different", f"line {index + 1}\n    unbinary:  {mine!r:.300}\n    reference: {theirs!r:.300}"
+
+
+def main(reference):
+    """Takes the paths from the arguments, or one per line from the standard input."""
+    paths = sys.argv[1:] or sys.stdin.read().splitlines()
+    totals = Counter()
+    with ProcessPoolExecutor() as pool:
+        for path, (kind, detail) in zip(paths, pool.map(partial(compare, reference), paths)):
+            totals[kind] += 1
+            if kind != "equal":
+                print(f"{kind}: {path}\n  {detail}")
+    print(f"{len(paths)} files:", ", ".join(f"{count} {kind}" for kind, count in totals.most_common()))

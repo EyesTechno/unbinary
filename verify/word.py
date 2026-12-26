@@ -1,0 +1,150 @@
+"""Compares with python-docx: `pip install python-docx`."""
+
+import posixpath
+
+import common
+import docx
+from docx.oxml.ns import qn
+
+SKIP = {qn(f"w:{name}") for name in "pPr rPr tblPr tcPr sectPr sdtPr instrText delInstrText".split()}
+MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+W = qn("w:p")[:-1]
+SECTIONS = {"header": "Header", "footer": "Footer", "footnotes": "Footnotes", "endnotes": "Endnotes", "comments": "Comments"}
+
+
+def reference(path):
+    document = docx.Document(path)
+    part = document.part
+    yield from Reader(document, part).blocks(document.element)
+    rels = [rel for rel in part.rels.values() if not rel.is_external and rel.reltype.split("/")[-1] in SECTIONS]
+    for rel in sorted(rels, key=lambda rel: str(rel.target_part.partname)):
+        target, kind = rel.target_part, rel.reltype.split("/")[-1]
+        element = getattr(target, "element", None)
+        if element is None:
+            element = docx.oxml.parse_xml(target.blob)
+        lines = list(Reader(document, target).section(kind, element))
+        if any(line.strip() for line in lines):
+            yield from ["", f"== {SECTIONS[kind]} ({str(target.partname)[1:]})", *lines]
+    yield from common.zip_parts(path)
+
+
+class Reader:
+    def __init__(self, document, part):
+        self.styles = {style.get(qn("w:styleId")): style for style in document.styles.element.style_lst}
+        self.rels = part.rels
+        self.folder = posixpath.dirname(str(part.partname))
+
+    def section(self, kind, root):
+        if kind in ("header", "footer"):
+            yield from self.blocks(root)
+        for item in root.iterchildren(qn("w:footnote"), qn("w:endnote"), qn("w:comment")):
+            if item.get(qn("w:type"), "normal") != "normal":
+                continue
+            number = item.get(qn("w:id"))
+            label = f"[{kind[:-1]} {number}]" + (f" {item.get(qn('w:author'), '')}:" if kind == "comments" else "")
+            lines = list(self.blocks(item))
+            yield f"{label} {lines[0].lstrip()}" if lines else label
+            yield from lines[1:]
+
+    def children(self, element):
+        for item in element.iterchildren("*"):
+            if item.tag in SKIP:
+                continue
+            if item.tag == f"{MC}AlternateContent":
+                choice = item.find(f"{MC}Choice")
+                choice = item.find(f"{MC}Fallback") if choice is None else choice
+                if choice is not None:
+                    yield from self.children(choice)
+            else:
+                yield item
+
+    def blocks(self, element):
+        for item in self.children(element):
+            if item.tag == qn("w:p"):
+                yield from self.paragraph(item)
+            elif item.tag == qn("w:tbl"):
+                yield from self.table(item)
+            else:
+                yield from self.blocks(item)
+
+    def find_all(self, element, tag):
+        for item in self.children(element):
+            if item.tag == tag:
+                yield item
+            elif item.tag not in (qn("w:tbl"), qn("w:p")):
+                yield from self.find_all(item, tag)
+
+    def table(self, element):
+        for row in self.find_all(element, qn("w:tr")):
+            cells = ["<br>".join(self.blocks(cell)) for cell in self.find_all(row, qn("w:tc"))]
+            line = "| " + " | ".join(cells) + " |"
+            if row.xpath("./w:trPr/w:ins"):
+                line = "{+" + line + "+}"
+            elif row.xpath("./w:trPr/w:del"):
+                line = "[-" + line + "-]"
+            yield line
+
+    def paragraph(self, element):
+        boxes = []
+        text = self.prefix(element) + self.inline(element, boxes)
+        yield from text.split("\n")
+        yield from boxes
+
+    def inline(self, element, boxes):
+        return "".join(self.piece(item, boxes) for item in self.children(element))
+
+    def piece(self, item, boxes):
+        name = item.tag.removeprefix(W)
+        if name in ("t", "delText") or item.tag == f"{MATH}t":
+            return "".join(item.xpath("text()"))
+        fixed = {"tab": "\t", "ptab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "\u2011"}
+        if name in fixed:
+            return fixed[name]
+        if name == "sym":
+            return f"[symbol {item.get(qn('w:font'))} {item.get(qn('w:char'))}]"
+        if name in ("footnoteReference", "endnoteReference", "commentReference"):
+            return f"[{name.removesuffix('Reference')} {item.get(qn('w:id'))}]"
+        if name == "p":
+            boxes.extend(self.paragraph(item))
+            return ""
+        if name == "tbl":
+            boxes.extend(self.table(item))
+            return ""
+        linked = self.linked(item) if name in ("drawing", "pict", "object") else ""
+        text = self.inline(item, boxes)
+        if name in ("ins", "moveTo"):
+            return "{+" + text + "+}" if text else ""
+        if name in ("del", "moveFrom"):
+            return "[-" + text + "-]" if text else ""
+        if name == "hyperlink":
+            rel = self.rels.get(item.get(qn("r:id")))
+            return f"[{text}]({rel.target_ref})" if rel is not None and rel.is_external else text
+        return linked + text
+
+    def linked(self, drawing):
+        found = []
+        for item in drawing.iterdescendants("*"):
+            for name in ("r:embed", "r:link", "r:id"):
+                rel = self.rels.get(item.get(qn(name)))
+                if rel is not None:
+                    found.append(rel.target_ref if rel.is_external else str(rel.target_part.partname)[1:])
+        return "".join(f"[{part}]" for part in dict.fromkeys(found))
+
+    def prefix(self, paragraph):
+        first = lambda element, path: next(iter(element.xpath(path)), None)
+        style = self.styles.get(first(paragraph, "./w:pPr/w:pStyle/@w:val"))
+        number = first(paragraph, "./w:pPr/w:numPr/w:numId/@w:val")
+        while style is not None:
+            name = (first(style, "./w:name/@w:val") or "").lower()
+            if name[:-1] == "heading " and name[-1] in "123456789":
+                return "#" * int(name[-1]) + " "
+            number = number or first(style, "./w:pPr/w:numPr/w:numId/@w:val")
+            style = self.styles.get(first(style, "./w:basedOn/@w:val"))
+        if number in (None, "0"):
+            return ""
+        return "  " * int(first(paragraph, "./w:pPr/w:numPr/w:ilvl/@w:val") or 0) + "- "
+
+
+if __name__ == "__main__":
+    common.main(reference)

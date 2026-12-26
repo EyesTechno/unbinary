@@ -1,0 +1,131 @@
+"""Compares with openpyxl: `pip install openpyxl`."""
+
+import datetime
+import re
+import warnings
+import zipfile
+from xml.etree import ElementTree
+
+import common
+import openpyxl
+from openpyxl.chartsheet import Chartsheet
+from openpyxl.worksheet._reader import WorksheetReader
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
+
+warnings.filterwarnings("ignore")
+# openpyxl drops what merged cells hide, but it is in the file.
+WorksheetReader.bind_merged_cells = lambda self: None
+
+
+def reference(path):
+    formulas = openpyxl.load_workbook(path)
+    values = openpyxl.load_workbook(path, data_only=True)
+    macros = macro_sheets(path)
+    first = True
+    for sheet in formulas._sheets:
+        if not first:
+            yield ""
+        first = False
+        notes = ["chart"] if isinstance(sheet, Chartsheet) else []
+        notes += ["macros"] if sheet.title in macros else []
+        notes += [sheet.sheet_state] if sheet.sheet_state != "visible" else []
+        yield f"== Sheet: {sheet.title}" + (f" ({', '.join(notes)})" if notes else "")
+        if not isinstance(sheet, Chartsheet):
+            yield from sheet_lines(sheet, values[sheet.title])
+    names = list(name_lines(path))
+    if names:
+        yield from ["", "== Names", *names]
+    yield from common.zip_parts(path)
+
+
+def workbook_xml(path, end="workbook.xml"):
+    with zipfile.ZipFile(path) as file:
+        return ElementTree.fromstring(file.read(next(name for name in file.namelist() if name.lower().endswith(end))))
+
+
+def macro_sheets(path):
+    """openpyxl reads them as normal sheets."""
+    links = {link.get("Id") for link in workbook_xml(path, "workbook.xml.rels") if "acrosheet" in link.get("Type")}
+    sheets = workbook_xml(path).iter()
+    return {item.get("name") for item in sheets if item.tag.endswith("}sheet") and links & set(item.attrib.values())}
+
+
+def name_lines(path):
+    """From the XML, because openpyxl leaves some names out and changes their order."""
+    root = workbook_xml(path)
+    space = root.tag.split("}")[0] + "}"
+    titles = [sheet.get("name") for sheet in root.iter(f"{space}sheet")]
+    for name in root.iter(f"{space}definedName"):
+        sheet = name.get("localSheetId")
+        yield f"{name.get('name')}{f' ({titles[int(sheet)]})' if sheet else ''}: {name.text or ''}"
+
+
+def sheet_lines(sheet, values):
+    last = 0
+    for number, row in enumerate(sheet.iter_rows(min_row=1, min_col=1), 1):
+        cells = []
+        for cell in row:
+            text = show_cell(cell.value, values[cell.coordinate])
+            if text:
+                cells.append(f"{cell.column_letter}: {text}")
+        if cells:
+            if number - last > 1:
+                empty = number - last - 1
+                yield f"({empty} empty {'row' if empty == 1 else 'rows'})"
+            yield " | ".join(cells)
+            last = number
+    comments = [cell for row in sheet.iter_rows() for cell in row if cell.comment]
+    for cell in comments:
+        yield f"[comment {cell.coordinate}] {cell.comment.author}: {cell.comment.text}"
+
+
+def show_cell(formula, cell):
+    value = show_value(cell)
+    if isinstance(formula, ArrayFormula):
+        formula = "{=" + (formula.text or "").removeprefix("=") + "}"
+    elif isinstance(formula, DataTableFormula):
+        formula = "{data table " + formula.ref + "}"
+    elif not (isinstance(formula, str) and formula.startswith("=") and formula != cell.value):
+        return value
+    return f"{formula} -> {value}" if value else formula
+
+
+def show_value(cell):
+    value = cell.value
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value).upper()
+    if isinstance(value, datetime.timedelta):
+        return show_time(value)
+    if isinstance(value, datetime.time):
+        return show_time(datetime.datetime.combine(datetime.date.min, value) - datetime.datetime.min)
+    if isinstance(value, datetime.datetime):
+        time = value - datetime.datetime.combine(value.date(), datetime.time())
+        return f"{value:%Y-%m-%d}" + (f" {show_time(time)}" if time else "")
+    if isinstance(value, (int, float)):
+        return common.number(value)
+    if cell.data_type == "e":
+        return value
+    return show_text(value)
+
+
+def show_time(time):
+    seconds, thousandths = divmod(round(time.total_seconds() * 1000), 1000)
+    text = f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+    return text + (f".{thousandths:03}" if thousandths else "")
+
+
+def show_text(raw):
+    text = re.sub("_x([0-9a-fA-F]{4})_", lambda match: chr(int(match[1], 16)), raw)
+    if not text:
+        return ""
+    number = re.fullmatch(r"\s*([+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?|[+-]?Infinity|0x[\da-f]+|0b[01]+|0o[0-7]+)?\s*", text, re.I)
+    like_date = re.fullmatch(r"-?\d+[-:]\d[^\n\r\u2028\u2029]*", text)
+    if number or like_date or text in ("TRUE", "FALSE") or text != text.strip() or text[0] in '="#{':
+        return f'"{text}"'
+    return text
+
+
+if __name__ == "__main__":
+    common.main(reference)

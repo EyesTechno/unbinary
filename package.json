@@ -1,0 +1,21 @@
+{
+  "name": "unbinary",
+  "version": "0.1.0",
+  "description": "Readable git diff for Word, Excel, SQLite and property list files",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EyesTechno/unbinary.git"
+  },
+  "bin": {
+    "unbinary": "bin/unbinary.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  }
+}

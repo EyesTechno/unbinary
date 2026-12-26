@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { main } from "../src/cli.js";
+import { makeWord, temporaryFolder } from "./helpers.js";
+
+const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
+
+// The configuration of the person who runs the tests must not change the results, or be changed.
+Object.assign(process.env, { GIT_CONFIG_GLOBAL: join(import.meta.dirname, "no-such-file"), GIT_CONFIG_NOSYSTEM: "1" });
+
+const git = (folder, ...args) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: folder, encoding: "utf8" });
+
+// A repository with a Word file that changed.
+function makeRepository(t) {
+  const folder = join(temporaryFolder(t), "it's a $repo");
+  mkdirSync(folder);
+  git(folder, "init", "-q");
+  writeFileSync(join(folder, "contract.docx"), word("Payment is due in 30 days."));
+  git(folder, "add", ".");
+  git(folder, "commit", "-qm", "First");
+  writeFileSync(join(folder, "contract.docx"), word("Payment is due in 14 days."));
+  return folder;
+}
+
+async function run(folder, ...args) {
+  const output = { out: "", error: "" };
+  const code = await main(args, { write: (text) => (output.out += text) }, { write: (text) => (output.error += text) }, folder);
+  return { code, ...output };
+}
+
+const CHANGE = /^-Payment is due in 30 days\.\n\+Payment is due in 14 days\.$/m;
+const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
+
+test("setup makes git diff readable, and remove leaves everything as it was", async (t) => {
+  const folder = makeRepository(t);
+  const files = [join(folder, ".git", "config"), join(folder, ".git", "info", "attributes")];
+  mkdirSync(join(folder, ".git", "info"), { recursive: true });
+  writeFileSync(files[1], "*.txt text");
+  const before = files.map(read);
+  assert.match(git(folder, "diff"), /Binary files/);
+
+  const { code, out } = await run(folder, "setup");
+  assert.equal(code, 0);
+  for (const text of ["diff.unbinary.textconv = sh ", "*.docx diff=unbinary", ...files]) assert.ok(out.includes(text), text);
+  assert.match(git(folder, "diff"), CHANGE);
+  assert.equal(git(folder, "status", "--porcelain"), " M contract.docx\n");
+
+  // Again, as after an update.
+  await run(folder, "setup");
+  assert.equal(read(files[1]).match(/unbinary: start/g).length, 1);
+  assert.match(git(folder, "diff"), CHANGE);
+
+  assert.match((await run(folder, "remove")).out, /^Removed/);
+  assert.equal(read(files[0]), before[0]);
+  assert.equal(read(files[1]).trimEnd(), before[1]);
+  assert.equal(existsSync(join(folder, ".git", "unbinary")), false);
+  assert.match(git(folder, "diff"), /Binary files/);
+  assert.match((await run(folder, "remove")).out, /nothing to remove/);
+});
+
+test("it works in the history, from a subfolder, in a worktree and after moving the repository", async (t) => {
+  const folder = makeRepository(t);
+  mkdirSync(join(folder, "sub"));
+  await run(join(folder, "sub"), "setup");
+  git(folder, "commit", "-qam", "Second");
+  assert.match(git(folder, "log", "-p", "-1"), CHANGE);
+  assert.match(git(join(folder, "sub"), "show"), CHANGE);
+  const tree = join(folder, "..", "tree");
+  git(folder, "worktree", "add", "-q", tree);
+  assert.match(git(tree, "show"), CHANGE);
+  git(folder, "worktree", "remove", tree);
+  renameSync(folder, `${folder} moved`);
+  assert.match(git(`${folder} moved`, "show"), CHANGE);
+});
+
+test("--dry-run writes nothing", async (t) => {
+  const folder = makeRepository(t);
+  const before = read(join(folder, ".git", "config"));
+  assert.match((await run(folder, "setup", "--dry-run")).out, /^It would write:/);
+  assert.equal(read(join(folder, ".git", "config")), before);
+  assert.equal(existsSync(join(folder, ".git", "unbinary")), false);
+});
+
+test("git diff still works when a file is damaged", async (t) => {
+  const folder = makeRepository(t);
+  await run(folder, "setup");
+  writeFileSync(join(folder, "contract.docx"), word("x").subarray(0, 100));
+  assert.match(git(folder, "diff"), /^\+unbinary could not read this file: .* 100 bytes, sha256 [\da-f]{64}$/m);
+  rmSync(join(folder, "contract.docx"));
+  assert.match(git(folder, "diff"), /^-Payment/m);
+});
+
+test("git diff still works when the program does not", async (t) => {
+  const folder = makeRepository(t);
+  await run(folder, "setup");
+  rmSync(join(folder, ".git", "unbinary", "src"), { recursive: true });
+  const lines = git(folder, "diff").match(/^[+-]unbinary could not run\. .* \d+ bytes, git hash [\da-f]{40}$/gm);
+  assert.equal(lines.length, 2);
+  assert.notEqual(lines[0].slice(1), lines[1].slice(1));
+});
+
+test("explains wrong uses", async (t) => {
+  const folder = temporaryFolder(t);
+  // So that git does not find a repository in a folder above.
+  process.env.GIT_CEILING_DIRECTORIES = join(folder, "..");
+  t.after(() => delete process.env.GIT_CEILING_DIRECTORIES);
+  assert.deepEqual(await run(folder, "setup"), { code: 2, out: "", error: "This folder is not in a git repository.\n" });
+  for (const args of [["show"], ["other"], ["setup", "x"], ["remove", "--dry-run"], ["--wrong"]]) {
+    assert.equal((await run(folder, ...args)).code, 2, args.join(" "));
+  }
+  assert.equal((await run(folder)).code, 0);
+  assert.match((await run(folder, "show", "no-file")).error, /ENOENT/);
+});

@@ -1,0 +1,76 @@
+# unbinary
+
+Readable `git diff` for Word, Excel, SQLite and property list files.
+
+```bash
+npx github:EyesTechno/unbinary setup
+```
+
+Before:
+
+```
+$ git diff
+Binary files a/contract.docx and b/contract.docx differ
+```
+
+After:
+
+```diff
+$ git diff
+ # Terms
+ This agreement is between both parties.
+-Payment is due in 30 days.
++Payment is due in 14 days.
+
+ == Parts
+@@ -12,7 +12,7 @@ == Parts
+-word/document.xml 1760 bytes 131f2bebab5912b5
++word/document.xml 1760 bytes 89459477ea7d0a16
+```
+
+It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, macOS and Windows. It needs Node.js 22.13 or later and git.
+
+[docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program.
+
+Every file ends with its size and checksum, and Office files also list their parts. A change that the text does not show, such as a new color, is still visible there. There is never an empty diff for a file that changed.
+
+## Commands
+
+All of them go after `npx github:EyesTechno/unbinary`.
+
+| Command | What it does |
+| --- | --- |
+| `setup` | Turns it on for the repository in this folder, and shows what it writes |
+| `setup --dry-run` | Only shows what it would write |
+| `remove` | Turns it off and deletes all that setup wrote |
+| `show <file>` | Prints a file the way `git diff` sees it |
+
+Setup only writes inside `.git`: a copy of the program, two settings in `config` and the list of files in `info/attributes`. It is not part of the commits, so each person sets up their own copy. To update, run it again.
+
+For long paragraphs, `git diff --word-diff` marks just the words that changed. `git diff --no-textconv` skips unbinary once.
+
+## What it does not do
+
+- **It does not change GitHub.** The website, and the diffs of other services, still say that the file is binary.
+- It does not merge these files. In a conflict you still have to choose one.
+- The diff is to be read, not applied. To make a patch, use `git diff --no-textconv --binary` or `git format-patch`.
+- It does not read files over 100 MB, or with more than 300 MB once unpacked. These, and damaged or encrypted ones, show one line with the reason, the size and the checksum.
+
+## Files you do not trust
+
+It does not run macros, formulas or SQL from the files, expand XML entities, load extensions or use the network. It never writes the parts of a ZIP to disk. Each file has a limit of size, memory and time, and control characters are shown as text, such as `\u{1b}`, so they cannot change your terminal.
+
+## Other tools
+
+- [pandiff](https://github.com/davidar/pandiff) for prose: it uses Pandoc and knows many document formats.
+- [git-xl](https://github.com/xltrail/git-xl) for the VBA code in Excel files.
+- [git-unveil](https://github.com/wisher567/git-unveil) for Parquet, `.xls` and `.xlsb`. It also reads Excel and SQLite, and can comment on pull requests. It is a single program without Node.js.
+- [nbdime](https://github.com/jupyter/nbdime) for Jupyter notebooks. It can also merge them.
+- [sqldiff](https://www.sqlite.org/sqldiff.html) for the SQL that turns one SQLite database into another.
+- [diffoscope](https://diffoscope.org) for almost any file, in much more depth. It is slower and uses many other programs.
+
+## Contributing
+
+Each format is one file. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add one.
+
+Released under the MIT License.

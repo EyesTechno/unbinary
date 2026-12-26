@@ -1,0 +1,64 @@
+# Contributing
+
+Thanks for helping. You need Node.js 22.13 or later and git. There is nothing to install: run `npm test`.
+
+## Add a format
+
+A format is a few new files, named after its id. There is no list to update, so changes do not collide.
+
+| File | What it holds |
+| --- | --- |
+| `formats/<id>.js` | The format |
+| `test/formats/<id>.test.js` | Its tests |
+| `docs/formats/<id>.md` | Its docs, with the same sections as the others |
+| `verify/<id>.py` | A comparison with another program, if there is one |
+
+`npm test` fails if one of the first three is missing.
+
+```js
+export default {
+  id: "example",
+  title: "Example",
+  extensions: ["example"],
+  matches: ({ bytes }) => bytes.toString("latin1", 0, 4) === "EXMP",
+  *lines({ bytes }) {
+    yield "== Section";
+    yield "One line of text";
+  },
+};
+```
+
+- `extensions`: the files that setup sends to unbinary, in lower case.
+- `matches(file)`: if the file has this format. It looks at the content, because the name can be wrong. If several match, the first one by id is used.
+- `lines(file)`: yields the text to compare, line by line.
+
+A `file` has:
+
+- `bytes`: all its content.
+- `zip`: the file as a ZIP, with `names`, `has(name)` and `read(name)`.
+- `saveCopy(bytes)`: writes a temporary file and returns its path, for readers that need one.
+
+There are helpers in `src/xml.js`, and in `src/office.js` for the formats of Microsoft Office. If several formats need another one, add a file called `src/<topic>.js`.
+
+unbinary adds the checksum of the file at the end, escapes control characters and stops at the limits of `src/limits.js`.
+
+## What makes a good format
+
+- The same file always gives the same text: nothing that depends on the time, the computer or the order in which the file was saved.
+- A small change in the file is a small change in the text. One line for each thing that people would call one: a paragraph, a row, a setting.
+- What it cannot show, it says. For a file with parts inside, list each one with its checksum.
+- Titles of sections start with `== `, because `git diff` repeats the last one after each `@@`.
+- If it cannot read a file, it throws `Unreadable` from `src/limits.js`, with the reason.
+- Files are not trusted. Think of sizes that are not true, loops and lists that contain themselves.
+- It has no new dependencies.
+
+## Check that it is correct
+
+Compare it with a program that other people made, on real files, and write the numbers in the docs, also the bad ones. See [verify](verify/README.md).
+
+The tests make their own files. Do not add files from others unless their license allows it.
+
+## Before you open a pull request
+
+- `npm test` passes.
+- One format or change per pull request.
