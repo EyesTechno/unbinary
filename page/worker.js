@@ -35,7 +35,7 @@ const actions = {
     if (sides.some(({ problem }) => problem)) return { kind: "unreadable", problems: sides.map(({ problem }) => problem) };
     tell({ step: "compare" });
     comparison = new Comparison(...sides);
-    return { kind: "compared", ...comparison.summary(), hasNumbers: comparison.hasNumbers, parts: comparison.parts, ...comparison.next(ROWS) };
+    return { kind: "compared", ...comparison.summary(), hasNumbers: comparison.hasNumbers, parts: comparison.parts, looks: comparison.looks, tracked: comparison.tracked, ...comparison.next(ROWS) };
   },
   more: () => comparison.next(ROWS),
   all: () => comparison.first(MOST_ROWS),

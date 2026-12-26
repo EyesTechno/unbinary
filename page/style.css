@@ -52,7 +52,7 @@ button, select, .button { font: inherit; font-weight: 600; min-height: 44px; pad
 
 .diff { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; margin-bottom: 20px; }
 .row { position: relative; margin: 0; padding: 3px 12px 3px 30px; white-space: pre-wrap; min-height: 1.5em; font-size: 16px; }
-.row::before { position: absolute; left: 11px; font-weight: 700; }
+.row::before { text-indent: 0; position: absolute; left: 11px; font-weight: 700; }
 .row.removed { background: var(--removed); }
 .row.removed::before { content: "−"; content: "−" / ""; }
 .row.added { background: var(--added); }
@@ -72,6 +72,10 @@ button, select, .button { font: inherit; font-weight: 600; min-height: 44px; pad
 .row.moved ins { background: var(--moved-word); }
 .row .number { position: absolute; left: 26px; width: 42px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; font-size: 14px; line-height: 24px; user-select: none; }
 .numbered .row, .numbered .gap { padding-left: 80px; }
+.row.heading { font-weight: 700; }
+.row[style*="--depth"] { padding-left: calc(30px + var(--depth) * 16px); text-indent: -14px; }
+.row u { text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.row s { color: var(--soft); }
 .row .rest { color: var(--soft); }
 .gap { display: block; width: 100%; min-height: 40px; padding: 6px 12px 6px 30px; border: 0; border-block: 1px solid var(--line); border-radius: 0; background: var(--bg); color: var(--soft); font-weight: 400; font-size: 15px; text-align: start; }
 .gap:first-child { border-top: 0; }

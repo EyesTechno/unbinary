@@ -206,7 +206,7 @@ test("says why a file cannot be read", async ({ page }) => {
     ["locked.docx", encrypted, /^locked\.docx could not be read: it needs a password\./],
     ["app.db", database, /does not read SQLite databases/],
     ["file.bin", Buffer.from([0, 1, 2, 3, 200]), /not one of the kinds of file that the page knows/],
-    ["cut.docx", good.subarray(0, 300), /^cut\.docx could not be read: the ZIP directory is missing\.$/],
+    ["cut.docx", good.subarray(0, 300), "cut.docx could not be read: it is damaged or not complete. Copy or download it again."],
   ];
   for (const [name, bytes, reason] of reasons) {
     await choose(page, good, bytes, ["good.docx", name]);
@@ -222,7 +222,33 @@ test("tells apart identical files and files where only a part is different", asy
   const withPicture = (content) => makeWord(paragraph("a"), {}, { "word/media/image1.png": content });
   await choose(page, withPicture("one"), withPicture("two"));
   await expect(status(page)).toHaveText("The text is the same, but the files are not.");
+  await expect(page.getByText("Also different: 1 picture. The page does not show what changed there.")).toBeVisible();
+  await page.getByText("Technical details").click();
   await expect(page.getByText("word/media/image1.png: picture")).toBeVisible();
+  // Saving a file again changes its dates.
+  const saved = (date) => makeWord(paragraph("a"), {}, { "docProps/core.xml": `<a>${date}</a>` });
+  await choose(page, saved(1), saved(2));
+  await expect(page.locator("#result")).toContainText(/Only the properties or settings changed|1 line changed/);
+});
+
+test("shows headings, lists and tracked changes as Word does, and not with signs", async ({ page }) => {
+  await page.goto("");
+  const run = (text) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="H"><w:name w:val="heading 1"/></w:style></w:styles>';
+  const styled = (style, content) => `<w:p><w:pPr>${style}</w:pPr>${content}</w:p>`;
+  const [heading, item] = ['<w:pStyle w:val="H"/>', '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'];
+  const make = (...content) => makeWord(content.join(""), { rId1: ["styles", "styles.xml"] }, { "word/styles.xml": styles });
+  await choose(
+    page,
+    make(styled(heading, run("Pay")), styled(item, run("Within 30 days")), paragraph("End")),
+    make(styled(heading, run("Pay")), styled(item, `${run("Within ")}<w:del><w:r><w:delText>30</w:delText></w:r></w:del><w:ins>${run("14")}</w:ins>${run(" days")}`), styled(heading, run("End"))),
+  );
+  await expect(page.locator(".row.heading").first()).toHaveText("Pay");
+  await expect(page.locator(".row.added u")).toHaveText("(added: 14)");
+  await expect(page.locator(".row.added s")).toHaveText("(deleted: 30)");
+  await expect(rows(page, "added").last()).toHaveText("New: Heading 1: End");
+  await expect(page.locator("#result")).toContainText("The new version has tracked changes.");
+  await expect(page.locator(".diff")).not.toContainText(/# |\{\+|\[-/);
 });
 
 test("shows the title of a section that is new", async ({ page }) => {
@@ -370,5 +396,5 @@ test("gives the same text as the command line", async ({ page }) => {
   await expect(rows(page, "added").first()).toBeVisible();
   const added = await rows(page, "added").allTextContents();
   const lines = expected.slice(0, expected.indexOf("\n\n== Parts")).split("\n");
-  expect(added.map((line) => line.replace(/^New: /, ""))).toEqual(lines.map((line) => line.replace(/^== /, "").replace(/ \(word\/.*\)$/, "")));
+  expect(added.map((line) => line.replace(/^New: /, ""))).toEqual(lines.map((line) => line.replace(/^== /, "").replace(/ \(word\/.*\)$/, "").replace(/^#+ /, "").replace(/^- /, "• ")));
 });
