@@ -198,13 +198,14 @@ function likeness(one, other) {
   return (2 * common) / (one.total + other.total);
 }
 
-// Splits two lines in pieces of [text, if it changed]. If they have little in common, all of it changed.
-export function markWords(before, after) {
+// Splits two lines in pieces of [text, if it changed]. If they have little in common, all of it changed. If other numbers
+// in the old line also count as the same, it comes a second time with them.
+export function markWords(before, after, compared = before) {
   const whole = [[[before, false]], [[after, false]]];
   if (before.length > LONGEST_LINE || after.length > LONGEST_LINE) return whole;
   const [mine, theirs] = [before.match(WORDS) ?? [], after.match(WORDS) ?? []];
-  if (likeness(countWords(before), countWords(after)) < 0.25) return whole;
-  const changes = findChanges(mine, theirs, 500);
+  if (likeness(countWords(compared), countWords(after)) < 0.25) return whole;
+  const changes = findChanges(compared.match(WORDS) ?? [], theirs, 500);
   // Two words that changed with only a space between them are one change.
   const joined = [];
   for (const change of changes) {

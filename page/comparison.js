@@ -1,14 +1,17 @@
 import { File } from "../src/file.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 import { toText } from "../src/text.js";
-import { findChanges, isTitle, makeHunks, markWords, pairLines, writeDiff } from "./diff.js";
+import { findChanges, isTitle, markWords, pairLines, writeDiff } from "./diff.js";
 import { withMemory } from "./memory.js";
+import { Moves, SHEETS, cellsOf, readSheets, sheetKeys, valuesOf } from "./sheets.js";
 
 // Less than in the command line, because a page has less memory.
 LIMITS.unpackedBytes = 150 * 1024 * 1024;
 
 // The sections where every line is the checksum of something, for those formats where the page tells them in its own way.
 const CHECKSUMS = { default: "== Parts", pdf: "== Pages", zip: undefined };
+// How many equal lines there are around a change.
+const CONTEXT = 3;
 // Fewer equal lines than this are not worth a button.
 const SHORTEST_GAP = 4;
 // How much of a line the page shows.
@@ -17,7 +20,7 @@ const LONGEST_SHOWN = 10_000;
 // The reasons that only the page has.
 export const ONLY_COMMAND = "it is of a kind that only the command line reads";
 
-// Reads a file with the same code as the command line. Returns { lines, parts }, or { problem } with the reason.
+// Reads a file with the same code as the command line. Returns { id, lines, parts }, or { problem } with the reason.
 export function readFile(bytes, formats) {
   let id;
   const known = formats.map((format) => ({
@@ -42,14 +45,14 @@ function split(text, id) {
   const lines = text.split("\n");
   if (lines.at(-1) === "") lines.pop();
   // Files that already are text do not have a checksum.
-  if (lines.at(-2) !== "== File") return { lines, parts: new Map() };
+  if (lines.at(-2) !== "== File") return { id, lines, parts: new Map() };
   lines.splice(-3);
   const title = id in CHECKSUMS ? CHECKSUMS[id] : CHECKSUMS.default;
   const at = title === undefined ? -1 : lines.lastIndexOf(title);
-  if (at === -1) return { lines, parts: new Map() };
+  if (at === -1) return { id, lines, parts: new Map() };
   const parts = lines.splice(at).slice(1);
   if (lines.at(-1) === "") lines.pop();
-  return { lines, parts: new Map(parts.map((line, index) => (id === "pdf" ? [index + 1, line] : cutName(line)))) };
+  return { id, lines, parts: new Map(parts.map((line, index) => (id === "pdf" ? [index + 1, line] : cutName(line)))) };
 }
 
 function cutName(line) {
@@ -61,18 +64,61 @@ function cutName(line) {
 export class Comparison {
   #before;
   #after;
-  #changes;
+  // The numbers of the rows in both, and where they moved, if the two files are spreadsheets.
+  #sheets;
+  #moves;
+  // All the lines of the two files in the order of the result: { from, newFrom, count } for lines that are the same, and
+  // [index, new index] for a line that changed. One of them is undefined if the line is new or was removed.
+  #steps = [];
   #rows;
 
   constructor(before, after) {
     this.#before = before.lines;
     this.#after = after.lines;
-    this.#changes = findChanges(before.lines, after.lines);
-    for (const change of this.#changes) {
-      change.pairs = pairLines(before.lines.slice(change.from, change.to), after.lines.slice(change.newFrom, change.newTo));
-    }
+    if (SHEETS.has(before.id) && SHEETS.has(after.id)) this.#compareSheets();
+    else this.#compareLines();
     this.parts = compareParts(before.parts, after.parts);
     this.#rows = this.#makeRows();
+  }
+
+  #compareLines() {
+    const [before, after] = [this.#before, this.#after];
+    this.#addSteps(findChanges(before, after), before, after);
+  }
+
+  #compareSheets() {
+    const [before, after] = [this.#before, this.#after];
+    this.#sheets = [readSheets(before), readSheets(after)];
+    const changes = findChanges(...[before, after].map((lines, side) => sheetKeys(lines, this.#sheets[side])));
+    this.#addSteps(changes, ...[before, after].map((lines, side) => lines.map((line, index) => (this.#sheets[side].numbers[index] > 0 ? valuesOf(line) : line))));
+    // With the rows that have a partner, a formula is the same if its references only followed them.
+    const steps = this.#steps.flatMap((step) => (Array.isArray(step) ? [step] : Array.from({ length: step.count }, (_, at) => [step.from + at, step.newFrom + at])));
+    this.#moves = new Moves(...this.#sheets, steps.filter((step) => !step.includes(undefined)));
+    this.#steps = [];
+    for (const [index, newIndex] of steps) {
+      if (index !== undefined && newIndex !== undefined && this.#moves.follow(before[index], index) === after[newIndex]) this.#addSame(index, newIndex, 1);
+      else this.#steps.push([index, newIndex]);
+    }
+  }
+
+  // The texts are the ones to find the line that each one became.
+  #addSteps(changes, before, after) {
+    let [at, newAt] = [0, 0];
+    for (const { from, to, newFrom, newTo } of changes) {
+      this.#addSame(at, newAt, from - at);
+      for (const [index, newIndex] of pairLines(before.slice(from, to), after.slice(newFrom, newTo))) {
+        this.#steps.push([index === undefined ? undefined : from + index, newIndex === undefined ? undefined : newFrom + newIndex]);
+      }
+      [at, newAt] = [to, newTo];
+    }
+    this.#addSame(at, newAt, this.#before.length - at);
+  }
+
+  #addSame(from, newFrom, count) {
+    if (count === 0) return;
+    const last = this.#steps.at(-1);
+    if (last?.count && last.from + last.count === from && last.newFrom + last.count === newFrom) last.count += count;
+    else this.#steps.push({ from, newFrom, count });
   }
 
   // How many lines changed, are new or are gone, and in which sections.
@@ -81,14 +127,14 @@ export class Comparison {
       const counts = { changed: 0, added: 0, removed: 0 };
       const sections = new Map();
       const [titles, newTitles] = [titlesOf(this.#before), titlesOf(this.#after)];
-      for (const { from, newFrom, pairs } of this.#changes) {
-        for (const [index, newIndex] of pairs) {
-          const [line, newLine] = [this.#before[from + index], this.#after[newFrom + newIndex]];
-          if (!isCounted(line, newLine)) continue;
-          counts[line === undefined ? "added" : newLine === undefined ? "removed" : "changed"]++;
-          const title = newLine === undefined ? titles(from + index) : newTitles(newFrom + newIndex);
-          sections.set(title, (sections.get(title) ?? 0) + 1);
-        }
+      for (const step of this.#steps) {
+        if (step.count) continue;
+        const [index, newIndex] = step;
+        const [line, newLine] = [this.#before[index], this.#after[newIndex]];
+        if (!isCounted(line, newLine)) continue;
+        counts[line === undefined ? "added" : newLine === undefined ? "removed" : "changed"]++;
+        const title = newLine === undefined ? titles(index) : newTitles(newIndex);
+        sections.set(title, (sections.get(title) ?? 0) + 1);
       }
       return { ...counts, sections: [...sections] };
     };
@@ -108,48 +154,98 @@ export class Comparison {
     return { rows, isLast: false };
   }
 
+  // Lines of the new file.
   equalRows(from, count) {
-    return this.#before.slice(from, from + count).map(sameRow);
+    return this.#after.slice(from, from + count).map((_, index) => this.#sameRow(from + index));
   }
 
   write(names) {
-    return writeDiff(names, this.#before, this.#after, this.#changes);
+    return writeDiff(names, this.#before, this.#after, findChanges(this.#before, this.#after));
   }
 
   *#makeRows() {
-    let at = 0;
-    for (const hunk of makeHunks(this.#changes, this.#before.length)) {
-      yield* this.#makeGap(at, hunk.from);
-      at = hunk.from;
-      for (const { from, to, newFrom, pairs } of hunk.changes) {
-        for (; at < from; at++) yield sameRow(this.#before[at]);
-        for (const [index, newIndex] of pairs) {
-          const [line, newLine] = [this.#before[from + index], this.#after[newFrom + newIndex]];
-          const [old, now] = line === undefined || newLine === undefined ? [[[line, false]], [[newLine, false]]] : markWords(line, newLine);
-          if (line !== undefined) yield { kind: "removed", ...cutPieces(old) };
-          if (newLine !== undefined) yield { kind: "added", ...cutPieces(now) };
-        }
-        at = to;
+    const last = this.#steps.length - 1;
+    if (last === 0 && this.#steps[0].count) return;
+    for (const [at, step] of this.#steps.entries()) {
+      if (!step.count) {
+        yield* this.#changedRows(...step);
+        continue;
       }
-      for (; at < hunk.to; at++) yield sameRow(this.#before[at]);
+      const end = step.newFrom + step.count;
+      const from = Math.min(end, step.newFrom + (at === 0 ? 0 : CONTEXT));
+      const to = Math.max(from, end - (at === last ? 0 : CONTEXT));
+      for (let index = step.newFrom; index < from; index++) yield this.#sameRow(index);
+      yield* this.#makeGap(from, to);
+      for (let index = to; index < end; index++) yield this.#sameRow(index);
     }
-    if (this.#changes.length > 0) yield* this.#makeGap(at, this.#before.length);
   }
 
   // The lines that are equal, and the title of the section where the next ones are.
   *#makeGap(from, to) {
     if (to - from < SHORTEST_GAP) {
-      for (let at = from; at < to; at++) yield sameRow(this.#before[at]);
+      for (let at = from; at < to; at++) yield this.#sameRow(at);
       return;
     }
     let title = to - 1;
-    while (title >= from && !isTitle(this.#before[title])) title--;
+    while (title >= from && !isTitle(this.#after[title])) title--;
     yield { kind: "gap", from, count: to - from };
-    if (title >= from && to < this.#before.length) yield { ...sameRow(this.#before[title]), isRepeated: true };
+    if (title >= from && to < this.#after.length) yield { ...this.#sameRow(title), isRepeated: true };
+  }
+
+  *#changedRows(index, newIndex) {
+    const [line, newLine] = [this.#before[index], this.#after[newIndex]];
+    const [old, now] = line === undefined || newLine === undefined ? [[[line, false]], [[newLine, false]]] : this.#mark(index, newIndex);
+    if (line !== undefined) yield { kind: "removed", number: this.#numberOf(0, index), ...cutPieces(old) };
+    if (newLine !== undefined) yield { kind: "added", number: this.#numberOf(1, newIndex), ...cutPieces(now) };
+  }
+
+  #mark(index, newIndex) {
+    const [line, newLine] = [this.#before[index], this.#after[newIndex]];
+    if (!this.#sheets) return markWords(line, newLine);
+    const followed = this.#moves.follow(line, index);
+    if (this.#sheets[0].numbers[index] === 0 || this.#sheets[1].numbers[newIndex] === 0) return markWords(line, newLine, followed);
+    return markCells(cellsOf(line), cellsOf(newLine), cellsOf(followed));
+  }
+
+  get hasNumbers() {
+    return Boolean(this.#sheets);
+  }
+
+  // The number of a row of a spreadsheet, if it is one.
+  #numberOf = (side, index) => this.#sheets?.[side].numbers[index] || undefined;
+
+  #sameRow(index) {
+    const line = this.#after[index];
+    return { kind: isTitle(line) ? "title" : "same", number: this.#numberOf(1, index), ...cutPieces([[line, false]]) };
   }
 }
 
-const sameRow = (line) => ({ kind: isTitle(line) ? "title" : "same", ...cutPieces([[line, false]]) });
+// The same as markWords for the cells of two rows, so that a new column is not a change in the cells after it.
+function markCells(before, after, followed) {
+  const marked = [[], []];
+  // Without a word in common, all of the cell is marked.
+  const add = (side, [column, text], pieces = [[text, true]]) => marked[side].push([column, false], ...pieces);
+  let [at, newAt] = [0, 0];
+  const addSame = (to) => {
+    for (; at < to; at++, newAt++) {
+      add(0, before[at], [[before[at][1], false]]);
+      add(1, after[newAt], [[after[newAt][1], false]]);
+    }
+  };
+  const textOf = ([, text]) => text;
+  for (const { from, to, newFrom, newTo } of findChanges(followed.map(textOf), after.map(textOf))) {
+    addSame(from);
+    for (; at < to || newAt < newTo; at++, newAt++) {
+      const pair = at < to && newAt < newTo ? markWords(before[at][1], after[newAt][1], followed[at][1]) : [];
+      const [old, now] = pair.flat().some(([, isChanged]) => isChanged) ? pair : [];
+      if (at < to) add(0, before[at], old);
+      if (newAt < newTo) add(1, after[newAt], now);
+    }
+    [at, newAt] = [to, newTo];
+  }
+  addSame(before.length);
+  return marked;
+}
 
 // { pieces, hidden } with how many characters are not shown.
 function cutPieces(all) {

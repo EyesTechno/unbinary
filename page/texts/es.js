@@ -41,6 +41,7 @@ export default {
   mainText: "texto principal",
   others: (count) => `${count} más`,
   result: "Cambios",
+  row: "Fila",
   removed: "Quitado: ",
   added: "Nuevo: ",
   equal: (count) => plural(count, "línea sin cambios", "líneas sin cambios"),
@@ -139,7 +140,7 @@ export default {
       [
         "El texto, línea a línea, y también lo que es fácil pasar por alto: notas al pie, encabezados, comentarios, control de cambios, estilos, fórmulas, formatos de celdas, hojas ocultas y notas de diapositivas.",
         "No muestra el aspecto de las páginas, ni fuentes y colores que no están en un estilo.",
-        "En Excel, cada fila es una línea con las letras de sus columnas. Las filas no llevan número, y así una fila nueva no parece un cambio en todas las de debajo.",
+        "En Excel, cada fila es una línea con su número y las letras de sus columnas. Si añades o quitas filas, las de debajo y las fórmulas que las siguen no cuentan como cambios.",
         "Un texto que se movió sale como quitado en un sitio y nuevo en otro.",
         "Las descripciones de estilos y formatos están en inglés, como en la línea de comandos.",
       ],
