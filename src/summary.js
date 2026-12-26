@@ -26,7 +26,14 @@ export async function summarize(folder, base, sizes = SIZES) {
   try {
     commit = git(["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`]).toString().trim();
   } catch {
-    throw new Error(`There is no commit ${base}. Use "fetch-depth: 2" in actions/checkout, or 0 for all commits.`);
+    // The first commit of a repository has nothing before it, so all its files are new. With only a part of the
+    // history, git cannot know.
+    const isFirst = base === "HEAD^1" && !git(["rev-list", "--max-count=1", "--parents", "HEAD"]).toString().trim().includes(" ");
+    const isPart = git(["rev-parse", "--is-shallow-repository"]).toString().trim() === "true";
+    if (!isFirst || isPart) {
+      throw new Error(`There is no commit ${base}. Use "fetch-depth: 2" in actions/checkout, or 0 for all commits.`);
+    }
+    commit = git(["hash-object", "-t", "tree", "--stdin"], { input: "", stdio: "pipe" }).toString().trim();
   }
 
   const extensions = new Set((await loadFormats()).flatMap((format) => format.extensions));
