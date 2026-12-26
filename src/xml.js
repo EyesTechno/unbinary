@@ -10,64 +10,121 @@ const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 // A DOCTYPE is an error, so there are no entities to expand or files to include. With `entities`, which has more names
 // of characters and their text, it is skipped without reading what it declares.
 export function* readXml(bytes, prefixes = {}, entities = undefined) {
-  const unescape = (text) => replaceEntities(text, entities);
-  const xml = decode(bytes);
-  const open = [];
-  let scope = { xml: "xml" };
-  let at = 0;
+  yield* new XmlReader(decode(bytes), prefixes, entities).events();
+}
 
-  while (at < xml.length) {
-    const tag = xml.indexOf("<", at);
-    const textEnd = tag === -1 ? xml.length : tag;
-    if (textEnd > at && open.length > 0) yield { text: unescape(xml.slice(at, textEnd)) };
-    if (tag === -1) break;
+class XmlReader {
+  #xml;
+  #prefixes;
+  #entities;
+  #at = 0;
+  // The elements that are not closed yet.
+  #open = [];
+  // The prefix to use for each one of the file, in this part of it.
+  #scope = { xml: "xml" };
 
-    if (xml.startsWith("<!--", tag)) at = after(xml, "-->", tag + 4);
-    else if (xml.startsWith("<?", tag)) at = after(xml, "?>", tag + 2);
-    else if (xml.startsWith("<![CDATA[", tag)) {
-      at = after(xml, "]]>", tag + 9);
-      yield { text: xml.slice(tag + 9, at - 3) };
-    } else if (entities && open.length === 0 && xml.startsWith("<!DOCTYPE", tag)) {
-      at = afterDoctype(xml, tag);
-    } else if (xml.startsWith("<!", tag)) {
-      throw new Unreadable("its XML has a DOCTYPE, which is not read for safety");
-    } else if (xml[tag + 1] === "/") {
-      at = after(xml, ">", tag + 2);
-      const element = open.pop();
-      if (!element || element.raw !== xml.slice(tag + 2, at - 1).trimEnd()) throw damaged();
-      scope = element.scope;
-      yield { close: element.name };
-    } else {
-      NAME.lastIndex = tag + 1;
-      const raw = NAME.exec(xml)?.[0];
-      if (!raw) throw damaged();
-      const found = [];
-      const outer = scope;
-      let match;
-      ATTRIBUTE.lastIndex = NAME.lastIndex;
-      while ((match = ATTRIBUTE.exec(xml)) && !match[1]) {
-        const value = unescape(match[3] ?? match[4]);
-        if (match[2] === "xmlns") scope = { ...scope, "": prefixes[value] ?? "?" };
-        else if (match[2].startsWith("xmlns:")) scope = { ...scope, [match[2].slice(6)]: prefixes[value] ?? "?" };
-        else found.push([match[2], value]);
-      }
-      if (!match) throw damaged();
-      at = ATTRIBUTE.lastIndex;
+  constructor(xml, prefixes, entities) {
+    this.#xml = xml;
+    this.#prefixes = prefixes;
+    this.#entities = entities;
+  }
 
-      const name = rename(raw, scope, scope[""]);
-      const attributes = Object.create(null);
-      for (const [key, value] of found) attributes[rename(key, scope)] = value;
-      yield { open: name, attributes };
-      if (match[1] === "/>") {
-        scope = outer;
-        yield { close: name };
-      } else {
-        open.push({ raw, name, scope: outer });
-        if (open.length > LIMITS.depth) throw new Unreadable("its XML is nested too deeply");
+  *events() {
+    const xml = this.#xml;
+    while (this.#at < xml.length) {
+      const tag = xml.indexOf("<", this.#at);
+      const textEnd = tag === -1 ? xml.length : tag;
+      if (textEnd > this.#at && this.#open.length > 0) yield { text: this.#unescape(xml.slice(this.#at, textEnd)) };
+      if (tag === -1) break;
+
+      const kind = xml[tag + 1];
+      if (kind === "?") this.#at = after(xml, "?>", tag + 2);
+      else if (kind === "!") {
+        const text = this.#readDeclaration(tag);
+        if (text !== undefined) yield { text };
+      } else if (kind === "/") yield { close: this.#readClose(tag) };
+      else {
+        const { name, attributes, isEmpty } = this.#readOpen(tag);
+        yield { open: name, attributes };
+        if (isEmpty) yield { close: this.#leave().name };
+        else if (this.#open.length > LIMITS.depth) throw new Unreadable("its XML is nested too deeply");
       }
     }
+    if (this.#open.length > 0) throw damaged();
   }
-  if (open.length > 0) throw damaged();
+
+  #unescape(text) {
+    return replaceEntities(text, this.#entities);
+  }
+
+  // Goes past a comment, a DOCTYPE or a piece of text without entities, and returns that text.
+  #readDeclaration(tag) {
+    const xml = this.#xml;
+    if (xml.startsWith("<!--", tag)) {
+      this.#at = after(xml, "-->", tag + 4);
+      return undefined;
+    }
+    if (xml.startsWith("<![CDATA[", tag)) {
+      this.#at = after(xml, "]]>", tag + 9);
+      return xml.slice(tag + 9, this.#at - 3);
+    }
+    if (this.#entities && this.#open.length === 0 && xml.startsWith("<!DOCTYPE", tag)) {
+      this.#at = afterDoctype(xml, tag);
+      return undefined;
+    }
+    throw new Unreadable("its XML has a DOCTYPE, which is not read for safety");
+  }
+
+  #readClose(tag) {
+    this.#at = after(this.#xml, ">", tag + 2);
+    const element = this.#leave();
+    if (!element || element.raw !== this.#xml.slice(tag + 2, this.#at - 1).trimEnd()) throw damaged();
+    return element.name;
+  }
+
+  // The last element that is open, which ends here. The prefixes are again the ones from before it.
+  #leave() {
+    const element = this.#open.pop();
+    if (element) this.#scope = element.outerScope;
+    return element;
+  }
+
+  #readOpen(tag) {
+    NAME.lastIndex = tag + 1;
+    const raw = NAME.exec(this.#xml)?.[0];
+    if (!raw) throw damaged();
+    const outerScope = this.#scope;
+    const { found, isEmpty } = this.#readAttributes(NAME.lastIndex);
+
+    const name = rename(raw, this.#scope, this.#scope[""]);
+    const attributes = Object.create(null);
+    for (const [key, value] of found) attributes[rename(key, this.#scope)] = value;
+    this.#open.push({ raw, name, outerScope });
+    return { name, attributes, isEmpty };
+  }
+
+  // The names and values until the end of the tag. The ones for namespaces change the prefixes instead.
+  #readAttributes(start) {
+    const found = [];
+    ATTRIBUTE.lastIndex = start;
+    for (;;) {
+      const match = ATTRIBUTE.exec(this.#xml);
+      if (!match) throw damaged();
+      const [, end, name, inDoubleQuotes, inSingleQuotes] = match;
+      if (end) {
+        this.#at = ATTRIBUTE.lastIndex;
+        return { found, isEmpty: end === "/>" };
+      }
+      const value = this.#unescape(inDoubleQuotes ?? inSingleQuotes);
+      if (name === "xmlns") this.#setPrefix("", value);
+      else if (name.startsWith("xmlns:")) this.#setPrefix(name.slice("xmlns:".length), value);
+      else found.push([name, value]);
+    }
+  }
+
+  #setPrefix(prefix, address) {
+    this.#scope = { ...this.#scope, [prefix]: this.#prefixes[address] ?? "?" };
+  }
 }
 
 // The same as readXml, but the elements in `whole` come at once, as { element: { name, attributes, children } }.

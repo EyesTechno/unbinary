@@ -8,7 +8,7 @@ export class Stopped extends Error {}
 
 let worker;
 let current;
-let last = 0;
+let lastId = 0;
 
 // The worker starts from an address that this page makes, because then the browser gives it the same rules as the page:
 // with its own address, the ones of index.html that block connections would not count for it. All its code is here, so
@@ -40,7 +40,8 @@ export function ask(action, values = {}, tell) {
   if (current) end("replaced");
   start();
   return new Promise((resolve, reject) => {
-    const id = ++last;
+    lastId++;
+    const id = lastId;
     const restart = () => {
       clearTimeout(current.timer);
       current.timer = setTimeout(() => stop("time"), SECONDS * 1000);

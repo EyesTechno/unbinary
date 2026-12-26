@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { main } from "../src/cli.js";
-import { makeWord, temporaryFolder } from "./helpers.js";
+import { captureOutput, makeWord, temporaryFolder } from "./helpers.js";
 
 const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
 const CHANGE = /^-In 30 days\.\n\+In 14 days\.$/m;
@@ -13,8 +13,8 @@ const git = (folder, ...args) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: folder, encoding: "utf8" });
 
 async function run(folder, ...args) {
-  const output = { out: "", error: "" };
-  const code = await main(args, { write: (text) => (output.out += text) }, { write: (text) => (output.error += text) }, folder);
+  const { output, streams } = captureOutput();
+  const code = await main(args, ...streams, folder);
   return { code, ...output };
 }
 
@@ -32,7 +32,10 @@ function useHome(t) {
     XDG_DATA_HOME: undefined,
   };
   const before = Object.keys(changes).map((name) => [name, process.env[name]]);
-  const apply = ([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value));
+  const apply = ([name, value]) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
   Object.entries(changes).forEach(apply);
   t.after(() => before.forEach(apply));
   return home;

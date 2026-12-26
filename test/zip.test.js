@@ -25,7 +25,7 @@ test("reads the last one of two ZIP files in a row, like other programs", () => 
 });
 
 test("reads empty parts that say they are compressed", () => {
-  const zip = new Zip(makeZip({ a: "" }, (_, entry) => (entry.packedSize = 0)));
+  const zip = new Zip(makeZip({ a: "" }, (_, entry) => Object.assign(entry, { packedSize: 0 })));
   assert.equal(zip.read("a").length, 0);
 });
 
@@ -43,7 +43,7 @@ test("stops when the content is too large, whatever size the file declares", (t)
   const { unpackedBytes, zipEntries } = LIMITS;
   t.after(() => Object.assign(LIMITS, { unpackedBytes, zipEntries }));
   const parts = { a: Buffer.alloc(600), b: Buffer.alloc(600) };
-  const bomb = makeZip(parts, (_, entry) => (entry.size = 1));
+  const bomb = makeZip(parts, (_, entry) => Object.assign(entry, { size: 1 }));
   LIMITS.unpackedBytes = 1000;
   const zip = new Zip(bomb);
   assert.equal(zip.read("a").length, 600);

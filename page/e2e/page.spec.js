@@ -287,7 +287,7 @@ test("shows the text of the files as text, with what is hidden in it", async ({ 
 test("says why a file cannot be read", async ({ page }) => {
   await page.goto("");
   const good = word("text");
-  const encrypted = makeZip(wordParts(paragraph("a")), (name, entry) => (entry.flags = 1));
+  const encrypted = makeZip(wordParts(paragraph("a")), (_, entry) => Object.assign(entry, { flags: 1 }));
   const database = Buffer.concat([Buffer.from("SQLite format 3\0"), Buffer.alloc(600)]);
   const reasons = [
     ["locked.docx", encrypted, /^locked\.docx could not be read: it needs a password\./],

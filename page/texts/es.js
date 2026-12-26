@@ -94,7 +94,7 @@ export default {
   onlySaved: "Solo cambiaron las propiedades o los ajustes, como la fecha. Es normal si alguien abrió el archivo y lo volvió a guardar.",
   onlyLook: "Cambió algo que esta página no muestra. Puede ser dónde está algo en la página, un formato en un tipo de archivo en el que la página no los muestra, o algo pequeño que el programa escribe al guardar.",
   tracked: { added: "añadido", deleted: "borrado" },
-  hasTracked: ([before, after]) => `${before && after ? "Las dos versiones tienen" : before ? "La versión antigua tiene" : "La versión nueva tiene"} control de cambios. Lo que añade está subrayado y lo que borra está tachado.`,
+  hasTracked: ([before, after]) => `${before && after ? "Las dos versiones tienen" : `La versión ${before ? "antigua" : "nueva"} tiene`} control de cambios. Lo que añade está subrayado y lo que borra está tachado.`,
   heading: (level) => `Título ${level}`,
   item: "Lista",
   phrases,

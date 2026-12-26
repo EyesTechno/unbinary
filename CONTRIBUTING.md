@@ -57,7 +57,7 @@ unbinary adds the checksum of the file at the end, escapes control characters an
 
 ## The MCP server
 
-`src/mcp.js` has the protocol, `src/mcp-tools.js` the tools and `src/mcp-folders.js` what they can read. It has no dependencies, so `npm test` checks its messages without any. To test it with the official client: `cd mcp`, `npm ci` and `npm test`.
+`src/mcp.js` answers the messages, whose form is in `src/mcp-protocol.js`. `src/mcp-tools.js` has the tools, `src/mcp-folders.js` the files that they can read and `src/mcp-revisions.js` the ones in the history of git. It has no dependencies, so `npm test` checks its messages without any. To test it with the official client: `cd mcp`, `npm ci` and `npm test`.
 
 Some clients run the server inside their own program, where it cannot start Node.js again. There, `src/convert.js` reads each file in a thread. `test/inside-client.js` makes Node.js look like one of them for the tests.
 

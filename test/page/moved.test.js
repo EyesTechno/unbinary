@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Comparison } from "../../page/comparison.js";
+import { makeRandom } from "../helpers.js";
 
 const compare = (before, after, id = "word") => new Comparison(...[before, after].map((lines) => ({ id, lines, parts: new Map() })));
 const SIGNS = { removed: "-", added: "+", moved: "~", arrived: "to", left: "from" };
@@ -51,8 +52,7 @@ test("finds a paragraph of a PDF that moved, although its lines end in other pla
 });
 
 test("every line is in the result once, in random texts with parts in another order", () => {
-  let seed = 3;
-  const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
+  const random = makeRandom(3);
   for (let round = 0; round < 500; round++) {
     const before = Array.from({ length: 5 + random(30) }, () => (random(6) === 0 ? "" : `${random(9)}. the word${random(40)} of a client number ${random(4)}`));
     const after = [...before];

@@ -1,12 +1,19 @@
-import { showDate } from "../src/excel-dates.js";
-import { decode, RULES, ruleLines, tableLines } from "../src/excel-rules.js";
-import { SETTINGS, settingLines, workbookLocks } from "../src/excel-settings.js";
+import { tableLines } from "../src/excel-rules.js";
+import { workbookLocks } from "../src/excel-settings.js";
+import { sheetLines } from "../src/excel-sheet.js";
 import { Styles } from "../src/excel-styles.js";
-import { findMainPart, listParts, propertyLines, readOfficeParts, readOfficeXml, relationships, section } from "../src/office.js";
+import { RichText } from "../src/excel-text.js";
+import {
+  findMainPart,
+  isTrue,
+  listParts,
+  propertyLines,
+  readOfficeXml,
+  relationships,
+  section,
+} from "../src/office.js";
 import { say } from "../src/phrase.js";
-import { columnName, columnNumber, emptyRows, quoteText, Ranges, sortRanges } from "../src/sheet.js";
 
-const WHOLE = new Set([...RULES, ...SETTINGS]);
 const KINDS = {
   chartsheet: "chart",
   dialogsheet: "dialog",
@@ -92,133 +99,6 @@ function readStrings(zip, part) {
   }
   return strings;
 }
-
-// Joins the pieces of a text with several formats, without the reading aids of Japanese text.
-class RichText {
-  text = "";
-  #inText = false;
-  #inPhonetic = false;
-
-  add({ open, close, text }) {
-    if (open === "s:rPh") this.#inPhonetic = true;
-    else if (close === "s:rPh") this.#inPhonetic = false;
-    else if (open === "s:t") this.#inText = true;
-    else if (close === "s:t") this.#inText = false;
-    else if (text && this.#inText && !this.#inPhonetic) this.text += text;
-  }
-}
-
-function* sheetLines({ zip, strings, styles, date1904 }, part) {
-  let row = 0;
-  let column = 0;
-  let lastShown = 0;
-  let cells = [];
-  let cell;
-  let target;
-  const shared = new Map();
-  const formats = new Ranges();
-  const hidden = new Ranges();
-  const merged = [];
-  const others = [];
-
-  for (const event of readOfficeParts(zip, part, WHOLE)) {
-    const { open, close, attributes, text, element } = event;
-    if (element) others.push(element);
-    else if (cell) {
-      if (open === "s:v") target = "value";
-      else if (open === "s:f") {
-        target = "formula";
-        cell.formula = "";
-        cell.formulaAttributes = attributes;
-      } else if (close === "s:v" || close === "s:f") target = undefined;
-      else if (open === "s:is") cell.inline = new RichText();
-      else if (close === "s:c") {
-        const shown = showCell(cell);
-        if (shown !== "") cells.push(`${columnName(cell.column)}: ${shown}`);
-        cell = undefined;
-      } else if (text && target) cell[target] = (cell[target] ?? "") + text;
-      else cell.inline?.add(event);
-    } else if (open === "s:row") {
-      row = Number(attributes.r ?? row + 1);
-      if (isTrue(attributes.customFormat)) formats.addWhole(styles.describe(Number(attributes.s)), "row", row);
-      if (isTrue(attributes.hidden)) hidden.addWhole("hidden", "row", row);
-      column = 0;
-      cells = [];
-    } else if (open === "s:c") {
-      column = attributes.r ? columnNumber(/^[A-Z]*/i.exec(attributes.r)[0]) : column + 1;
-      cell = { row, column, type: attributes.t ?? "n", style: Number(attributes.s ?? 0) };
-      formats.add(styles.describe(cell.style), row, column);
-    } else if (close === "s:row" && cells.length > 0) {
-      const empty = row - lastShown - 1;
-      if (empty > 0) yield emptyRows(empty);
-      else if (empty < 0) yield say`(row ${row})`;
-      yield cells.join(" | ");
-      lastShown = row;
-    } else if (open === "s:col") {
-      const [from, to] = [Number(attributes.min), Number(attributes.max)];
-      formats.addWhole(styles.describe(Number(attributes.style ?? 0)), "column", from, to);
-      if (isTrue(attributes.hidden)) hidden.addWhole("hidden", "column", from, to);
-    } else if (open === "s:mergeCell") merged.push(attributes.ref);
-  }
-  for (const [ranges, text] of formats.all()) yield say`[format ${ranges}] ${text}`;
-  if (merged.length > 0) yield say`[merged] ${sortRanges(merged).join(" ")}`;
-  for (const [ranges] of hidden.all()) yield say`[hidden] ${ranges}`;
-  yield* settingLines(others, zip, part);
-  yield* ruleLines(others, styles);
-
-  function showCell(cell) {
-    const value = showValue(cell);
-    if (cell.formula === undefined) return value;
-    const formula = showFormula(cell);
-    return value === "" ? formula : `${formula} -> ${value}`;
-  }
-
-  function showValue({ type, value, inline, style }) {
-    if (type === "inlineStr") return showText(inline?.text ?? "");
-    if (value === undefined) return "";
-    if (type === "s") return showText(strings[Number(value)] ?? "");
-    if (type === "str") return showText(value);
-    if (type === "b") return isTrue(value) ? "TRUE" : "FALSE";
-    if (type === "e" || type === "d") return value;
-    const number = Number(value);
-    if (value.trim() === "" || !Number.isFinite(number)) return value;
-    const kind = styles.dateKind(style);
-    return (kind && showDate(number, kind, date1904)) || String(number);
-  }
-
-  function showFormula({ row, column, formula, formulaAttributes: { t: type, si, ref } }) {
-    if (type === "array") return `{=${formula}}`;
-    if (type === "dataTable") return `{data table ${ref}}`;
-    if (type !== "shared") return `=${formula}`;
-    // Only the first cell of a group has the formula. The others move its references.
-    if (formula) shared.set(si, { row, column, formula });
-    const base = shared.get(si);
-    if (!base) return "=?";
-    return `=${moveFormula(base.formula, row - base.row, column - base.column)}`;
-  }
-}
-
-const showText = (raw) => quoteText(decode(raw));
-
-const REFERENCE =
-  /"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|(?<![\w.$])(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3})(?![\w.(!])|(?<![\w.$])(\$?)(\d+):(\$?)(\d+)(?![\w.(!])|(?<![\w.$])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\w.(!])/gi;
-
-function moveFormula(formula, rows, columns) {
-  if (rows === 0 && columns === 0) return formula;
-  const moveRow = (fixed, row) => (fixed ? `$${row}` : wrap(Number(row) + rows, 1_048_576));
-  const moveColumn = (fixed, name) => (fixed ? `$${name}` : columnName(wrap(columnNumber(name) + columns, 16_384)));
-  return formula.replace(REFERENCE, (whole, a, b, c, d, e, f, g, h, i, j, k, l) => {
-    if (b) return `${moveColumn(a, b)}:${moveColumn(c, d)}`;
-    if (f) return `${moveRow(e, f)}:${moveRow(g, h)}`;
-    if (j) return moveColumn(i, j) + moveRow(k, l);
-    return whole;
-  });
-}
-
-// A reference that goes past one edge of the sheet comes back from the other.
-const wrap = (number, size) => ((((number - 1) % size) + size) % size) + 1;
-
-const isTrue = (value) => value === "1" || value === "true";
 
 function* commentLines(zip, sheet) {
   for (const { type, part } of relationships(zip, sheet)) {

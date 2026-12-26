@@ -36,61 +36,83 @@ const COMMANDS = {
   textconv: { files: 1, options: [] },
 };
 
+const OPTIONS = {
+  "dry-run": { type: "boolean" },
+  global: { type: "boolean" },
+  only: { type: "string" },
+  "word-diff": { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+};
+
 // Returns the exit code: 0 if all went well, 1 if the file could not be read and 2 for other problems.
-// For status, 1 means that it is off or needs a new setup. For compare, 1 means that the files are different, as in diff.
+// For status, 1 means that it is off or needs a new setup. For compare, 1 means that the files are different, as in
+// diff.
 export async function main(args, stdout, stderr, folder = process.cwd()) {
-  let values;
-  let positionals;
+  let parsed;
   try {
-    ({ values, positionals } = parseArgs({
-      args,
-      allowPositionals: true,
-      options: {
-        "dry-run": { type: "boolean" },
-        global: { type: "boolean" },
-        only: { type: "string" },
-        "word-diff": { type: "boolean" },
-        help: { type: "boolean", short: "h" },
-      },
-    }));
+    parsed = parseArgs({ args, allowPositionals: true, options: OPTIONS });
   } catch (error) {
     stderr.write(`${error.message}\n`);
     return 2;
   }
 
+  const { values, positionals } = parsed;
   const [command, ...files] = positionals;
   if (values.help || !command) {
     stdout.write(HELP);
     return 0;
   }
-  const expected = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
-  if (!expected || (expected.files ?? files.length) !== files.length || Object.keys(values).some((name) => !expected.options.includes(name))) {
+  if (!isRightUse(command, files, values)) {
     stderr.write(HELP);
     return 2;
   }
 
   try {
-    if (command === "setup") return await setUp(folder, values, stdout);
-    if (command === "remove") return remove(folder, values, stdout);
-    if (command === "status") return showStatus(folder, values, stdout);
-    if (command === "compare") return (await compare(files, { wordDiff: values["word-diff"] }, stdout)) ? 1 : 0;
-    if (command === "mcp") {
-      // Only here, because git runs this program for each file.
-      const { serve } = await import("./mcp.js");
-      await serve(files.length > 0 ? files : [folder], process.stdin, stdout);
-      return 0;
-    }
-    const { text, problem } = await convert(files[0]);
-    if (command === "textconv") {
-      writeAll(1, text);
-      return 0;
-    }
-    stdout.write(text);
-    return problem ? 1 : 0;
+    return await run(command, { files, values, stdout, folder });
   } catch (error) {
     stderr.write(`${explain(error)}\n`);
     return 2;
   }
+}
+
+function isRightUse(command, files, values) {
+  if (!Object.hasOwn(COMMANDS, command)) return false;
+  const expected = COMMANDS[command];
+  const hasRightFiles = expected.files === undefined || expected.files === files.length;
+  return hasRightFiles && Object.keys(values).every((name) => expected.options.includes(name));
+}
+
+async function run(command, { files, values, stdout, folder }) {
+  switch (command) {
+    case "setup":
+      return setUp(folder, values, stdout);
+    case "remove":
+      return remove(folder, values, stdout);
+    case "status":
+      return showStatus(folder, values, stdout);
+    case "compare":
+      return (await compare(files, { wordDiff: values["word-diff"] }, stdout)) ? 1 : 0;
+    case "mcp":
+      return startServer(files.length > 0 ? files : [folder], stdout);
+    case "textconv":
+      writeAll(1, (await convert(files[0])).text);
+      return 0;
+    default:
+      return show(files[0], stdout);
+  }
+}
+
+async function startServer(folders, stdout) {
+  // Only here, because git runs this program for each file.
+  const { serve } = await import("./mcp.js");
+  await serve(folders, process.stdin, stdout);
+  return 0;
+}
+
+async function show(file, stdout) {
+  const { text, problem } = await convert(file);
+  stdout.write(text);
+  return problem ? 1 : 0;
 }
 
 function explain(error) {
@@ -153,25 +175,28 @@ function showStatus(folder, values, stdout) {
     stdout.write(`It is off in ${nameOf(values.global)}. To turn it on, use "${setup}".\n`);
     return 1;
   }
-  const { extensions, only, node, isCurrent } = status;
-  // The same choice as in textconv.sh.
-  const version = readVersion(node);
-  const other = version ? undefined : readVersion("node");
-  const nodeLine = version
-    ? `${node} ${version}`
-    : `${node || "the one of setup"} is not there. ${other ? `It uses "node" instead, ${other}` : "There is no other"}`;
-  const works = isSupported(version ?? other);
+
+  const { extensions, only, isCurrent } = status;
+  const node = describeNode(status.node);
   const setup = `setup${global ? " --global" : ""}${only ? ` --only ${extensions.join(",")}` : ""}`;
-  stdout.write(
-    [
-      `It is on in ${nameOf(global)}, for ${extensions.map((extension) => `*.${extension}`).join(" ")}`,
-      `Program: ${place.program}, ${isCurrent ? "the same as this one" : "not the same version as this one"}`,
-      `Node.js: ${nodeLine}${works ? "" : ". It needs 22.13 or later"}`,
-      ...(isCurrent && works ? [] : [`To update it, use "${setup}" again.`]),
-      "",
-    ].join("\n"),
-  );
-  return isCurrent && works ? 0 : 1;
+  const lines = [
+    `It is on in ${nameOf(global)}, for ${extensions.map((extension) => `*.${extension}`).join(" ")}`,
+    `Program: ${place.program}, ${isCurrent ? "the same as this one" : "not the same version as this one"}`,
+    `Node.js: ${node.text}${node.isGood ? "" : ". It needs 22.13 or later"}`,
+  ];
+  const isReady = isCurrent && node.isGood;
+  if (!isReady) lines.push(`To update it, use "${setup}" again.`);
+  stdout.write(`${lines.join("\n")}\n`);
+  return isReady ? 0 : 1;
+}
+
+// The Node.js that git will use, with the same choice as in textconv.sh.
+function describeNode(node) {
+  const version = readVersion(node);
+  if (version) return { text: `${node} ${version}`, isGood: isSupported(version) };
+  const other = readVersion("node");
+  const instead = other ? `It uses "node" instead, ${other}` : "There is no other";
+  return { text: `${node || "the one of setup"} is not there. ${instead}`, isGood: isSupported(other) };
 }
 
 const readVersion = (node) =>

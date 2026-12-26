@@ -1,13 +1,18 @@
-import { compare, cutByFont, Formatting, LATIN, quote } from "./formatting.js";
+import { compare, cutByFont, Formatting, LATIN, onOff, quote } from "./formatting.js";
 import { Unreadable } from "./limits.js";
 import { child, contents, readOfficeTree } from "./office.js";
-import { paper } from "./paper.js";
+import { marginsText, paper } from "./paper.js";
 import { isSame, list, say, word } from "./phrase.js";
 import { borders, inPoints, isDrawn, isOn, line, nameOfColor, points } from "./word-styles.js";
 
 // The styles that Word puts on its own. Their names are in English in every language.
-const AUTOMATIC =
-  /^(list paragraph|header|footer|(foot|end)note (text|reference)|annotation .*|(followed)?hyperlink|page number|line number|placeholder text|toc heading|balloon text)$/i;
+const AUTOMATIC = new RegExp(
+  `^(${[
+    "list paragraph|header|footer|(foot|end)note (text|reference)|annotation .*|(followed)?hyperlink",
+    "page number|line number|placeholder text|toc heading|balloon text",
+  ].join("|")})$`,
+  "i",
+);
 // Word writes these paragraphs again, with formats of its own.
 const WRITTEN_BY_WORD = /^(toc \d|table of figures|index \d)$/i;
 const HEADING = /^heading [1-9]$/i;
@@ -57,7 +62,6 @@ const PARAGRAPH = {
   pageBreak: [["pageBreak"], ({ pageBreak }) => (pageBreak ? say`page break before` : say`no page break before`)],
   widow: [["widow"], ({ widow }) => (widow ? say`widow control` : say`not widow control`)],
 };
-const onOff = (name, on, off) => [[name], (all) => (all[name] ? on : off)];
 const TEXT = {
   character: [],
   font: [["ascii"], ({ ascii }) => say`font ${ascii}`],
@@ -213,7 +217,8 @@ export class WordFormats {
     if (!this.#runFormats.has(id)) this.#runFormats.set(id, this.#runFormat(properties, base, varies));
     const { isComplex, isSame, ...formats } = this.#runFormats.get(id);
     if (isComplex) return [{ text, format: formats.complex, skip: LATIN }];
-    return cutByFont(text, isSame).map(({ kind, ...piece }) => ({ ...piece, format: kind === "other" ? formats.other : formats.latin }));
+    const formatOf = (kind) => (kind === "other" ? formats.other : formats.latin);
+    return cutByFont(text, isSame).map(({ kind, ...piece }) => ({ ...piece, format: formatOf(kind) }));
   }
 
   // The formats of some words, for each kind of letters.
@@ -230,7 +235,9 @@ export class WordFormats {
       if (name !== undefined && !AUTOMATIC.test(name)) own.character = say`style ${name}`;
       // If the style of these words says it, nobody took a format away.
       const byStyle = swap(named, names);
-      for (const [key, [facts]] of Object.entries(TEXT)) if (facts?.some((fact) => fact in byStyle)) delete says[key];
+      for (const [key, [facts]] of Object.entries(TEXT)) {
+        if (facts?.some((fact) => fact in byStyle)) delete says[key];
+      }
       const content = JSON.stringify([own, says]);
       if (!this.#formats.has(content)) this.#formats.set(content, { own, style: (key) => says[key] });
       return this.#formats.get(content);
@@ -310,7 +317,8 @@ export class WordFormats {
     const first = this.#first;
     this.#first = undefined;
     if (!text || isSame(this.#pages.at(-1)?.text, text)) return;
-    this.#pages.push({ text, line: this.#pages.length > 0 && first ? say`Page from ${quote(first)}: ${text}` : say`Page: ${text}` });
+    const isFirst = this.#pages.length === 0 || !first;
+    this.#pages.push({ text, line: isFirst ? say`Page: ${text}` : say`Page from ${quote(first)}: ${text}` });
   }
 }
 
@@ -440,7 +448,8 @@ function readThemeFonts(root) {
   const scheme = child(child(root, "a:themeElements"), "a:fontScheme");
   for (const [kind, name] of [["major", "a:majorFont"], ["minor", "a:minorFont"]]) {
     const typeface = (tag) => child(child(scheme, name), tag)?.attributes.typeface || undefined;
-    fonts[`${kind}Ascii`] = fonts[`${kind}HAnsi`] = typeface("a:latin");
+    fonts[`${kind}Ascii`] = typeface("a:latin");
+    fonts[`${kind}HAnsi`] = typeface("a:latin");
     fonts[`${kind}EastAsia`] = typeface("a:ea");
     fonts[`${kind}Bidi`] = typeface("a:cs");
   }
@@ -453,7 +462,8 @@ function readIndents(root) {
   const indents = new Map();
   const read = (number, levels) => {
     for (const level of levels) {
-      if (level.name === "w:lvl") indents.set(`${number} ${level.attributes["w:ilvl"]}`, readIndent(child(child(level, "w:pPr"), "w:ind")));
+      if (level.name !== "w:lvl") continue;
+      indents.set(`${number} ${level.attributes["w:ilvl"]}`, readIndent(child(child(level, "w:pPr"), "w:ind")));
     }
   };
   for (const { name, attributes, children } of root.children) {
@@ -463,7 +473,9 @@ function readIndents(root) {
     if (item.name !== "w:num") continue;
     const number = item.attributes["w:numId"];
     read(number, kinds.get(valueOf(item, "w:abstractNumId")) ?? []);
-    for (const change of item.children) if (change.name === "w:lvlOverride") read(number, change.children);
+    for (const change of item.children) {
+      if (change.name === "w:lvlOverride") read(number, change.children);
+    }
   }
   return indents;
 }
@@ -487,9 +499,7 @@ function pageText(section) {
   const margins = attributes("w:pgMar");
   const of = (side) => centimeters(margins[`w:${side}`] ?? "0");
   if (margins["w:top"] !== undefined) {
-    const sides = ["top", "bottom", "left", "right"].map((side) => [side, of(side)]);
-    const isEqual = sides.every(([, size]) => size === sides[0][1]);
-    texts.push(isEqual ? say`margins ${sides[0][1]} cm` : say`margins ${list(sides.map(([side, size]) => say`${word(side)} ${size} cm`))}`);
+    texts.push(marginsText(of));
     if (of("gutter")) texts.push(say`gutter ${of("gutter")} cm`);
     texts.push(say`header ${of("header")} cm`, say`footer ${of("footer")} cm`);
   }

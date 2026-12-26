@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { openFolders } from "../src/mcp-folders.js";
+import { Folders } from "../src/mcp-folders.js";
 import { makeTools } from "../src/mcp-tools.js";
 
 // What a release publishes cannot be changed later. mcp/bundle.spec.js starts the server as the manifest says.
@@ -24,7 +24,7 @@ test("the files of a release agree", async () => {
   assert.ok(server.description.length <= 100);
   assert.equal(server.repository.url, REPOSITORY);
   assert.equal(bundle.identifier, `${REPOSITORY}/releases/download/v${version}/${name}.mcpb`);
-  const { list } = await makeTools(openFolders([ROOT]));
+  const { list } = await makeTools(new Folders([ROOT]));
   assert.deepEqual(manifest.tools.map((tool) => tool.name), list.map((tool) => tool.name));
 });
 

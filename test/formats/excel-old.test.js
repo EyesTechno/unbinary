@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contentOf, convertBytes, makeOle, makeProperties } from "../helpers.js";
+import { contentOf, convertBytes, makeOle, makeProperties, placesOf } from "../helpers.js";
 
 const u16 = (...values) => Buffer.from(values.flatMap((value) => [value & 255, (value >> 8) & 255]));
 const u32 = (value) => u16(value & 0xffff, value >>> 16);
@@ -23,9 +23,9 @@ const wide = (value) => Buffer.concat([[1], Buffer.from(value, "utf16le")].map((
 function workbook(globals, sheets) {
   const lists = sheets.map(({ name, state = 0, kind = 0 }) => (at) => record(0x85, u32(at), [state, kind, name.length], letters(name)));
   const size = [start(5), ...globals, ...lists.map((make) => make(0)), END].reduce((sum, part) => sum + part.length, 0);
-  let at = size;
   const parts = sheets.map(({ records }) => Buffer.concat([start(0x10), ...records, END]));
-  const listed = lists.map((make, index) => make((at += parts[index].length) - parts[index].length));
+  const places = placesOf(parts, size);
+  const listed = lists.map((make, index) => make(places[index]));
   return Buffer.concat([start(5), ...globals, ...listed, END, ...parts]);
 }
 const makeExcel = (globals, sheets, others = {}) => makeOle({ Workbook: workbook(globals, sheets), ...others });

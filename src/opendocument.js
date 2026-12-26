@@ -39,6 +39,8 @@ const SKIP = new Set([
   "text:user-index-source",
 ]);
 const PARAGRAPHS = new Set(["text:p", "text:h"]);
+const SYMBOLS = { "text:tab": "\t", "text:line-break": "\n" };
+const MOST_SPACES = 100_000;
 const EMBEDDED = new Set(["draw:image", "draw:object", "draw:object-ole", "draw:plugin"]);
 
 export const readTree = (zip, part) => readXmlTree(zip.read(part), PREFIXES);
@@ -217,36 +219,23 @@ export class Reader {
   }
 
   #piece(item, boxes, add, read) {
-    const addFixed = (text) => {
-      add(text);
-      this.#ignoreSpace = false;
-    };
     const { name, attributes, children } = item;
     const change = attributes["text:change-id"];
-    const symbol = { "text:tab": "\t", "text:line-break": "\n" }[name];
-    if (symbol) addFixed(symbol);
-    else if (Object.hasOwn(this.#fields, name) && attributes["text:fixed"] !== "true") addFixed(this.#fields[name]);
-    else if (name === "text:s") {
-      const count = Math.floor(Number(attributes["text:c"] ?? 1)) || 0;
-      if (count > 100_000) throw new Unreadable("it has too much text");
-      addFixed(" ".repeat(Math.max(0, count)));
+    const text = this.#ownText(item);
+    if (text !== undefined) {
+      add(text);
+      this.#ignoreSpace = false;
     } else if (name === "text:change-start") {
       if (this.#kinds.get(change) === "text:insertion") this.#inserted.add(change);
     } else if (name === "text:change-end") this.#inserted.delete(change);
     else if (name === "text:change") add(this.#deletion(change), false);
-    else if (name === "text:note") {
-      const kind = attributes["text:note-class"] === "endnote" ? "endnote" : "footnote";
-      addFixed(`[${kind}: ${this.#joined(item)}]`);
-    } else if (name === "office:annotation") {
-      const author = child(item, "dc:creator")?.children.join("") ?? "";
-      addFixed(`[comment ${author}: ${this.#joined(item)}]`);
-    } else if (name === "text:a" || name === "draw:a") {
+    else if (name === "text:a" || name === "draw:a") {
       const url = attributes["xlink:href"] ?? "";
       // The others go to a place in the same document.
       if (url === "" || url.startsWith("#")) read(children);
       else {
-        const text = this.#inline(children, boxes);
-        if (text) add(`[${text}](${url})`, false);
+        const link = this.#inline(children, boxes);
+        if (link) add(`[${link}](${url})`, false);
       }
     } else if (name === "draw:frame") {
       // Each one is the same content, for programs that cannot show the one before.
@@ -257,10 +246,34 @@ export class Reader {
       // Every shape has a paragraph, even if nobody wrote in it.
       if (lines.some((line) => line.trim())) boxes.push(...lines);
     } else {
-      if (EMBEDDED.has(name) && attributes["xlink:href"]) addFixed(`[${attributes["xlink:href"].replace(/^\.\//, "")}]`);
+      if (EMBEDDED.has(name) && attributes["xlink:href"]) {
+        add(`[${attributes["xlink:href"].replace(/^\.\//, "")}]`);
+        this.#ignoreSpace = false;
+      }
       // The rest of a drawing is only shapes and the text in them.
       read(name.startsWith("draw:") ? children.filter((part) => part.name) : children);
     }
+  }
+
+  // The text of what has one of its own, such as a tab, a field or a note. The spaces in it are always shown.
+  #ownText(item) {
+    const { name, attributes } = item;
+    if (Object.hasOwn(SYMBOLS, name)) return SYMBOLS[name];
+    if (Object.hasOwn(this.#fields, name) && attributes["text:fixed"] !== "true") return this.#fields[name];
+    if (name === "text:s") {
+      const count = Math.floor(Number(attributes["text:c"] ?? 1)) || 0;
+      if (count > MOST_SPACES) throw new Unreadable("it has too much text");
+      return " ".repeat(Math.max(0, count));
+    }
+    if (name === "text:note") {
+      const kind = attributes["text:note-class"] === "endnote" ? "endnote" : "footnote";
+      return `[${kind}: ${this.#joined(item)}]`;
+    }
+    if (name === "office:annotation") {
+      const author = child(item, "dc:creator")?.children.join("") ?? "";
+      return `[comment ${author}: ${this.#joined(item)}]`;
+    }
+    return undefined;
   }
 
   #joined(element) {
@@ -287,10 +300,12 @@ export class Reader {
   }
 }
 
+const TABLE_GROUP = /^table:table-(header-)?(rows|columns|row-group|column-group)$/;
+
 // Rows and cells can be in groups, but the ones of a table inside a cell are not of this one.
 export function* tableItems(element, ...wanted) {
   for (const item of element.children) {
     if (wanted.includes(item.name)) yield item;
-    else if (/^table:table-(header-)?(rows|columns|row-group|column-group)$/.test(item.name)) yield* tableItems(item, ...wanted);
+    else if (TABLE_GROUP.test(item.name)) yield* tableItems(item, ...wanted);
   }
 }

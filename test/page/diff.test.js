@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findChanges, markWords, pairLines } from "../../page/diff.js";
+import { makeRandom } from "../helpers.js";
 
-let seed = 5;
-const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
+const random = makeRandom(5);
 const randomLines = (kinds) => Array.from({ length: random(14) }, () => ["", "== x", "a", "b", "c", "d"][random(kinds)]);
 
 // Makes the new list from the old one and the changes, and fails if something that they call equal is not.

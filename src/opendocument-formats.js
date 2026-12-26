@@ -1,16 +1,15 @@
-import { compare, Formatting, LARGEST_WITH_FORMATS, TOO_LARGE } from "./formatting.js";
+import { compare, Formatting, LARGEST_WITH_FORMATS, onOff, TOO_LARGE } from "./formatting.js";
 import { child } from "./office.js";
 import { readTree } from "./opendocument.js";
-import { paper } from "./paper.js";
+import { marginsText, paper } from "./paper.js";
 import { isSame, list, say, word } from "./phrase.js";
 
-const onOff = (name, on, off) => [[name], (all) => (all[name] ? on : off)];
 const PARAGRAPH = {
   table: [],
   cell: [],
   shape: [],
   style: [],
-  align: [["align"], ({ align, rtl }) => say`align ${word({ start: rtl ? "right" : "left", end: rtl ? "left" : "right" }[align] ?? align)}`],
+  align: [["align"], ({ align, rtl }) => say`align ${word(sideOf(align, rtl))}`],
   rtl: [["rtl"], ({ rtl }) => (rtl ? say`right to left` : say`left to right`)],
   left: [["left"], ({ left }) => say`indent left ${left}`],
   right: [["right"], ({ right }) => say`indent right ${right}`],
@@ -23,8 +22,14 @@ const PARAGRAPH = {
   tabs: [["tabs"], ({ tabs }) => tabs],
   next: [["next"], ({ next }) => (next ? say`keep with next` : say`not keep with next`)],
   together: [["together"], ({ together }) => (together ? say`keep lines together` : say`not keep lines together`)],
-  breakBefore: [["breakBefore"], ({ breakBefore }) => (breakBefore === "no" ? say`no break before` : say`${word(breakBefore)} break before`)],
-  breakAfter: [["breakAfter"], ({ breakAfter }) => (breakAfter === "no" ? say`no break after` : say`${word(breakAfter)} break after`)],
+  breakBefore: [
+    ["breakBefore"],
+    ({ breakBefore: kind }) => (kind === "no" ? say`no break before` : say`${word(kind)} break before`),
+  ],
+  breakAfter: [
+    ["breakAfter"],
+    ({ breakAfter: kind }) => (kind === "no" ? say`no break after` : say`${word(kind)} break after`),
+  ],
 };
 const TEXT = {
   character: [],
@@ -52,6 +57,13 @@ const DEFAULTS = {
   color: "000000", highlight: "none", caps: "none", "small caps": false, hidden: false, spacing: "0 pt", scale: "100%", outline: false, shadow: false,
 };
 
+// "start" and "end" depend on the direction of the text.
+function sideOf(align, isRightToLeft) {
+  if (align === "start") return isRightToLeft ? "right" : "left";
+  if (align === "end") return isRightToLeft ? "left" : "right";
+  return align;
+}
+
 // The scripts of Asia and the ones such as Arabic have their own font, size, bold and italic.
 const SCRIPTS = { latin: "", asian: "-asian", complex: "-complex" };
 const ASIAN = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef\ud840-\ud8bf]/;
@@ -60,11 +72,19 @@ const ANY = /[\s\p{P}\p{S}\p{N}\ud83c-\ud83e\ufe00-\ufe0f]/u;
 
 const NORMAL = /^(standard|normal|default paragraph style)$/i;
 // The styles that the program puts on its own.
-const AUTOMATIC =
-  /^(heading.*|header.*|footer.*|footnote.*|endnote.*|list.*|numbering.*|bullet.*|table contents|table heading|frame contents|contents.*|index.*|internet link|visited internet link|page number|line numbering|placeholder|default paragraph font|ww.*)$/i;
+const AUTOMATIC = new RegExp(
+  `^(${[
+    "heading.*|header.*|footer.*|footnote.*|endnote.*|list.*|numbering.*|bullet.*|contents.*|index.*|ww.*",
+    "table contents|table heading|frame contents|internet link|visited internet link|page number|line numbering",
+    "placeholder|default paragraph font",
+  ].join("|")})$`,
+  "i",
+);
 // The program writes these again, with formats of its own.
 const WRITTEN_BY_PROGRAM = new Set(
-  ["table-of-content", "alphabetical-index", "illustration-index", "table-index", "object-index", "user-index", "bibliography"].map((name) => `text:${name}`),
+  ["table-of-content", "alphabetical-index", "illustration-index", "table-index", "object-index", "user-index"]
+    .concat("bibliography")
+    .map((name) => `text:${name}`),
 );
 const SKIP = new Set([
   "dc:creator", "dc:date", "office:annotation", "officeooo:annotation", "office:binary-data", "office:event-listeners", "office:forms", "svg:desc",
@@ -73,6 +93,9 @@ const SKIP = new Set([
 const BLOCKS = new Set(["text:p", "text:h", "text:list", "table:table"]);
 const SIGNS = { "text:tab": " ", "text:line-break": " ", "text:s": " " };
 const NUMBERS = { "text:page-number": "[number]", "text:page-count": "[number]" };
+
+// What the places of a slide are for.
+const SHAPES = { title: say`titles`, outline: say`the text of slides`, subtitle: say`the text of slides` };
 
 // The formats that are not in a style, and the size and margins of the pages.
 export class OpenDocumentFormats {
@@ -101,21 +124,23 @@ export class OpenDocumentFormats {
     for (const item of child(styles, "office:styles")?.children ?? []) {
       const family = item.attributes?.["style:family"];
       if (item.name === "style:default-style") this.#defaults.set(family, readStyle(item, fonts, true));
-      if (item.name === "style:style") this.#named.set(`${family} ${item.attributes["style:name"]}`, readStyle(item, fonts, true));
+      if (item.name === "style:style") this.#named.set(keyOf(item), readStyle(item, fonts, true));
     }
-    const automatic = (root) => {
-      const found = new Map();
-      for (const item of child(root, "office:automatic-styles")?.children ?? []) {
-        if (item.name === "style:style") found.set(`${item.attributes["style:family"]} ${item.attributes["style:name"]}`, readStyle(item, fonts, false));
-        if (item.name === "style:page-layout") this.#layouts.set(item.attributes["style:name"], item);
-      }
-      return found;
-    };
-    this.#inStyles = automatic(styles);
-    this.#automatic = automatic(content);
+    this.#inStyles = this.#readAutomatic(styles, fonts);
+    this.#automatic = this.#readAutomatic(content, fonts);
     for (const item of child(styles, "office:master-styles")?.children ?? []) {
       if (item.name === "style:master-page") this.#masters.set(item.attributes["style:name"], item);
     }
+  }
+
+  // The styles without a name that a person sees, for formats that are not in the others.
+  #readAutomatic(root, fonts) {
+    const found = new Map();
+    for (const item of child(root, "office:automatic-styles")?.children ?? []) {
+      if (item.name === "style:style") found.set(keyOf(item), readStyle(item, fonts, false));
+      if (item.name === "style:page-layout") this.#layouts.set(item.attributes["style:name"], item);
+    }
+    return found;
   }
 
   // The body of a document, with the headers and footers of its pages.
@@ -131,7 +156,8 @@ export class OpenDocumentFormats {
     this.#automatic = this.#inStyles;
     for (const page of this.#masters.values()) {
       for (const item of page.children) {
-        if (!/^style:(header|footer)(-left|-first)?$/.test(item.name) || item.attributes["style:display"] === "false") continue;
+        const isShown = /^style:(header|footer)(-left|-first)?$/.test(item.name);
+        if (!isShown || item.attributes["style:display"] === "false") continue;
         this.#blocks(item, {});
         this.#found.end();
       }
@@ -141,13 +167,17 @@ export class OpenDocumentFormats {
   // The formats of the text of a document, as lines.
   lines() {
     if (this.#isTooLarge) return [TOO_LARGE];
-    const pages = [...this.#pages].filter((name) => this.#masters.has(name)).flatMap((name) => {
-      const master = this.#masters.get(name);
-      const text = pageText(this.#layouts.get(master.attributes["style:page-layout-name"]));
+    const masters = [...this.#pages].flatMap((name) => this.#masters.get(name) ?? []);
+    const pages = masters.flatMap((master) => {
+      const text = pageText(this.#layoutOf(master));
       return text ? { name: nameOf(master.attributes), text } : [];
     });
     const shown = pages.map(({ name, text }) => (pages.length === 1 ? say`Page: ${text}` : say`Page (${name}): ${text}`));
     return [...shown, ...this.#found.sections().flatMap(({ lines }) => lines)];
+  }
+
+  #layoutOf(master) {
+    return this.#layouts.get(master?.attributes["style:page-layout-name"]);
   }
 
   // A slide or a page of a drawing. `title` is the one of the section with its formats.
@@ -165,12 +195,14 @@ export class OpenDocumentFormats {
     const [usual, ...pages] = this.#found.sections();
     const sizes = new Set();
     for (const name of this.#pages) {
-      const { "fo:page-width": width, "fo:page-height": height } = sizeOf(this.#layouts.get(this.#masters.get(name)?.attributes["style:page-layout-name"]));
+      const properties = child(this.#layoutOf(this.#masters.get(name)), "style:page-layout-properties");
+      const { "fo:page-width": width, "fo:page-height": height } = properties?.attributes ?? {};
       if (width && height) sizes.add(`${centimeters(width)} × ${centimeters(height)} cm`);
     }
-    const size = sizes.size > 0 ? [what === "slides" ? say`Size of the slides: ${list([...sizes])}` : say`Size of the pages: ${list([...sizes])}`] : [];
+    const all = list([...sizes]);
+    const size = what === "slides" ? say`Size of the slides: ${all}` : say`Size of the pages: ${all}`;
     return [
-      { title: "Formats", lines: [...size, ...usual.lines] },
+      { title: "Formats", lines: [...(sizes.size > 0 ? [size] : []), ...usual.lines] },
       ...pages.map(({ title: { title, background }, lines }) => ({ title, lines: [...background, ...lines] })),
     ];
   }
@@ -194,19 +226,23 @@ export class OpenDocumentFormats {
   #shapes(element) {
     for (const item of element.children) {
       if (item.name === "draw:g") this.#shapes(item);
-      else if (item.name?.startsWith("draw:") && item.attributes["presentation:placeholder"] !== "true") this.#shape(item);
+      else if (item.name?.startsWith("draw:")) this.#shape(item);
     }
   }
 
   #shape(shape) {
-    const { attributes } = shape;
-    const isPlace = attributes["presentation:style-name"] !== undefined;
-    const styles = this.#find(isPlace ? "presentation" : "graphic", attributes["presentation:style-name"] ?? attributes["draw:style-name"]);
-    const text = attributes["draw:text-style-name"];
-    this.#blocks({ children: [shape] }, {
-      shape: { styles, text: text === undefined ? [] : this.#find("paragraph", text) },
-      group: { title: say`titles`, outline: say`the text of slides`, subtitle: say`the text of slides` }[attributes["presentation:class"]] ?? say`text boxes`,
-    });
+    const {
+      "presentation:placeholder": isEmpty,
+      "presentation:style-name": placeStyle,
+      "draw:style-name": ownStyle,
+      "draw:text-style-name": textStyle,
+      "presentation:class": kind,
+    } = shape.attributes;
+    if (isEmpty === "true") return;
+    const styles = placeStyle === undefined ? this.#find("graphic", ownStyle) : this.#find("presentation", placeStyle);
+    const text = textStyle === undefined ? [] : this.#find("paragraph", textStyle);
+    const group = SHAPES[kind] ?? say`text boxes`;
+    this.#blocks({ children: [shape] }, { shape: { styles, text }, group });
   }
 
   // The style with this name and the ones it is based on, from the first to the last. The limit is for loops.
@@ -224,35 +260,35 @@ export class OpenDocumentFormats {
   #base({ shape, level = 0 }, name) {
     const id = `${this.#idOf(shape)} ${level} ${name} ${this.#automatic === this.#inStyles}`;
     if (this.#bases.has(id)) return this.#bases.get(id);
-    const layers = [];
-    if (shape) {
-      layers.push(this.#defaults.get("graphic"));
-      for (const style of shape.styles) {
-        // Each level of the text of a slide has its own style.
-        const ofLevel = level > 1 && /outline1$/.test(style.name) ? this.#find("presentation", style.name.replace(/1$/, Math.min(9, level))) : [];
-        layers.push(style, ...ofLevel);
-      }
-      layers.push(...shape.text);
-    } else layers.push(this.#defaults.get("paragraph"));
     const styles = this.#find("paragraph", name);
-    layers.push(...styles);
-    const base = this.#over({ named: { paragraph: DEFAULTS, text: sameFor(DEFAULTS) }, all: { paragraph: DEFAULTS, text: sameFor(DEFAULTS) } }, layers);
+    const before = shape ? this.#stylesOf(shape, level) : [this.#defaults.get("paragraph")];
+    const start = { paragraph: DEFAULTS, text: sameFor(DEFAULTS) };
+    const base = this.#over({ named: start, all: start }, [...before, ...styles]);
     base.style = styles.findLast(({ isNamed }) => isNamed);
     base.master = styles.at(-1)?.master;
     this.#bases.set(id, base);
     return base;
   }
 
-  #over({ named, all }, layers) {
-    const [before, after] = [{ ...named }, { ...all }];
-    for (const layer of layers) {
-      if (!layer) continue;
-      for (const facts of layer.isNamed ? [before, after] : [after]) {
-        facts.paragraph = { ...facts.paragraph, ...layer.paragraph };
-        facts.text = Object.fromEntries(Object.keys(SCRIPTS).map((script) => [script, withSize(facts.text[script], layer.text[script])]));
-      }
+  // The styles that the text of a shape takes from it.
+  #stylesOf({ styles, text }, level) {
+    const found = [this.#defaults.get("graphic")];
+    for (const style of styles) {
+      found.push(style);
+      // Each level of the text of a slide has its own style.
+      const hasLevels = level > 1 && /outline1$/.test(style.name);
+      if (hasLevels) found.push(...this.#find("presentation", style.name.replace(/1$/, Math.min(9, level))));
     }
-    return { named: before, all: after };
+    return [...found, ...text];
+  }
+
+  // What some styles say over what was there before: the ones with a name, and all of them.
+  #over({ named, all }, styles) {
+    const known = styles.filter(Boolean);
+    return {
+      named: known.filter(({ isNamed }) => isNamed).reduce(withStyle, named),
+      all: known.reduce(withStyle, all),
+    };
   }
 
   #paragraph(element, context) {
@@ -261,8 +297,7 @@ export class OpenDocumentFormats {
     const pieces = [];
     const boxes = [];
     this.#inline(element, base, pieces, boxes);
-    if (this.#masters.has(base.master)) this.#pages.add(base.master);
-    else if (this.#pages.size === 0) this.#pages.add(this.#masters.has("Standard") ? "Standard" : this.#masters.keys().next().value);
+    this.#addPage(base.master);
 
     const { own, says } = compare(PARAGRAPH, base.named.paragraph, base.all.paragraph, base.all.paragraph);
     const name = base.style?.title ?? "Standard";
@@ -276,15 +311,22 @@ export class OpenDocumentFormats {
       says.style = say`style ${name}`;
     }
     const isAutomatic = context.shape || AUTOMATIC.test(name) || element.name === "text:h";
-    const group = context.group ?? name;
     this.#found.add({
-      group: !context.isTable ? group : context.group ? say`tables` : say`${name} (tables)`,
+      group: context.isTable ? tablesOf(context, name) : (context.group ?? name),
       own,
       style: (key) => says[key],
       skip: isAutomatic ? new Set(["style"]) : undefined,
       pieces,
     });
     for (const box of boxes) this.#blocks({ children: [box] }, context.shape ? context : {});
+  }
+
+  // The kind of page that starts in a paragraph. The first ones can be of the usual one, without saying it.
+  #addPage(name) {
+    if (this.#masters.has(name)) this.#pages.add(name);
+    else if (this.#pages.size === 0) {
+      this.#pages.add(this.#masters.has("Standard") ? "Standard" : this.#masters.keys().next().value);
+    }
   }
 
   // The text with its formats, and the paragraphs, lists and tables inside it, which go after this one.
@@ -296,8 +338,8 @@ export class OpenDocumentFormats {
       else if (this.#fields[name] && attributes["text:fixed"] !== "true") this.#add(this.#fields[name], base, pieces);
       else if (BLOCKS.has(name)) boxes.push(item);
       else if (!SKIP.has(name) && !WRITTEN_BY_PROGRAM.has(name)) {
-        const style = attributes["text:style-name"];
-        this.#inline(item, (name === "text:span" || name === "text:a") && style !== undefined ? this.#words(base, style) : base, pieces, boxes);
+        const style = name === "text:span" || name === "text:a" ? attributes["text:style-name"] : undefined;
+        this.#inline(item, style === undefined ? base : this.#words(base, style), pieces, boxes);
       }
     }
   }
@@ -338,23 +380,40 @@ export class OpenDocumentFormats {
   }
 }
 
+const tablesOf = ({ group }, name) => (group ? say`tables` : say`${name} (tables)`);
+
+// The name of a style is only its own among the ones for the same kind of thing.
+const keyOf = ({ attributes }) => `${attributes["style:family"]} ${attributes["style:name"]}`;
+
 const sameFor = (facts) => ({ latin: facts, asian: facts, complex: facts });
+
+const withStyle = (before, { paragraph, text }) => ({
+  paragraph: { ...before.paragraph, ...paragraph },
+  text: Object.fromEntries(Object.keys(SCRIPTS).map((script) => [script, withSize(before.text[script], text[script])])),
+});
 
 // A size can be a part of the one of the style before.
 function withSize(before, after) {
   const facts = { ...before, ...after };
-  if (after.size?.endsWith("%")) facts.size = `${Number(((Number.parseFloat(before.size) * Number.parseFloat(after.size)) / 100).toFixed(1))} pt`;
+  if (after.size?.endsWith("%")) {
+    const size = (Number.parseFloat(before.size) * Number.parseFloat(after.size)) / 100;
+    facts.size = `${Number(size.toFixed(1))} pt`;
+  }
   return facts;
 }
 
 // "Text_20_body" is "Text body".
-const nameOf = (attributes) =>
-  attributes["style:display-name"] ?? (attributes["style:name"] ?? "").replace(/_([0-9a-f]{2})_/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)));
+function nameOf({ "style:name": name = "", "style:display-name": shown }) {
+  const letterOf = (_, code) => String.fromCharCode(Number.parseInt(code, 16));
+  return shown ?? name.replace(/_([0-9a-f]{2})_/gi, letterOf);
+}
 
 function fontsOf(root) {
   const found = [];
   for (const { name, attributes } of child(root, "office:font-face-decls")?.children ?? []) {
-    if (name === "style:font-face") found.push([attributes["style:name"], family(attributes["svg:font-family"] ?? attributes["style:name"])]);
+    if (name !== "style:font-face") continue;
+    const own = attributes["style:name"];
+    found.push([own, family(attributes["svg:font-family"] ?? own)]);
   }
   return found;
 }
@@ -365,6 +424,7 @@ function readStyle(item, fonts, isNamed) {
   const { attributes } = item;
   const properties = (name) => child(item, `style:${name}-properties`);
   const text = properties("text");
+  const textFor = ([script, ending]) => [script, readText(text, fonts, ending)];
   return {
     name: attributes["style:name"] ?? "",
     title: nameOf(attributes),
@@ -372,7 +432,7 @@ function readStyle(item, fonts, isNamed) {
     master: attributes["style:master-page-name"] || undefined,
     isNamed,
     paragraph: { ...readParagraph(properties("paragraph")), ...readCell(properties("table-cell")) },
-    text: Object.fromEntries(Object.entries(SCRIPTS).map(([script, ending]) => [script, readText(text, fonts, ending)])),
+    text: Object.fromEntries(Object.entries(SCRIPTS).map(textFor)),
     shape: readShape(properties("graphic") ?? properties("drawing-page")),
   };
 }
@@ -392,13 +452,22 @@ const centimeters = (text) => {
   return size === undefined ? text : round(size, 2);
 };
 const length = (text) => (/%$/.test(text) || inCentimeters(text) === undefined ? text : `${centimeters(text)} cm`);
-const points = (text) => (inCentimeters(text) === undefined ? text : `${round((inCentimeters(text) * 72) / 2.54, 1)} pt`);
+const points = (text) => {
+  const size = inCentimeters(text);
+  return size === undefined ? text : `${round((size * 72) / 2.54, 1)} pt`;
+};
 const color = (text) => (text === "transparent" ? "none" : text.replace(/^#/, "").toUpperCase());
 
 // "0.06pt solid #000000", which can also be in centimeters.
 function border(text) {
   if (text === "none" || text === "hidden") return "none";
-  return list(text.trim().split(/\s+/).map((part) => (part.startsWith("#") ? color(part) : /^[a-z]+$/.test(part) ? word(part) : points(part))), " ");
+  const parts = text.trim().split(/\s+/);
+  return list(parts.map(borderPart), " ");
+}
+
+function borderPart(part) {
+  if (part.startsWith("#")) return color(part);
+  return /^[a-z]+$/.test(part) ? word(part) : points(part);
 }
 
 function bordersText({ top, bottom, borderLeft: left, borderRight: right }) {
@@ -408,7 +477,10 @@ function bordersText({ top, bottom, borderLeft: left, borderRight: right }) {
   return list(sides.map(([side, text]) => say`border ${word(side)} ${text}`));
 }
 
-const strikeText = (strike, type) => (strike === "none" ? say`not strikethrough` : type === "double" ? say`double strikethrough` : say`strikethrough`);
+function strikeText(strike, type) {
+  if (strike === "none") return say`not strikethrough`;
+  return type === "double" ? say`double strikethrough` : say`strikethrough`;
+}
 
 function readCell(properties) {
   const fill = properties?.attributes["fo:background-color"];
@@ -423,28 +495,30 @@ function readShape(properties) {
 // What a shape or a slide has behind its text. Programs also write the color if they do not use it.
 function fillText(styles) {
   const { kind = "none", color: fill = "729FCF" } = Object.assign({}, ...styles.map(({ shape }) => shape));
-  return { none: undefined, solid: say`fill ${fill}`, bitmap: say`fill image` }[kind] ?? (kind === "none" ? undefined : say`fill ${word(kind)}`);
+  if (kind === "none") return undefined;
+  if (kind === "solid") return say`fill ${fill}`;
+  return kind === "bitmap" ? say`fill image` : say`fill ${word(kind)}`;
 }
+
+// The side of each fact.
+const MARGINS = { before: "top", after: "bottom", left: "left", right: "right" };
+const BORDERS = { top: "top", bottom: "bottom", borderLeft: "left", borderRight: "right" };
 
 function readParagraph(element) {
   const facts = {};
   if (!element) return facts;
-  const { attributes } = element;
-  const set = (name, key, read) => {
-    if (attributes[key] !== undefined) facts[name] = read(attributes[key]);
-  };
-  set("align", "fo:text-align", (value) => ({ left: "start", right: "end" })[value] ?? value);
+  const set = setter(facts, element);
   set("rtl", "style:writing-mode", (value) => /^rl/.test(value));
-  if (facts.rtl && /^(left|right)$/.test(attributes["fo:text-align"])) facts.align = attributes["fo:text-align"] === "left" ? "end" : "start";
-  for (const [name, side] of [["before", "top"], ["after", "bottom"], ["left", "left"], ["right", "right"]]) {
+  set("align", "fo:text-align", (value) => endOf(value, facts.rtl));
+  for (const [name, side] of Object.entries(MARGINS)) {
     set(name, "fo:margin", length);
     set(name, `fo:margin-${side}`, length);
   }
   set("first", "fo:text-indent", length);
-  set("line", "fo:line-height", (value) => (value === "normal" ? "1" : value.endsWith("%") ? `${round(Number.parseFloat(value) / 100, 2)}` : say`exactly ${length(value)}`));
+  set("line", "fo:line-height", lineHeight);
   set("line", "style:line-height-at-least", (value) => say`at least ${length(value)}`);
   set("line", "style:line-spacing", (value) => say`spacing ${length(value)}`);
-  for (const [name, side] of [["top", "top"], ["bottom", "bottom"], ["borderLeft", "left"], ["borderRight", "right"]]) {
+  for (const [name, side] of Object.entries(BORDERS)) {
     set(name, "fo:border", border);
     set(name, `fo:border-${side}`, border);
   }
@@ -454,23 +528,41 @@ function readParagraph(element) {
   set("breakBefore", "fo:break-before", (value) => (value === "auto" ? "no" : value));
   set("breakAfter", "fo:break-after", (value) => (value === "auto" ? "no" : value));
   const tabs = child(element, "style:tab-stops")?.children.filter(({ name }) => name === "style:tab-stop");
-  if (tabs) {
-    const texts = tabs.map((tab) => {
-      const { "style:type": type = "left", "style:position": at = "" } = tab.attributes;
-      return type === "left" ? say`tab at ${length(at)}` : say`${word(type)} tab at ${length(at)}`;
-    });
-    facts.tabs = list(texts) || say`no tabs`;
-  }
+  if (tabs) facts.tabs = list(tabs.map(tabStop)) || say`no tabs`;
   return facts;
 }
+
+// Returns a function that adds a fact if the element has an attribute.
+function setter(facts, { attributes }) {
+  return (name, key, read) => {
+    if (attributes[key] !== undefined) facts[name] = read(attributes[key]);
+  };
+}
+
+// The side of an alignment, as the start or the end of the lines.
+function endOf(align, isRightToLeft) {
+  if (align === "left") return isRightToLeft ? "end" : "start";
+  if (align === "right") return isRightToLeft ? "start" : "end";
+  return align;
+}
+
+function lineHeight(value) {
+  if (value === "normal") return "1";
+  return value.endsWith("%") ? `${round(Number.parseFloat(value) / 100, 2)}` : say`exactly ${length(value)}`;
+}
+
+function tabStop({ attributes }) {
+  const { "style:type": type = "left", "style:position": at = "" } = attributes;
+  return type === "left" ? say`tab at ${length(at)}` : say`${word(type)} tab at ${length(at)}`;
+}
+
+const CAPS = { uppercase: say`all caps`, capitalize: say`capitalized` };
 
 function readText(element, fonts, ending) {
   const facts = {};
   if (!element) return facts;
   const { attributes } = element;
-  const set = (name, key, read) => {
-    if (attributes[key] !== undefined) facts[name] = read(attributes[key]);
-  };
+  const set = setter(facts, element);
   // The ones of other scripts have the same name with another prefix.
   const own = (name) => (ending ? `style:${name}${ending}` : `fo:${name}`);
   set("font", own("font-family"), family);
@@ -478,23 +570,15 @@ function readText(element, fonts, ending) {
   set("size", own("font-size"), (value) => (value.endsWith("%") ? value : points(value)));
   set("bold", own("font-weight"), (value) => value === "bold" || Number(value) >= 600);
   set("italic", own("font-style"), (value) => value !== "normal");
-  const { "style:text-underline-type": type, "style:text-underline-width": width } = attributes;
-  set("underline", "style:text-underline-style", (value) => {
-    if (value === "none") return value;
-    const kinds = [width === "bold" ? "thick" : "", type === "double" ? "double" : "", value === "solid" ? "" : value].filter(Boolean);
-    return list(kinds.map(word), " ") || word("single");
-  });
+  set("underline", "style:text-underline-style", (style) => underlineText(style, attributes));
   set("strike", "style:text-line-through-style", (value) => (value === "none" ? "none" : "line"));
   set("strikeType", "style:text-line-through-type", (value) => (value === "double" ? "double" : "single"));
-  set("script", "style:text-position", (value) => {
-    const height = Number.parseFloat(value);
-    return value.startsWith("super") || height > 0 ? say`superscript` : value.startsWith("sub") || height < 0 ? say`subscript` : "none";
-  });
+  set("script", "style:text-position", scriptText);
   set("color", "fo:color", color);
   // Black, unless the background is dark.
   if (attributes["style:use-window-font-color"] === "true") facts.color = "000000";
   set("highlight", "fo:background-color", color);
-  set("caps", "fo:text-transform", (value) => (value === "none" ? value : ({ uppercase: say`all caps`, capitalize: say`capitalized` }[value] ?? word(value))));
+  set("caps", "fo:text-transform", (value) => (value === "none" ? value : (CAPS[value] ?? word(value))));
   set("small caps", "fo:font-variant", (value) => value === "small-caps");
   set("hidden", "text:display", (value) => value === "none");
   set("spacing", "fo:letter-spacing", (value) => (value === "normal" ? "0 pt" : points(value)));
@@ -504,18 +588,40 @@ function readText(element, fonts, ending) {
   return facts;
 }
 
+// "thick double dotted", or "single".
+function underlineText(style, { "style:text-underline-type": type, "style:text-underline-width": width }) {
+  if (style === "none") return style;
+  const kinds = [];
+  if (width === "bold") kinds.push("thick");
+  if (type === "double") kinds.push("double");
+  if (style !== "solid") kinds.push(style);
+  return list(kinds.map(word), " ") || word("single");
+}
+
+// How high the letters are, such as "super 58%" or "-33% 58%".
+function scriptText(position) {
+  const height = Number.parseFloat(position);
+  if (position.startsWith("super") || height > 0) return say`superscript`;
+  return position.startsWith("sub") || height < 0 ? say`subscript` : "none";
+}
+
 function cutByScript(text) {
   if (!/[^\x00-\u024f]/.test(text)) return [{ text, script: "latin" }];
   const pieces = [];
   for (const letter of text.match(/[\ud800-\udbff][\udc00-\udfff]|[^]/g)) {
-    const script = ASIAN.test(letter[0]) ? "asian" : COMPLEX.test(letter[0]) ? "complex" : ANY.test(letter) ? pieces.at(-1)?.script ?? "latin" : "latin";
+    const script = scriptOf(letter, pieces.at(-1)?.script);
     if (pieces.at(-1)?.script === script) pieces.at(-1).text += letter;
     else pieces.push({ text: letter, script });
   }
   return pieces;
 }
 
-const sizeOf = (layout) => child(layout, "style:page-layout-properties")?.attributes ?? {};
+// Signs and numbers are of the same script as what is before them.
+function scriptOf(letter, before = "latin") {
+  if (ASIAN.test(letter[0])) return "asian";
+  if (COMPLEX.test(letter[0])) return "complex";
+  return ANY.test(letter) ? before : "latin";
+}
 
 // One line: "A4, margins 2 cm, 2 columns".
 function pageText(layout) {
@@ -523,17 +629,21 @@ function pageText(layout) {
   if (!properties) return "";
   const { attributes } = properties;
   const texts = [];
-  const { "fo:page-width": width, "fo:page-height": height, "fo:margin": all = "0cm", "fo:background-color": back, "style:first-page-number": first } = attributes;
+  const {
+    "fo:page-width": width,
+    "fo:page-height": height,
+    "fo:margin": margin = "0cm",
+    "fo:background-color": back,
+    "style:first-page-number": first,
+  } = attributes;
   if (width && height) texts.push(paper(centimeters(width), centimeters(height)));
-  const sides = ["top", "bottom", "left", "right"].map((side) => [side, centimeters(attributes[`fo:margin-${side}`] ?? all)]);
-  const isEqual = sides.every(([, size]) => size === sides[0][1]);
-  texts.push(isEqual ? say`margins ${sides[0][1]} cm` : say`margins ${list(sides.map(([side, size]) => say`${word(side)} ${size} cm`))}`);
+  const sizeOf = (side) => centimeters(attributes[`fo:margin-${side}`] ?? margin);
+  texts.push(marginsText(sizeOf));
   const columns = Number(child(properties, "style:columns")?.attributes["fo:column-count"]);
   if (columns > 1) texts.push(say`${columns} columns`);
   if (Number(first) > 0) texts.push(say`numbers from ${first}`);
   if (back && back !== "transparent") texts.push(say`fill ${color(back)}`);
-  const border = readParagraph(properties);
-  const frame = bordersText({ top: "none", bottom: "none", borderLeft: "none", borderRight: "none", ...border });
+  const frame = bordersText({ ...DEFAULTS, ...readParagraph(properties) });
   if (!isSame(frame, "no border")) texts.push(frame);
   return list(texts);
 }

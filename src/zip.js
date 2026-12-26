@@ -47,12 +47,24 @@ export class Zip {
   }
 
   #readDirectory() {
-    const bytes = this.#bytes;
-    let end = bytes.length - 22;
-    const first = Math.max(0, end - MAX_COMMENT);
-    while (end >= first && bytes.readUInt32LE(end) !== END) end--;
-    if (end < first) throw new Unreadable("the ZIP directory is missing");
+    const { count, offset, moved } = this.#findDirectory();
+    this.#starts.push(offset);
+    let at = offset;
+    for (let index = 0; index < count; index++) {
+      const { entry, end } = readEntry(this.#bytes, at);
+      entry.start += moved;
+      this.#starts.push(entry.start);
+      this.#entries.set(entry.name, entry);
+      this.#lenient.set(key(entry.name), entry);
+      at = end;
+    }
+    this.#starts.sort((a, b) => a - b);
+  }
 
+  // How many parts there are, where their list starts, and how far everything is from where the file says.
+  #findDirectory() {
+    const bytes = this.#bytes;
+    const end = findEnd(bytes);
     let count = bytes.readUInt16LE(end + 10);
     let offset = bytes.readUInt32LE(end + 16);
     // With something before the ZIP, such as another ZIP, every position moves.
@@ -67,31 +79,7 @@ export class Zip {
     if (count > LIMITS.zipEntries) throw new Unreadable(`it has more than ${LIMITS.zipEntries} parts`);
 
     if (count > 0 && bytes.readUInt32LE(offset + moved) !== ENTRY) moved = 0;
-    offset += moved;
-    this.#starts.push(offset);
-
-    for (let index = 0; index < count; index++) {
-      if (bytes.readUInt32LE(offset) !== ENTRY) throw new Unreadable("the ZIP directory is damaged");
-      const nameEnd = offset + 46 + bytes.readUInt16LE(offset + 28);
-      const extraEnd = nameEnd + bytes.readUInt16LE(offset + 30);
-      const entry = {
-        name: bytes.toString("utf8", offset + 46, nameEnd),
-        rawName: bytes.subarray(offset + 46, nameEnd),
-        encrypted: (bytes.readUInt16LE(offset + 8) & 1) === 1,
-        method: bytes.readUInt16LE(offset + 10),
-        crc: bytes.readUInt32LE(offset + 16),
-        packedSize: bytes.readUInt32LE(offset + 20),
-        size: bytes.readUInt32LE(offset + 24),
-        start: bytes.readUInt32LE(offset + 42),
-      };
-      readZip64Sizes(entry, bytes.subarray(nameEnd, extraEnd));
-      entry.start += moved;
-      this.#starts.push(entry.start);
-      this.#entries.set(entry.name, entry);
-      this.#lenient.set(key(entry.name), entry);
-      offset = extraEnd + bytes.readUInt16LE(offset + 32);
-    }
-    this.#starts.sort((a, b) => a - b);
+    return { count, offset: offset + moved, moved };
   }
 
   // Where the part after the one that starts here does, by halves because there can be many.
@@ -117,7 +105,9 @@ export class Zip {
       throw new Unreadable(`${entry.name} has another name inside the ZIP`);
     }
     const start = nameEnd + bytes.readUInt16LE(entry.start + 28);
-    if (start + entry.packedSize > this.#endOf(entry.start)) throw new Unreadable(`${entry.name} overlaps with another part`);
+    if (start + entry.packedSize > this.#endOf(entry.start)) {
+      throw new Unreadable(`${entry.name} overlaps with another part`);
+    }
     const packed = bytes.subarray(start, start + entry.packedSize);
     const left = LIMITS.unpackedBytes - this.#unpacked;
     let content;
@@ -130,6 +120,34 @@ export class Zip {
     this.#unpacked += content.length;
     return content;
   }
+}
+
+// The end of the directory, which is the last thing in the file, apart from a comment.
+function findEnd(bytes) {
+  let end = bytes.length - 22;
+  const first = Math.max(0, end - MAX_COMMENT);
+  while (end >= first && bytes.readUInt32LE(end) !== END) end--;
+  if (end < first) throw new Unreadable("the ZIP directory is missing");
+  return end;
+}
+
+// One of the parts in the directory, and where the next one is.
+function readEntry(bytes, at) {
+  if (bytes.readUInt32LE(at) !== ENTRY) throw new Unreadable("the ZIP directory is damaged");
+  const nameEnd = at + 46 + bytes.readUInt16LE(at + 28);
+  const extraEnd = nameEnd + bytes.readUInt16LE(at + 30);
+  const entry = {
+    name: bytes.toString("utf8", at + 46, nameEnd),
+    rawName: bytes.subarray(at + 46, nameEnd),
+    encrypted: (bytes.readUInt16LE(at + 8) & 1) === 1,
+    method: bytes.readUInt16LE(at + 10),
+    crc: bytes.readUInt32LE(at + 16),
+    packedSize: bytes.readUInt32LE(at + 20),
+    size: bytes.readUInt32LE(at + 24),
+    start: bytes.readUInt32LE(at + 42),
+  };
+  readZip64Sizes(entry, bytes.subarray(nameEnd, extraEnd));
+  return { entry, end: extraEnd + bytes.readUInt16LE(at + 32) };
 }
 
 // Office finds parts without regard to case, and some programs write "\" or a "/" at the start.

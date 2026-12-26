@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { sha256 } from "./checksum.js";
+import { checksum } from "./checksum.js";
 import { Unreadable } from "./limits.js";
 import { Phrase, say } from "./phrase.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
@@ -146,8 +146,7 @@ export function* listParts(zip) {
   yield "== Parts";
   for (const name of zip.names) {
     if (name.endsWith("/")) continue;
-    const content = zip.read(name);
-    yield `${name} ${content.length} bytes ${sha256(content).slice(0, 16)}`;
+    yield `${name} ${checksum(zip.read(name))}`;
   }
 }
 
@@ -195,11 +194,16 @@ export function linkedParts(drawing, links) {
 export function* withLabel(label, lines) {
   let first = true;
   for (const line of lines) {
-    yield !first ? line : label instanceof Phrase ? say`${label}${String(line).trimStart()}` : label + String(line).trimStart();
+    yield first ? joinLabel(label, String(line).trimStart()) : line;
     first = false;
   }
   if (first) yield label.trimEnd();
 }
+
+const joinLabel = (label, text) => (label instanceof Phrase ? say`${label}${text}` : label + text);
+
+// Files say yes in two ways.
+export const isTrue = (value) => value === "1" || value === "true";
 
 export function required(value, what) {
   if (value === undefined) throw new Unreadable(`${what} is missing`);

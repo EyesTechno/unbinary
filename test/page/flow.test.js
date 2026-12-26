@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Comparison } from "../../page/comparison.js";
+import { makeRandom } from "../helpers.js";
 
 const compare = (before, after, id = "pdf") => new Comparison(...[before, after].map((lines, index) => ({ id: index === 0 ? "pdf" : id, lines, parts: new Map() })));
 const rows = (comparison) => comparison.next(100_000).rows;
@@ -37,8 +38,7 @@ test("compares a PDF with the document that it comes from", () => {
 });
 
 test("finds the words that changed in random texts with other line and page ends", () => {
-  let seed = 11;
-  const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
+  const random = makeRandom(11);
   const COMMON = ["the", "of", "client", "and", "pays", "a", "service", "in", "is", "to", "company", "each"];
   const write = (words) => {
     const lines = ["== Page"];

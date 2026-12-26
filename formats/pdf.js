@@ -1,13 +1,19 @@
-import { sha256 } from "../src/checksum.js";
+import { checksum } from "../src/checksum.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 import { section } from "../src/office.js";
 import { Pdf } from "../src/pdf-objects.js";
-import { PageReader, plainText } from "../src/pdf-text.js";
+import { PageReader } from "../src/pdf-page.js";
+import { plainText } from "../src/pdf-plain-text.js";
 import { Name, Stream, Text } from "../src/pdf-values.js";
 import { say } from "../src/phrase.js";
 
 // The bits that say what people can not do without another password.
-const ALLOWED = [[4, "print"], [8, "change"], [16, "copy"], [32, "comment"]];
+const ALLOWED = [
+  [4, "print"],
+  [8, "change"],
+  [16, "copy"],
+  [32, "comment"],
+];
 // What programs write on every save.
 const CHANGING = new Set(["CreationDate", "ModDate", "Producer", "Creator", "Trapped"]);
 const COMMENTS = new Set([
@@ -15,7 +21,8 @@ const COMMENTS = new Set([
   "PolyLine", "FileAttachment",
 ]);
 // Fields that are a password, and buttons, which have no value.
-const [PASSWORD, BUTTON] = [1 << 13, 1 << 16];
+const PASSWORD = 1 << 13;
+const BUTTON = 1 << 16;
 
 export default {
   id: "pdf",
@@ -30,18 +37,16 @@ export default {
     const pages = pagesOf(pdf);
     const reader = new PageReader(pdf);
     const parts = [];
-    let isFirst = true;
-    for (const page of pages) {
-      if (!isFirst) yield "";
-      isFirst = false;
+    for (const [index, page] of pages.entries()) {
+      if (index > 0) yield "";
       yield "== Page";
       const { lines, images, content, unknown, isDamaged } = reader.read(page);
       yield* lines;
       if (unknown > 0) yield `(the file does not say what ${unknown} of the letters are)`;
       if (isDamaged) yield "(a part of this page is damaged)";
-      for (const image of images) yield say`[image ${pdf.find(image, "Width")} x ${pdf.find(image, "Height")}] ${describe(image.data)}`;
+      for (const image of images) yield imageLine(pdf, image);
       yield* extras(pdf, page.page);
-      parts.push(`${sizeOf(pdf, page)}, content ${describe(content)}`);
+      parts.push(`${sizeOf(pdf, page)}, content ${checksum(content)}`);
     }
     yield* section("Bookmarks", bookmarks(pdf));
     yield* section("Attachments", attachments(pdf, pages));
@@ -50,7 +55,9 @@ export default {
   },
 };
 
-const describe = (bytes) => `${bytes.length} bytes ${sha256(bytes).slice(0, 16)}`;
+const imageLine = (pdf, image) =>
+  say`[image ${pdf.find(image, "Width")} x ${pdf.find(image, "Height")}] ${checksum(image.data)}`;
+
 const oneLine = (text) => text.trim().replace(/\s*[\r\n]\s*/g, "<br>");
 
 // The pages in order. What a page does not say can be in the groups that it is in.
@@ -80,7 +87,8 @@ function pagesOf(pdf) {
 function sizeOf(pdf, { box, rotation }) {
   const [left, bottom, right, top] = pdf.list(box);
   const round = (value) => Number(Math.abs(value).toFixed(2));
-  const size = Number.isFinite(top - bottom + right - left) ? `${round(right - left)} x ${round(top - bottom)}` : "without a size";
+  const isKnown = Number.isFinite(top - bottom + right - left);
+  const size = isKnown ? `${round(right - left)} x ${round(top - bottom)}` : "without a size";
   return rotation ? `${size} turned ${rotation}` : size;
 }
 
@@ -88,41 +96,49 @@ function sizeOf(pdf, { box, rotation }) {
 function extras(pdf, page) {
   // Each one once.
   const lines = new Map();
-  const add = (line) => lines.has(String(line)) || lines.set(String(line), line);
   for (const item of pdf.list(page, "Annots")) {
-    const kind = pdf.find(item, "Subtype")?.name;
-    const text = oneLine(plainText(pdf.find(item, "Contents")));
-    if (kind === "Widget") {
-      const line = fieldLine(pdf, item);
-      if (line) add(line);
-    } else if (kind === "Link") {
-      const url = pdf.find(item, "A", "URI");
-      if (url instanceof Text) add(say`[link] ${oneLine(plainText(url))}`);
-    } else if (COMMENTS.has(kind) && text) {
-      const author = oneLine(plainText(pdf.find(item, "T")));
-      add(say`[comment] ${author ? `${author}: ` : ""}${text}`);
-    }
+    const line = extraLine(pdf, item);
+    if (line && !lines.has(String(line))) lines.set(String(line), line);
   }
   return lines.values();
+}
+
+function extraLine(pdf, item) {
+  const kind = pdf.find(item, "Subtype")?.name;
+  if (kind === "Widget") return fieldLine(pdf, item);
+  if (kind === "Link") {
+    const url = pdf.find(item, "A", "URI");
+    return url instanceof Text ? say`[link] ${oneLine(plainText(url))}` : undefined;
+  }
+  const text = oneLine(plainText(pdf.find(item, "Contents")));
+  if (!COMMENTS.has(kind) || !text) return undefined;
+  const author = oneLine(plainText(pdf.find(item, "T")));
+  return say`[comment] ${author ? `${author}: ` : ""}${text}`;
 }
 
 // A field can be in groups, which have a part of its name and what it does not say.
 function fieldLine(pdf, item) {
   const names = [];
   const found = {};
-  for (let field = item, step = 0; field instanceof Map && step < 20; field = pdf.find(field, "Parent"), step++) {
+  let field = item;
+  for (let step = 0; field instanceof Map && step < MOST_GROUPS; step++) {
     const name = pdf.find(field, "T");
     if (name instanceof Text) names.unshift(plainText(name));
     for (const key of ["FT", "Ff", "V"]) found[key] ??= pdf.find(field, key);
+    field = pdf.find(field, "Parent");
   }
   if (names.length === 0) return undefined;
-  const kind = found.FT?.name;
+  const { FT: type, Ff: flags, V: value } = found;
   const label = say`[field ${oneLine(names.join("."))}]`;
-  if (kind === "Btn" && found.Ff & BUTTON) return undefined;
-  if (kind === "Tx" && found.Ff & PASSWORD) return say`${label} (a password)`;
-  if (kind === "Sig") return found.V ? withValue(say`${label} (signed)`, oneLine(plainText(pdf.find(found.V, "Name")))) : say`${label} (not signed)`;
-  return withValue(label, valueOf(pdf, found.V));
+  if (type?.name === "Btn" && flags & BUTTON) return undefined;
+  if (type?.name === "Tx" && flags & PASSWORD) return say`${label} (a password)`;
+  if (type?.name !== "Sig") return withValue(label, valueOf(pdf, value));
+  if (!value) return say`${label} (not signed)`;
+  return withValue(say`${label} (signed)`, oneLine(plainText(pdf.find(value, "Name"))));
 }
+
+// The limit is for groups that are inside themselves.
+const MOST_GROUPS = 20;
 
 const withValue = (label, value) => (value.trim() ? say`${label} ${value.trimEnd()}` : label);
 
@@ -144,6 +160,7 @@ function bookmarks(pdf) {
     if (!(item instanceof Map) || seen.has(item)) continue;
     seen.add(item);
     lines.push(`${"  ".repeat(Math.min(depth, 20))}- ${oneLine(plainText(pdf.find(item, "Title")))}`);
+    // The last one goes first.
     pending.push({ item: pdf.find(item, "Next"), depth }, { item: pdf.find(item, "First"), depth: depth + 1 });
   }
   return lines;
@@ -162,7 +179,9 @@ function attachments(pdf, pages) {
     for (let index = 1; index < names.length; index += 2) lines.push(fileLine(pdf, names[index]));
   }
   for (const { page } of pages) {
-    for (const item of pdf.list(page, "Annots")) if (pdf.find(item, "Subtype")?.name === "FileAttachment") lines.push(fileLine(pdf, pdf.find(item, "FS")));
+    for (const item of pdf.list(page, "Annots")) {
+      if (pdf.find(item, "Subtype")?.name === "FileAttachment") lines.push(fileLine(pdf, pdf.find(item, "FS")));
+    }
   }
   return lines;
 }
@@ -171,7 +190,7 @@ function fileLine(pdf, file) {
   const name = oneLine(plainText(pdf.find(file, "UF") ?? pdf.find(file, "F"))) || "(without a name)";
   const stream = pdf.find(file, "EF", "F") ?? pdf.find(file, "EF", "UF");
   const content = stream instanceof Stream ? pdf.unpack(stream) : undefined;
-  return content ? `${name} ${describe(content)}` : `${name} (its content is not in the file)`;
+  return content ? `${name} ${checksum(content)}` : `${name} (its content is not in the file)`;
 }
 
 function properties(pdf) {
@@ -183,8 +202,9 @@ function properties(pdf) {
   }
   // Programs write them in any order.
   lines.sort();
-  const { permissions } = pdf;
-  const denied = permissions === undefined ? [] : ALLOWED.filter(([bit]) => (permissions & bit) === 0).map(([, action]) => action);
+  // Without a password there are no permissions, and people can do everything.
+  const { permissions = ~0 } = pdf;
+  const denied = ALLOWED.filter(([bit]) => (permissions & bit) === 0).map(([, action]) => action);
   if (denied.length > 0) lines.push(`Not allowed: ${denied.join(", ")}`);
   return lines;
 }

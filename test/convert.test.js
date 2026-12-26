@@ -60,7 +60,7 @@ test("shows one line with the reason, the size and the checksum when it cannot r
 });
 
 test("shows control characters in the reason too", async (t) => {
-  const zip = makeZip({ "a\x1b[2J\nb": "x" }, (_, entry) => (entry.crc = 0));
+  const zip = makeZip({ "a\x1b[2J\nb": "x" }, (_, entry) => Object.assign(entry, { crc: 0 }));
   const { text } = await convertBytes(t, zip);
   assert.ok(text.startsWith("unbinary could not read this file: a\\u{1b}[2J\\nb is damaged. "), text);
 });

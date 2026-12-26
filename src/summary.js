@@ -1,13 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, openSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { diffTexts } from "./compare.js";
 import { convert } from "./convert.js";
 import { escapeUnsafe } from "./escape.js";
 import { loadFormats } from "./formats.js";
 import { LIMITS } from "./limits.js";
+import { withFolder } from "./temporary.js";
 import { plainText } from "./text.js";
 
 // GitHub drops a summary of more than 1 MiB.
@@ -23,72 +22,84 @@ export async function summarize(folder, base, sizes = SIZES) {
       stdio: ["ignore", "pipe", "pipe"],
       ...options,
     });
-  let commit;
+  const commit = findStart(git, base);
+  const extensions = new Set((await loadFormats()).flatMap((format) => format.extensions));
+  const isKnown = ({ name }) => extensions.has(posix.extname(name).slice(1).toLowerCase());
+  const output = git(["diff-tree", "-r", "-z", "-M", "--raw", "--no-abbrev", commit, "HEAD"]).toString();
+  const changes = readChanges(output).filter((sides) => sides.some((side) => side && isKnown(side)));
+
+  const sections = [];
+  let length = 0;
+  let left = 0;
+  for (const sides of changes) {
+    if (length > sizes.total - sizes.file) {
+      left++;
+      continue;
+    }
+    const section = await describeChange(git, sides, sizes.file);
+    if (!section) continue;
+    sections.push(section);
+    length += Buffer.byteLength(section);
+  }
+  const files = sections.length;
+  if (left > 0) {
+    sections.push(`<p>There was no room for ${left} more. Use <code>git diff</code> with unbinary to see them.</p>\n`);
+  }
+  return { files, markdown: sections.join("\n") };
+}
+
+// The commit or the tree to compare with.
+function findStart(git, base) {
+  const ask = (args, options) => git(args, options).toString().trim();
   try {
-    commit = git(["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`]).toString().trim();
+    return ask(["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`]);
   } catch {
     // The first commit of a repository has nothing before it, so all its files are new. With only a part of the
     // history, git cannot know.
-    const isFirst = base === "HEAD^1" && !git(["rev-list", "--max-count=1", "--parents", "HEAD"]).toString().trim().includes(" ");
-    const isPart = git(["rev-parse", "--is-shallow-repository"]).toString().trim() === "true";
+    const isFirst = base === "HEAD^1" && !ask(["rev-list", "--max-count=1", "--parents", "HEAD"]).includes(" ");
+    const isPart = ask(["rev-parse", "--is-shallow-repository"]) === "true";
     if (!isFirst || isPart) {
       throw new Error(`There is no commit ${base}. Use "fetch-depth: 2" in actions/checkout, or 0 for all commits.`);
     }
-    commit = git(["hash-object", "-t", "tree", "--stdin"], { input: "", stdio: "pipe" }).toString().trim();
+    return ask(["hash-object", "-t", "tree", "--stdin"], { input: "", stdio: "pipe" });
   }
+}
 
-  const extensions = new Set((await loadFormats()).flatMap((format) => format.extensions));
-  const isKnown = ({ name }) => extensions.has(posix.extname(name).slice(1).toLowerCase());
-  const changes = readChanges(git(["diff-tree", "-r", "-z", "-M", "--raw", "--no-abbrev", commit, "HEAD"]).toString());
-
-  const sections = [];
-  const left = [];
-  let length = 0;
-  for (const change of changes) {
-    const sides = change.filter(Boolean);
-    if (!sides.some(isKnown)) continue;
-    const title = sides.map(({ name }) => name).filter((name, index, names) => names.indexOf(name) === index).join(" → ");
-    if (length > sizes.total - sizes.file) {
-      left.push(title);
-      continue;
-    }
-    const texts = [];
-    for (const side of change) texts.push(side && (await readBlob(git, side)));
-    // GitHub already shows the changes of files that are text.
-    if (texts.every((side) => !side || side.isPlain)) continue;
-    const { isDifferent, output } = await diffTexts(texts);
-    // A file that only has a new name.
-    if (!isDifferent) continue;
-    sections.push(formatSection(title, output, sizes.file));
-    length += Buffer.byteLength(sections.at(-1));
-  }
-  const files = sections.length;
-  if (left.length > 0) {
-    sections.push(`<p>There was no room for ${left.length} more. Use <code>git diff</code> with unbinary to see them.</p>\n`);
-  }
-  return { files, markdown: sections.join("\n") };
+// The section of a file, or undefined if there is nothing to show.
+async function describeChange(git, sides, size) {
+  const texts = [];
+  for (const side of sides) texts.push(side && (await readBlob(git, side)));
+  // GitHub already shows the changes of files that are text.
+  if (texts.every((side) => !side || side.isPlain)) return undefined;
+  const { isDifferent, output } = await diffTexts(texts);
+  // A file that only has a new name.
+  if (!isDifferent) return undefined;
+  const names = new Set(sides.filter(Boolean).map(({ name }) => name));
+  return formatSection([...names].join(" → "), output, size);
 }
 
 // Reads the output of `git diff-tree --raw -z` as pairs of { name, id }. A side is undefined if there is no file.
 function readChanges(output) {
   const fields = output.split("\0");
   const changes = [];
-  for (let at = 0; at + 1 < fields.length; ) {
-    const [oldMode, newMode, oldId, newId, status] = fields[at++].slice(1).split(" ");
-    const oldName = fields[at++];
-    const newName = /^[RC]/.test(status) ? fields[at++] : oldName;
-    // Not links or submodules, only files.
-    const side = (mode, name, id) => (mode.startsWith("100") ? { name, id } : undefined);
+  // Not links or submodules, only files.
+  const side = (mode, name, id) => (mode.startsWith("100") ? { name, id } : undefined);
+  let at = 0;
+  while (at + 1 < fields.length) {
+    const [oldMode, newMode, oldId, newId, status] = fields[at].slice(1).split(" ");
+    const oldName = fields[at + 1];
+    // Only the ones with a new name have both.
+    const hasBoth = /^[RC]/.test(status);
+    const newName = hasBoth ? fields[at + 2] : oldName;
     changes.push([side(oldMode, oldName, oldId), side(newMode, newName, newId)]);
+    at += hasBoth ? 3 : 2;
   }
   return changes;
 }
 
 // The text of a file in git, as a side for diffTexts. `options` are the ones of convert.
-export async function readBlob(git, { name, id }, options) {
-  const folder = join(tmpdir(), `unbinary-${randomUUID()}`);
-  mkdirSync(folder, { mode: 0o700 });
-  try {
+export function readBlob(git, { name, id }, options) {
+  return withFolder(async (folder) => {
     const path = join(folder, "blob");
     const file = openSync(path, "w", 0o600);
     try {
@@ -100,9 +111,7 @@ export async function readBlob(git, { name, id }, options) {
     const isPlain = statSync(path).size <= LIMITS.fileBytes && plainText(readFileSync(path)) === text;
     // Only the last part of the name, because it is used to write a file.
     return { name: posix.basename(name).replaceAll("\\", "_"), text, isPlain };
-  } finally {
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
-  }
+  });
 }
 
 function formatSection(title, diff, size) {

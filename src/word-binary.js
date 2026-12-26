@@ -23,7 +23,8 @@ const SHORT = { 0x0e: FORMAT.level, 0x18: FORMAT.inTable, 0x19: FORMAT.rowEnd, 0
 // Letters of one byte are the ones of Windows in the West, also in files of other countries.
 const LATIN = new Decoder("windows-1252");
 
-// Reads the structure of the .doc files of Word 97 and later: the text, which is in pieces, and the formats of each part of it.
+// Reads the structure of the .doc files of Word 97 and later: the text, which is in pieces, and the formats of each
+// part of it.
 export class WordFile {
   stories = {};
   #bytes;

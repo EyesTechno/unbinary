@@ -1,5 +1,6 @@
-import { sha256 } from "../src/checksum.js";
+import { checksum } from "../src/checksum.js";
 import { Unreadable } from "../src/limits.js";
+import { compareTexts } from "../src/order.js";
 
 const SHORT_BLOB = 32;
 const MAX_LEVELS = 40;
@@ -64,7 +65,7 @@ function* databaseLines(database) {
 
   const indexes = findIndexes(schema);
   const tables = database.prepare("PRAGMA table_list").all();
-  tables.sort((a, b) => (a.name < b.name ? -1 : 1));
+  tables.sort((a, b) => compareTexts(a.name, b.name));
   for (const { schema: owner, name, type } of tables) {
     if (owner !== "main") continue;
     const index = indexes.find((item) => item.name === name);
@@ -74,7 +75,9 @@ function* databaseLines(database) {
     if (name === "sqlite_schema" || (type !== "table" && type !== "shadow")) continue;
     yield "";
     yield `== Table: ${name}`;
-    yield* tableLines(database, name, decoder, indexes.some(({ extra }) => extra === name) ? "nodeno" : undefined);
+    // Where the rows of an R-tree are inside it is not something that people write.
+    const isOfTree = indexes.some(({ extra }) => extra === name);
+    yield* tableLines(database, name, decoder, isOfTree ? "nodeno" : undefined);
   }
 }
 
@@ -102,15 +105,18 @@ function* indexLines(database, { name, module, options, parts }, decoder) {
   if (!parts.includes(`${name}_node`)) return;
 
   const columns = options.split(",").map((column) => column.trim());
-  const names = module === "geopoly" ? ["minX", "maxX", "minY", "maxY"] : columns.slice(1).filter((column) => column[0] !== "+");
+  const own = columns.slice(1).filter((column) => column[0] !== "+");
+  const names = module === "geopoly" ? ["minX", "maxX", "minY", "maxY"] : own;
   const rows = readTree(database, `${name}_node`, names.length, module === "rtree_i32");
   if (!rows) {
     yield "Its rows cannot be read";
     return;
   }
-  rows.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  // The difference of two of these numbers can be too large for a comparison.
+  rows.sort(([a], [b]) => Number(a > b) - Number(a < b));
   for (const [id, ...values] of rows) {
-    yield [`id: ${id}`, ...values.map((value, index) => `${names[index]}: ${showValue(value, false, decoder)}`)].join(" | ");
+    const shown = values.map((value, index) => `${names[index]}: ${showValue(value, false, decoder)}`);
+    yield [`id: ${id}`, ...shown].join(" | ");
   }
 }
 
@@ -179,7 +185,7 @@ function showValue(value, isText, decoder) {
   if (typeof value === "bigint") return String(value);
   if (typeof value === "number") return Number.isInteger(value) ? showWholeReal(value) : String(value);
   if (value.length <= SHORT_BLOB) return `x'${Buffer.from(value).toString("hex")}'`;
-  return `blob of ${value.length} bytes ${sha256(value).slice(0, 16)}`;
+  return `blob of ${checksum(value)}`;
 }
 
 // With ".0", to tell a real number from an integer.

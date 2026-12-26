@@ -1,11 +1,10 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { buffer } from "node:stream/consumers";
 import { convert } from "./convert.js";
 import { TITLE_PATTERN } from "./repository.js";
+import { withFolder } from "./temporary.js";
 
 // Shows the diff of two files, which do not have to be in a repository. Returns true if they are different.
 // `options` are the ones of convert.
@@ -21,10 +20,8 @@ export async function compare(paths, { wordDiff, ...options }, stdout) {
 }
 
 // Runs git diff on two { name, text }. One can be undefined, for a file that is new or deleted.
-export async function diffTexts(sides, { wordDiff = false, isTerminal = false, signal } = {}) {
-  const folder = join(tmpdir(), `unbinary-${randomUUID()}`);
-  mkdirSync(folder, { mode: 0o700 });
-  try {
+export function diffTexts(sides, { wordDiff = false, isTerminal = false, signal } = {}) {
+  return withFolder((folder) => {
     // The names that git shows: a/<name> and b/<name>.
     const names = sides.map((side, index) => {
       if (!side) return "/dev/null";
@@ -34,10 +31,8 @@ export async function diffTexts(sides, { wordDiff = false, isTerminal = false, s
       return name;
     });
     writeFileSync(join(folder, "attributes"), "* diff=unbinary\n");
-    return await runDiff(folder, names, { wordDiff, isTerminal, signal });
-  } finally {
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
-  }
+    return runDiff(folder, names, { wordDiff, isTerminal, signal });
+  });
 }
 
 async function runDiff(folder, names, { wordDiff, isTerminal, signal }) {
@@ -54,12 +49,16 @@ async function runDiff(folder, names, { wordDiff, isTerminal, signal }) {
 
   // Only the pager reads the input, which can also be the one of a server.
   const stdio = isTerminal ? ["inherit", "inherit", "pipe"] : ["ignore", "pipe", "pipe"];
-  const child = spawn("git", args, { cwd: folder, env, stdio, windowsHide: !isTerminal, signal, killSignal: "SIGKILL" });
+  const options = { cwd: folder, env, stdio, windowsHide: !isTerminal, signal, killSignal: "SIGKILL" };
+  const child = spawn("git", args, options);
   let error;
-  const keep = (problem) => (error ??= problem);
+  const keep = (problem) => {
+    error ??= problem;
+  };
   child.once("error", keep);
   const closed = new Promise((resolve) => child.once("close", resolve));
-  const [stdout, stderr] = await Promise.all([child.stdout ?? [], child.stderr].map((stream) => buffer(stream).catch(keep)));
+  const streams = [child.stdout ?? [], child.stderr];
+  const [stdout, stderr] = await Promise.all(streams.map((stream) => buffer(stream).catch(keep)));
   const status = await closed;
   if (error) throw error;
   if (status !== 0 && status !== 1) throw new Error(`git diff failed: ${stderr}`);

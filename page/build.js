@@ -21,7 +21,9 @@ export async function build() {
     "page/examples.js": `export default {\n${files.join("")}};\n`,
   };
   for (const [file, content] of Object.entries(made)) await write(file, content);
-  for (const file of await withImports("page/app.js", made)) if (!(file in made)) await write(file, await readFile(join(ROOT, file), "utf8"));
+  for (const file of await withImports("page/app.js", made)) {
+    if (!(file in made)) await write(file, await readFile(join(ROOT, file), "utf8"));
+  }
   await cp(join(ROOT, "page/style.css"), join(SITE, "style.css"));
   const template = await readFile(join(ROOT, "page/index.html"), "utf8");
   for (const lang of Object.keys(TEXTS)) {
@@ -42,13 +44,16 @@ export async function bundle(entry) {
   const parts = [];
   for (const file of await withImports(entry, made)) {
     const code = made[file] ?? (await readFile(join(ROOT, file), "utf8"));
+    const takeImport = (_, whole, some, target) => {
+      const from = names.get(resolve(file, target));
+      const wanted = whole ? [["default", whole]] : readNames(some);
+      const missing = wanted.find(([name]) => !from.exports.includes(name));
+      if (missing) throw new Error(`${file} imports ${missing[0]}, which ${target} does not have`);
+      const locals = wanted.map(([name, local = name]) => `${name}: ${local}`);
+      return locals.length > 0 ? `const { ${locals.join(", ")} } = ${from.id};` : "";
+    };
     const inside = code
-      .replace(IMPORT, (_, whole, some, target) => {
-        const from = names.get(resolve(file, target));
-        const wanted = whole ? [["default", whole]] : (some ?? "").split(",").map((name) => name.trim().split(" as ")).filter(([name]) => name);
-        for (const [name] of wanted) if (!from.exports.includes(name)) throw new Error(`${file} imports ${name}, which ${target} does not have`);
-        return wanted.length > 0 ? `const { ${wanted.map(([name, local = name]) => `${name}: ${local}`).join(", ")} } = ${from.id};` : "";
-      })
+      .replace(IMPORT, takeImport)
       .replace(EXPORT, (text, name) => (name ? text.replace("export ", "") : "const isDefault = "));
     const exports = [...code.matchAll(EXPORT)].map(([, name]) => name ?? "default");
     const id = `file${names.size}`;
@@ -57,6 +62,12 @@ export async function bundle(entry) {
     parts.push(`// ${file}\nconst ${id} = (() => {\n${inside}\nreturn { ${values.join(", ")} };\n})();\n`);
   }
   return parts.join("\n");
+}
+
+// "a, b as c" as [["a"], ["b", "c"]].
+function readNames(list = "") {
+  const names = list.split(",").map((name) => name.trim().split(" as "));
+  return names.filter(([name]) => name);
 }
 
 // The file and the ones that it needs, each one after its own.
@@ -75,7 +86,8 @@ async function withImports(entry, made) {
   return [...done];
 }
 
-const resolve = (file, target) => (target.startsWith("node:") ? `page/node/${target.slice(5)}.js` : posix.join(dirname(file), target));
+const resolve = (file, target) =>
+  target.startsWith("node:") ? `page/node/${target.slice(5)}.js` : posix.join(dirname(file), target);
 
 async function write(file, content) {
   await mkdir(dirname(join(SITE, file)), { recursive: true });

@@ -8,12 +8,12 @@ import { Buffer, isUtf8 } from "../../page/node/buffer.js";
 import * as crypto from "../../page/node/crypto.js";
 import { posix } from "../../page/node/path.js";
 import * as zlib from "../../page/node/zlib.js";
+import { makeRandom } from "../helpers.js";
 
 // The page has its own copy of what the formats use from Node.js. Each one gets the same input as the real one here,
 // also wrong input, and has to give the same.
 
-let seed = 7;
-const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
+const random = makeRandom(7);
 const randomBytes = (size, kinds = 256) => Real.from(Array.from({ length: size }, () => random(kinds)));
 
 function outcome(run) {

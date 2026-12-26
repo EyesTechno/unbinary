@@ -57,7 +57,8 @@ export class Ranges {
   }
 
   // The texts can be phrases, and the ones that say the same have to be the same object.
-  // The ranges of each text, and the text, in alphabetical order. The columns go first, then the rows and then the cells.
+  // The ranges of each text, and the text, in alphabetical order. The columns go first, then the rows and then the
+  // cells.
   *all() {
     this.#endRow();
     const order = [...this.#groups].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1));

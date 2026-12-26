@@ -17,8 +17,8 @@ globalThis.read = (bytes, limits) => {
   }
 };
 
-// The same format, which fails if the page could not say one of its lines in another language. So every test of a format
-// is also one of its translation.
+// The same format, which fails if the page could not say one of its lines in another language. So every test of a
+// format is also one of its translation.
 const checked = (format) => ({
   ...format,
   *lines(file) {

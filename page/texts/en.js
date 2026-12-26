@@ -93,7 +93,7 @@ export default {
   onlySaved: "Only the properties or settings changed, such as the date. This is normal if somebody opened the file and saved it again.",
   onlyLook: "Something that this page does not show changed. It can be where something is on the page, a format in a kind of file where the page does not show them, or a small thing that the program writes when it saves.",
   tracked: { added: "added", deleted: "deleted" },
-  hasTracked: ([before, after]) => `${before && after ? "Both versions have" : before ? "The old version has" : "The new version has"} tracked changes. What they add is underlined and what they delete is crossed out.`,
+  hasTracked: ([before, after]) => `${before && after ? "Both versions have" : `The ${before ? "old" : "new"} version has`} tracked changes. What they add is underlined and what they delete is crossed out.`,
   heading: (level) => `Heading ${level}`,
   item: "List",
   // The phrases that the page says in another way than the command line, as in es-phrases.js.
