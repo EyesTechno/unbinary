@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { convert } from "../src/convert.js";
-import { convertBytes, makeWord, makeZip, wordParts } from "./helpers.js";
+import { convertBytes, makeWord, makeZip, temporaryFolder, wordParts } from "./helpers.js";
 
 const paragraph = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -53,10 +54,20 @@ test("stops a file that takes too much time or memory", async (t) => {
 });
 
 test("deletes its temporary files", async (t) => {
-  const mine = () => readdirSync(tmpdir()).filter((name) => /^unbinary-[\da-f-]{36}$/.test(name)).length;
-  const before = mine();
-  await convertBytes(t, Buffer.concat([Buffer.from("SQLite format 3\0"), Buffer.alloc(1000, 1)]));
-  assert.equal(mine(), before);
+  // A folder of its own, because other tests run at the same time.
+  const folder = temporaryFolder(t);
+  const names = ["TMPDIR", "TEMP", "TMP"];
+  const before = names.map((name) => process.env[name]);
+  t.after(() => names.forEach((name, index) => before[index] === undefined ? delete process.env[name] : (process.env[name] = before[index])));
+  for (const name of names) process.env[name] = folder;
+  const path = join(folder, "file.db");
+  const database = new DatabaseSync(path);
+  database.exec("CREATE TABLE t(a)");
+  database.close();
+  assert.match((await convert(path)).text, /CREATE TABLE t/);
+  writeFileSync(path, readFileSync(path).fill(1, 100));
+  assert.match((await convert(path)).problem, /SQLite/);
+  assert.deepEqual(readdirSync(folder), ["file.db"]);
 });
 
 test("fails if there is no file", async () => {
