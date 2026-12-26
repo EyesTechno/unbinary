@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, parse, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROGRAM = fileURLToPath(new URL("../", import.meta.url));
@@ -42,8 +42,13 @@ export function openRepository(folder) {
 // For all the repositories of the user.
 export function openGlobal(folder) {
   const git = runGitIn(folder);
+  // The settings that git uses in every repository can also be in other files that the one of the user includes, or in
+  // the ones of the system. So this reads them all, from a place that is not in a repository.
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  const readSetting = (...args) => runGitIn(parse(homedir()).root, env)("config", ...args);
   // Git knows better than Node.js where the home folder is, above all on Windows.
-  const findPath = (name, usual) => resolve(homedir(), git("config", "--global", "--type=path", "--default", usual, "--get", name));
+  const findPath = (name, usual) => resolve(homedir(), readSetting("--type=path", "--default", usual, "--get", name));
   let program;
   let attributes;
   try {
@@ -55,14 +60,12 @@ export function openGlobal(folder) {
   }
   const path = join(program, "bin", "textconv.sh").replaceAll("\\", "/");
   const script = `'${path.replaceAll("'", "'\\''")}'`;
-  const readWindowsSetting = (scope) => {
-    try {
-      return git("config", scope, "--get", WINDOWS_SETTING);
-    } catch {
-      return undefined;
-    }
-  };
-  const current = readWindowsSetting("--global") ?? readWindowsSetting("--system");
+  let current;
+  try {
+    current = readSetting("--get", WINDOWS_SETTING);
+  } catch {
+    // Not set, as usual.
+  }
   return openPlace({
     git,
     scope: "--global",
@@ -74,8 +77,8 @@ export function openGlobal(folder) {
   });
 }
 
-const runGitIn = (folder) => (...args) =>
-  execFileSync("git", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).replace(/\r?\n$/, "");
+const runGitIn = (folder, env = process.env) => (...args) =>
+  execFileSync("git", args, { cwd: folder, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).replace(/\r?\n$/, "");
 
 // Where setup writes: the copy of the program, the settings and the list of files.
 function openPlace({ git, scope, program, attributes, config, script, setsWindows = false }) {
