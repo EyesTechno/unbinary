@@ -11,8 +11,11 @@ import {
   section,
   withLabel,
 } from "../src/office.js";
+import { WordFormats } from "../src/word-formats.js";
 import { styleLines } from "../src/word-styles.js";
 
+// Past this size, the formats could take the time or the memory that the text needs.
+const LARGEST_WITH_FORMATS = 50 * 1024 * 1024;
 const NOTES = { footnotes: "w:footnote", endnotes: "w:endnote" };
 const TITLES = { header: "Header", footer: "Footer", footnotes: "Footnotes", endnotes: "Endnotes", comments: "Comments" };
 const SKIP = new Set(["w:pPr", "w:rPr", "w:tblPr", "w:tcPr", "w:sectPr", "w:sdtPr", "w:instrText", "w:delInstrText"]);
@@ -35,19 +38,26 @@ export default {
     const stylesPart = links.find(({ type, part }) => type === "styles" && part && zip.has(part))?.part;
     const stylesRoot = stylesPart ? readOfficeTree(zip, stylesPart) : { children: [] };
     const styles = readStyles(stylesRoot);
+    const formats = new WordFormats(zip, links, stylesRoot);
 
-    yield* blocks(readOfficeTree(zip, main), { zip, links, styles });
+    const document = readOfficeTree(zip, main);
+    yield* blocks(document, { zip, links, styles });
+    const isLarge = zip.read(main).length > LARGEST_WITH_FORMATS;
+    if (!isLarge) formats.read(child(document, "w:body") ?? document);
 
     const extra = links.filter(({ type, part }) => type in TITLES && part && zip.has(part));
     extra.sort((a, b) => (a.part < b.part ? -1 : 1));
     for (const { type, part } of extra) {
       const context = { zip, links: relationships(zip, part), styles };
-      const lines = [...partLines(type, readOfficeTree(zip, part), context)];
+      const root = readOfficeTree(zip, part);
+      const lines = [...partLines(type, root, context)];
       if (!lines.some((line) => line.trim())) continue;
       yield "";
       yield `== ${TITLES[type]} (${part})`;
       yield* lines;
+      if (type !== "comments" && !isLarge) formats.read(root);
     }
+    yield* section("Formats", isLarge ? ["(not shown: the document is too large)"] : formats.lines());
     yield* section("Styles", styleLines(stylesRoot));
     yield* propertyLines(zip);
     yield* listParts(zip);

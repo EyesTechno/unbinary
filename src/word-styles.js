@@ -84,7 +84,7 @@ function describe(item, parent) {
     case "w:u":
       return value === "none" ? "not underlined" : `underline ${value ?? ""}`.trimEnd();
     case "w:jc":
-      return `align ${value}`;
+      return `align ${value === "both" ? "justify" : value}`;
     case "w:outlineLvl":
       return `outline level ${Number(value) + 1}`;
     case "w:numPr": {
@@ -104,10 +104,18 @@ function describe(item, parent) {
   }
 }
 
-const isOn = ({ attributes }) => !["0", "false", "off"].includes(attributes["w:val"]);
+export const isOn = ({ attributes }) => !["0", "false", "off"].includes(attributes["w:val"]);
 
-// Lengths are whole numbers of a part of a point, or have their own unit.
-const points = (value, parts) => (/^-?\d+(\.\d+)?$/.test(value ?? "") ? `${round(Number(value) / parts)} pt` : `${value}`);
+// Lengths are numbers of a part of a point, or have their own unit.
+const UNITS = { pt: 1, pc: 12, pi: 12, in: 72, cm: 72 / 2.54, mm: 7.2 / 2.54 };
+export const inPoints = (value, parts) => {
+  const [, number, unit] = /^(-?\d+(?:\.\d+)?)(pt|pc|pi|in|cm|mm)?$/.exec(value ?? "") ?? [];
+  return number === undefined ? undefined : unit ? Number(number) * UNITS[unit] : Number(number) / parts;
+};
+export const points = (value, parts) => {
+  const size = inPoints(value, parts);
+  return size === undefined ? `${value}` : `${round(size)} pt`;
+};
 const round = (number) => Number(number.toFixed(3));
 
 function color(value = "auto", attributes, theme) {
@@ -132,7 +140,7 @@ function fonts(attributes) {
   return found;
 }
 
-const line = (value, { "w:lineRule": rule = "auto" }) => {
+export const line = (value, { "w:lineRule": rule = "auto" }) => {
   if (rule === "auto") return `line ${/^\d+$/.test(value) ? round(Number(value) / 240) : value}`;
   return `line ${rule === "exact" ? "exactly" : "at least"} ${points(value, 20)}`;
 };
@@ -151,7 +159,7 @@ const lengths = (attributes, known) =>
   Object.entries(attributes).flatMap(([key, value]) => known[key]?.(value, attributes) ?? `${local(key)} ${value}`);
 
 // Sides with the same line go together: "border top+bottom single 0.5 pt auto".
-function borders(element) {
+export function borders(element) {
   const sides = new Map();
   for (const { name, attributes } of elementsOf(element)) {
     const kind = attributes["w:val"];
