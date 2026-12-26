@@ -295,6 +295,38 @@ test("shows notes, comments, headers and text boxes", async (t) => {
   ]);
 });
 
+test("shows what somebody chose in the check boxes and lists of forms", async (t) => {
+  const text = (letters) => join(u16(letters.length), Buffer.from(letters, "utf16le"), u16(0));
+  const start = (flags) => join(u32(0xffffffff), u16(flags, 0, 20), text("Name"));
+  const box = (chosen, usual) => join(start(1 | (chosen << 2)), u16(usual), ...Array(5).fill(text("")));
+  const entry = (letters) => join(u16(letters.length), Buffer.from(letters, "utf16le"));
+  const entries = join(u16(0xffff, 2, 0), entry("Card"), entry("Cash €"));
+  const list = (chosen) => join(start(2 | (chosen << 2)), u16(0), ...Array(5).fill(text("Help")), entries);
+  const link = Buffer.alloc(40, 8);
+  const forms = [box(1, 0), box(0, 1), box(25, 1), list(1), list(25), list(7), start(0), link, list(1).subarray(0, -9)];
+
+  // Each one has its size, the size of what comes before its data, and its data.
+  const blocks = forms.map((data) => join(u32(data.length + 68), u16(68), Buffer.alloc(62), data));
+  const places = blocks.map((_, index) => join(...blocks.slice(0, index)).length);
+  const form = (place) => [
+    run("\x13", SPECIAL),
+    run(" FORM "),
+    run("\x01", [...SPECIAL, ...change(0x0806, 1), ...change(0x6a03, ...u32(place))]),
+    run("\x14", SPECIAL),
+    run("\x15", SPECIAL),
+  ];
+  const main = [...places, 1e6].map((place, index) => paragraph([`${index + 1}: `, ...form(place)]));
+  const others = { Data: join(...blocks) };
+  assert.deepEqual(await contentOf(t, makeDocument({ main, others })), [
+    "1: ☒",
+    "2: ☐",
+    "3: ☒",
+    "4: Cash €",
+    "5: Card",
+    ...["6: ", "7: ", "8: ", "9: ", "10: "],
+  ]);
+});
+
 // The lines of the formats. `tables` are more parts of the file, as in makeDocument.
 async function formatsOf(t, main, more = {}) {
   const lines = await contentOf(t, makeDocument({ main, ...more }));

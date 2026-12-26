@@ -17,6 +17,7 @@ RTF is text, so git compares it on its own, but among hundreds of codes such as 
 - One line for each paragraph, with `#` for headings and `-` for lists, and one for each table row, with `<br>` between the paragraphs of a cell.
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`, and a new one, which cuts a paragraph in two, is `{+¶+}`.
 - Links, footnotes, endnotes and comments in the place where they are, and text boxes after their paragraph.
+- What somebody chose in the check boxes and lists of forms: `☒`, `☐` or the text of the list. LibreOffice does not save the check boxes in RTF, only that there is one, so those show nothing.
 - The type, size and checksum of each image.
 - Headers and footers, each in its section.
 - Title, author, company, keywords and the rest of the properties of the document.
@@ -24,7 +25,7 @@ RTF is text, so git compares it on its own, but among hundreds of codes such as 
 ## What it does not show
 
 - Fonts, colors, styles and the rest of the formats, except which paragraphs are headings. Only the checksum of the file changes.
-- The numbers of lists, what somebody chose in the check boxes and lists of forms, and embedded files other than their picture.
+- The numbers of lists, and embedded files other than their picture.
 - The structure of formulas: only their text.
 - Symbols of fonts such as Wingdings, which show as the letter with the same number.
 - The properties that change on every save: dates, the last user, and counts of words or versions.

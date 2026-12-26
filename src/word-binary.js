@@ -38,6 +38,7 @@ export const FORMAT = {
   deleted: 0x0800,
   inserted: 0x0801,
   isData: 0x0806,
+  data: 0x6a03,
   isSpecial: 0x0855,
   symbol: 0x6a09,
   style: 0x4600,
@@ -129,6 +130,14 @@ export class WordFile {
         at += count;
       }
     }
+  }
+
+  // What a field keeps apart from the text, such as the choice in a form. Empty if it is damaged.
+  fieldData(format) {
+    const place = format.get(FORMAT.data)?.readUInt32LE(0);
+    const data = this.#data();
+    if (place === undefined || place + 6 > data.length) return Buffer.alloc(0);
+    return data.subarray(place + data.readUInt16LE(place + 4), place + data.readUInt32LE(place));
   }
 
   // The size, margins and columns of the pages of a section, from its data in the table.

@@ -1,6 +1,7 @@
 import { Unreadable } from "../src/limits.js";
 import { section, withLabel } from "../src/office.js";
 import { isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
+import { choiceInData } from "../src/old-forms.js";
 import { say } from "../src/phrase.js";
 import { changesIn, FORMAT, WordFile } from "../src/word-binary.js";
 import { OldWordFormats } from "../src/word-old-formats.js";
@@ -273,7 +274,7 @@ class Tracked {
   }
 }
 
-// A field has what it does, which is hidden, and its last result. Links are the only ones that show more.
+// A field has what it does, which is hidden, and its last result. Links and the ones of forms show more.
 class Fields {
   #signs = new Map();
   #hidden = [];
@@ -282,15 +283,20 @@ class Fields {
 
   constructor(file, from, to) {
     const open = [];
-    for (const { text, at } of file.runs(from, to)) {
-      for (const { index, 0: sign } of text.matchAll(/[\x13-\x15]/g)) {
+    for (const { text, at, format } of file.runs(from, to)) {
+      for (const { index, 0: sign } of text.matchAll(/[\x01\x13-\x15]/g)) {
         const place = at + index;
+        if (sign === PICTURE_SIGN) {
+          if (open.length > 0 && isOn(format, FORMAT.isData)) open.at(-1).choice ??= choiceIn(file, format);
+          continue;
+        }
         this.#signs.set(place, "");
         if (sign === FIELD) open.push({ start: place });
         else if (sign === RESULT && open.length > 0) open.at(-1).result ??= place;
         else if (sign === FIELD_END && open.length > 0) {
-          const { start, result = place } = open.pop();
+          const { start, result = place, choice } = open.pop();
           this.#hidden.push([start, result]);
+          if (choice) this.#signs.set(place, choice);
           const url = linkIn(file, start + 1, Math.min(result, start + 5000));
           if (url && result < place - 1) this.#signs.set(result, "[").set(place, `](${url})`);
         }
@@ -312,6 +318,16 @@ class Fields {
       this.#next++;
     }
     return place < this.#end;
+  }
+}
+
+// The text of the document is right even if the data of a form is damaged.
+function choiceIn(file, format) {
+  try {
+    return choiceInData(file.fieldData(format));
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return undefined;
   }
 }
 
