@@ -516,7 +516,9 @@ test("stops a file that takes too long, with the button or after a time", async 
   await page.getByText("What it reads").click();
   await expect(page.getByText("EPUB books")).toBeVisible();
   await page.clock.fastForward(31_000);
-  await expect(status(page)).toHaveText("It took more than 30 seconds, so the page stopped it.");
+  await expect(status(page)).toHaveText(
+    "It took more than 30 seconds, so the page stopped it. The command line of unbinary is faster with large files.",
+  );
   await choose(page, word("one"), word("two"));
   await expect(status(page)).toHaveText("1 line changed.");
 });

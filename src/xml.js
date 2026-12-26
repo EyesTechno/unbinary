@@ -9,9 +9,12 @@ const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 // `prefixes` maps namespace URIs to the prefix to use in names, whatever the file uses.
 // A DOCTYPE is an error, so there are no entities to expand or files to include. With `entities`, which has more names
 // of characters and their text, it is skipped without reading what it declares.
-export function* readXml(bytes, prefixes = {}, entities = undefined) {
-  yield* new XmlReader(decode(bytes), prefixes, entities).events();
-}
+export const readXml = (bytes, prefixes = {}, entities = undefined) =>
+  new XmlReader(decode(bytes), prefixes, entities).events();
+
+// An object without the names that every object has, such as "constructor". Those of Object.create(null) are slower.
+function Attributes() {}
+Attributes.prototype = Object.create(null);
 
 class XmlReader {
   #xml;
@@ -97,7 +100,7 @@ class XmlReader {
     const { found, isEmpty } = this.#readAttributes(NAME.lastIndex);
 
     const name = rename(raw, this.#scope, this.#scope[""]);
-    const attributes = Object.create(null);
+    const attributes = new Attributes();
     for (const [key, value] of found) attributes[rename(key, this.#scope)] = value;
     this.#open.push({ raw, name, outerScope });
     return { name, attributes, isEmpty };
@@ -130,34 +133,33 @@ class XmlReader {
 // The same as readXml, but the elements in `whole` come at once, as { element: { name, attributes, children } }.
 // This way a large document does not have to be in memory.
 export function* readXmlParts(bytes, prefixes, whole) {
-  const open = [];
-  for (const event of readXml(bytes, prefixes)) {
-    if (event.open && (open.length > 0 || whole.has(event.open))) {
-      const element = { name: event.open, attributes: event.attributes, children: [] };
-      open.at(-1)?.children.push(element);
-      open.push(element);
-    } else if (open.length === 0) yield event;
-    else if (event.close) {
-      const element = open.pop();
-      if (open.length === 0) yield { element };
-    } else open.at(-1).children.push(event.text);
-  }
+  const events = readXml(bytes, prefixes);
+  for (const event of events) yield whole.has(event.open) ? { element: readElement(event, events) } : event;
 }
 
 // The whole document as { name, attributes, children }, where each child is another element or a string.
 export function readXmlTree(bytes, prefixes, entities) {
-  const top = { children: [] };
-  const open = [top];
-  for (const event of readXml(bytes, prefixes, entities)) {
+  // An element around the document, so that all of it is read and what comes after its end has to be valid too.
+  const [root] = readElement({}, readXml(bytes, prefixes, entities)).children;
+  if (!root) throw damaged();
+  return root;
+}
+
+// The element that an event opens. Takes the events until the one that closes it, or all if there is none.
+export function readElement({ open: name, attributes }, events) {
+  const element = { name, attributes, children: [] };
+  const open = [element];
+  while (open.length > 0) {
+    const { value: event, done } = events.next();
+    if (done) break;
     if (event.open) {
-      const element = { name: event.open, attributes: event.attributes, children: [] };
-      open.at(-1).children.push(element);
-      open.push(element);
+      const inner = { name: event.open, attributes: event.attributes, children: [] };
+      open.at(-1).children.push(inner);
+      open.push(inner);
     } else if (event.close) open.pop();
     else open.at(-1).children.push(event.text);
   }
-  if (!top.children[0]) throw damaged();
-  return top.children[0];
+  return element;
 }
 
 function decode(bytes) {

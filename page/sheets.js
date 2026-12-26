@@ -63,6 +63,8 @@ export function sheetKeys(lines, { numbers }) {
 export class Moves {
   #before;
   #sheets = new Map();
+  // If a row that is in both files has another number in the new one. If none has, no reference has to change.
+  #hasMoved = false;
 
   constructor(before, after, pairs) {
     this.#before = before;
@@ -75,6 +77,7 @@ export class Moves {
       if (rows.name !== name) continue;
       rows.from.push(before.numbers[index]);
       rows.to.push(after.numbers[other]);
+      if (before.numbers[index] !== after.numbers[other]) this.#hasMoved = true;
     }
     for (const [index, row] of before.numbers.entries()) {
       if (row > 0) this.#sheets.get(before.sheets[index])?.all.add(row);
@@ -84,7 +87,7 @@ export class Moves {
   // An old line with its references as they have to be in the new file. If nothing else changed, this is the new line.
   follow(line, index) {
     const own = this.#before.sheets[index];
-    if (own === undefined) return line;
+    if (own === undefined || !this.#hasMoved) return line;
     const change = (sheet, place) => {
       const name = sheet?.replace(/^'(.*)'$/s, "$1").replaceAll("''", "'") ?? own;
       return place.replace(/\d+/g, (row) => this.#follow(name, Number(row)));
