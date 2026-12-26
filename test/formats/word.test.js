@@ -221,3 +221,132 @@ test("shows the text of SmartArt as a list", async (t) => {
     "  - Loose",
   ]);
 });
+
+const run = (text, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
+const paragraph = (runs, properties = "") => `<w:p><w:pPr>${properties}</w:pPr>${runs}</w:p>`;
+const STYLES = `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>
+    <w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="N"><w:name w:val="Normal"/></w:style>
+  <w:style w:type="paragraph" w:styleId="H"><w:name w:val="heading 1"/><w:basedOn w:val="N"/><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Q"><w:name w:val="Quote"/><w:basedOn w:val="N"/><w:rPr><w:i/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="T"><w:name w:val="toc 1"/></w:style>
+  <w:style w:type="character" w:styleId="E"><w:name w:val="Emphasis"/><w:rPr><w:i/></w:rPr></w:style>
+  <w:style w:type="character" w:styleId="L"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>
+  <w:style w:type="table" w:styleId="G"><w:name w:val="Grid 1"/><w:pPr><w:spacing w:after="0"/></w:pPr>
+    <w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>`;
+const THEME = `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme>
+  <a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>`;
+const NUMBERING = `<w:abstractNum w:abstractNumId="7"><w:lvl w:ilvl="0"><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>
+  <w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num>`;
+
+async function formatsOf(t, body, links = {}, parts = {}) {
+  const all = { s1: ["styles", "styles.xml"], s2: ["theme", "theme.xml"], s3: ["numbering", "numbering.xml"], ...links };
+  const files = { "word/styles.xml": wordXml("styles", STYLES), "word/theme.xml": THEME, "word/numbering.xml": wordXml("numbering", NUMBERING), ...parts };
+  const lines = await contentOf(t, makeWord(body, all, files));
+  const from = lines.indexOf("== Formats");
+  return from < 0 ? [] : lines.slice(from + 1, lines.indexOf("", from));
+}
+
+test("shows the formats that are not in the style, apart from the text", async (t) => {
+  const body =
+    paragraph(run("Terms", '<w:b/><w:bCs/><w:sz w:val="28"/>'), '<w:jc w:val="center"/>') +
+    paragraph(run("Payment is due in ") + run("14 days", "<w:b/>") + run(" or ") + run("less", "<w:b/>") + run(".")) +
+    paragraph(run("Read the whole contract before you sign. ") + run("Nothing else is valid.", '<w:color w:val="ff0000"/><w:u w:val="single"/>')) +
+    paragraph(run("H") + run("2", '<w:vertAlign w:val="subscript"/>') + run("O")) +
+    paragraph(run("Both sides", "<w:i/>"), '<w:ind w:left="720"/><w:spacing w:line="360" w:lineRule="auto"/>') +
+    paragraph(run("sign", "<w:i/>"), '<w:ind w:left="720"/>');
+  assert.deepEqual(await formatsOf(t, body), [
+    '"Terms": align center, 14 pt, bold',
+    '"14 days", "less" in "Payment is due in 14 days or less.": bold',
+    '"Nothing else is valid": underline single, color FF0000',
+    '"2" in "H2O": subscript',
+    '"Both sides" to "sign": indent left 36 pt, italic',
+    '"Both sides": line 1.5',
+  ]);
+});
+
+test("does not show what Word writes on its own", async (t) => {
+  const field = (code, result) =>
+    `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ${code} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>
+     ${run(result, "<w:noProof/>")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+  const same = '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Arial" w:eastAsia="SimSun"/><w:sz w:val="22"/><w:szCs w:val="30"/><w:color w:val="000000"/>';
+  const written = '<w:noProof/><w:lang w:val="en-IE"/><w:kern w:val="2"/><w:webHidden/><w:b w:val="0"/><w:rPrChange w:id="1"><w:rPr><w:b/></w:rPr></w:rPrChange>';
+  const body =
+    `<w:p w:rsidR="00A1"><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/><w:jc w:val="left"/><w:rPr><w:b/></w:rPr></w:pPr>
+     ${run("One ", same)}<w:proofErr w:type="spellStart"/>${run("wo", written)}${run(" ", "<w:b/>")}${run("rd", "<w:rtl w:val=\"0\"/>")}${run(".", "<w:b/>")}</w:p>` +
+    paragraph(run("Heading", "<w:b/>"), '<w:pStyle w:val="H"/>') +
+    paragraph(run("Item"), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:ind w:left="720" w:hanging="360"/>') +
+    paragraph(run("Heading 3", '<w:sz w:val="40"/>'), '<w:pStyle w:val="T"/><w:tabs><w:tab w:val="right" w:pos="9000"/></w:tabs>') +
+    paragraph(run("site", '<w:rStyle w:val="L"/>')) +
+    paragraph(run(" ", "<w:b/>"), '<w:jc w:val="center"/>');
+  assert.deepEqual(await formatsOf(t, body), []);
+  // The number of a page changes when the text does.
+  assert.deepEqual(await formatsOf(t, paragraph(field("PAGE", "12"), '<w:jc w:val="center"/>')), ['"[number]": align center']);
+});
+
+test("shows styles, and what a style of words says over the one of the paragraph", async (t) => {
+  const body =
+    paragraph(run("To be ") + run("or", '<w:rStyle w:val="E"/>') + run(" not", '<w:i w:val="0"/>'), '<w:pStyle w:val="Q"/>') +
+    paragraph(run("Big", '<w:sz w:val="40"/>') + run(" title", '<w:b w:val="0"/>'), '<w:pStyle w:val="H"/>');
+  assert.deepEqual(await formatsOf(t, body), [
+    '"To be or not": style Quote',
+    '"or" in "To be or not": style Emphasis',
+    '"not" in "To be or not": not italic',
+    '"Big": 20 pt',
+    '"title" in "Big title": not bold',
+  ]);
+});
+
+test("says once what most of the text has", async (t) => {
+  const arial = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>';
+  const body = Array.from({ length: 12 }, (_, index) =>
+    index === 3
+      ? paragraph(run("Not like ", arial) + run("the others", "<w:sz w:val=\"30\"/>"))
+      : paragraph(run(`Line ${index}`, arial), index === 5 ? "" : '<w:jc w:val="both"/>'),
+  );
+  assert.deepEqual(await formatsOf(t, body.join("")), [
+    "Most text in Normal: align justify, font Arial",
+    '"Not like the others": align left',
+    '"the others" in "Not like the others": font Calibri, 15 pt',
+    '"Line 5": align left',
+  ]);
+});
+
+test("shows the formats of tables", async (t) => {
+  const cell = (text, properties = "", fill = "") => `<w:tc><w:tcPr>${fill}</w:tcPr>${paragraph(run(text, properties), '<w:spacing w:after="0"/>')}</w:tc>`;
+  const fill = '<w:shd w:val="clear" w:color="auto" w:fill="d9d9d9"/>';
+  const body = `<w:tbl><w:tblPr><w:tblStyle w:val="G"/></w:tblPr>
+    <w:tr>${cell("Service", "", fill)}${cell("Price", '<w:b w:val="0"/>', fill)}</w:tr><w:tr>${cell("Support")}${cell("200")}</w:tr></w:tbl>`;
+  // The style says that the first row is bold, so it matters that this is not.
+  assert.deepEqual(await formatsOf(t, body), [
+    '"Service" to "200": table style Grid 1',
+    '"Service" to "Price": cell fill D9D9D9',
+    '"Price": not bold',
+  ]);
+});
+
+test("uses the font, size and bold of each script", async (t) => {
+  const fonts = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="SimSun" w:cs="Tahoma"/><w:szCs w:val="40"/><w:bCs/>';
+  const body = paragraph(run("Año 日本 ✔", fonts)) + paragraph(run("עברית", `${fonts}<w:rtl/>`), "<w:bidi/>") + paragraph(run("日本", '<w:rFonts w:ascii="Arial"/>'));
+  assert.deepEqual(await formatsOf(t, body), [
+    '"Año 日本 ✔": font Arial, eastAsia font SimSun',
+    '"עברית": right to left, font Tahoma, 20 pt, bold',
+  ]);
+});
+
+test("shows the size and margins of the pages in one line", async (t) => {
+  const page = (width, height, left, rest = "") => `<w:sectPr><w:pgSz w:w="${width}" w:h="${height}"/>
+    <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="${left}" w:header="708" w:footer="708" w:gutter="0"/>${rest}</w:sectPr>`;
+  const body =
+    paragraph(run("One")) + paragraph(run("end"), page(11906, 16838, 1440)) + paragraph(run("Two"), page(11909, 16834, 1440)) +
+    paragraph(run("Annex")) + page(16838, 11906, 1701, '<w:cols w:num="2"/><w:titlePg/>');
+  assert.deepEqual(await formatsOf(t, body), [
+    "Page: A4, margins 2.54 cm, header 1.25 cm, footer 1.25 cm",
+    'Page from "Annex": A4 landscape, margins top 2.54 cm, bottom 2.54 cm, left 3 cm, right 2.54 cm, header 1.25 cm, footer 1.25 cm, 2 columns, different first page',
+  ]);
+});
+
+test("shows the formats of headers, and the ones it can if a part is damaged", async (t) => {
+  const header = { "word/header1.xml": wordXml("hdr", paragraph(run("Draft", "<w:caps/>"))), "word/theme.xml": "<broken" };
+  assert.deepEqual(await formatsOf(t, paragraph(run("Text", "<w:caps/>")), { h: ["header", "header1.xml"] }, header), ['"Text": all caps', '"Draft": all caps']);
+});

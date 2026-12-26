@@ -7,6 +7,7 @@ import docx
 from docx.oxml.ns import qn
 from graphics import graphic_lines
 from properties import zip_parts
+from word_formats import Formats
 from word_styles import style_lines
 
 SKIP = {qn(f"w:{name}") for name in "pPr rPr tblPr tcPr sectPr sdtPr instrText delInstrText".split()}
@@ -21,7 +22,9 @@ def reference(path):
     part = document.part
     # python-docx adds some of its own if there are none.
     has_styles = any(rel.reltype.endswith("/styles") for rel in part.rels.values())
+    formats = Formats(document)
     yield from Reader(document, part).blocks(document.element)
+    formats.read(document.element.body)
     rels = [rel for rel in part.rels.values() if not rel.is_external and rel.reltype.split("/")[-1] in SECTIONS]
     for rel in sorted(rels, key=lambda rel: str(rel.target_part.partname)):
         target, kind = rel.target_part, rel.reltype.split("/")[-1]
@@ -31,6 +34,10 @@ def reference(path):
         lines = list(Reader(document, target).section(kind, element))
         if any(line.strip() for line in lines):
             yield from ["", f"== {SECTIONS[kind]} ({str(target.partname)[1:]})", *lines]
+            if kind != "comments":
+                formats.read(element)
+    if lines := list(formats.lines()):
+        yield from ["", "== Formats", *lines]
     if styles := has_styles and style_lines(document.styles):
         yield from ["", "== Styles", *styles]
     yield from zip_parts(path)

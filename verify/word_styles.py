@@ -102,7 +102,7 @@ class Properties:
         if kind == "u":
             return ["not underlined" if get("val") == "none" else f"underline {get('val') or ''}".rstrip()]
         if kind == "jc":
-            return [f"align {get('val')}"]
+            return [f"align {'justify' if get('val') == 'both' else get('val')}"]
         if kind == "outlineLvl":
             return [f"outline level {int(get('val')) + 1}"]
         if kind == "numPr":

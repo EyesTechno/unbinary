@@ -34,7 +34,7 @@ It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, ma
 
 [docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program. If something is not in version 0.1.0, it says from which one.
 
-Every file ends with its size and checksum, and Office files also list their parts. A change that the text does not show, such as a new color, is still visible there. There is never an empty diff for a file that changed.
+Every file ends with its size and checksum, and Office files also list their parts. A change that the text does not show, such as a new image, is still visible there. There is never an empty diff for a file that changed.
 
 ## Commands
 

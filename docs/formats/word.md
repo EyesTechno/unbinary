@@ -26,6 +26,21 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
   ```
 
 - Comments, footnotes, endnotes, headers and footers, each in its section.
+- Formats that are not in a style, such as a word in bold, in their own section, so the text stays easy to read (from version 0.3.0):
+
+  ```diff
+   == Formats
+  -Page: A4, margins 2.54 cm, header 1.25 cm, footer 1.25 cm
+  +Page: A4, margins top 2.54 cm, bottom 2.54 cm, left 3 cm, right 2.54 cm, header 1.25 cm, footer 1.25 cm
+   Most text in Normal: align justify, font Arial
+   "Terms": align center, 14 pt
+  +"14 days" in "Payment is due in 14 days.": bold
+   "Service" to "Price": cell fill D9D9D9
+  ```
+
+  - Only what is different from the style: font, size, color, bold and the like, alignment, indents, spacing, tabs, borders and fill. Also which style a paragraph or some words use, if it is not the usual one.
+  - `"Service" to "Price"` is all the text from one paragraph to the other. In a style with 10 paragraphs or more, what most of its text has is said once.
+  - One line for each size of page, with its margins, columns and borders.
 - Styles, one in each line, with the font, size, color, spacing, borders and the rest of what they set:
 
   ```diff
@@ -38,8 +53,10 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 
 ## What it does not show
 
-- Formats that are not in a style, such as one word in bold, and margins. You only see that a part changed, not how.
-- Which style a paragraph uses, other than headings and lists, and what styles say about the menus of Word.
+- In the formats, what nobody would see or Word writes on its own: the language, spelling marks, how the text is cut in pieces, the font of a script that the text does not have, a format that is equal to the one of the style, spaces and commas, and the entries of a table of contents.
+- The width, borders and vertical position of tables and cells, the format of the numbers of lists and of empty paragraphs, text effects such as glow, and the position of images. You only see that a part changed, not how.
+- The formats of comments, and of documents with more than 50 MB of text once unpacked.
+- What styles say about the menus of Word.
 - The numbers of lists, and fields such as page numbers beyond their last result.
 - The formats and shapes added to charts, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - The author and date of tracked changes.
@@ -55,14 +72,17 @@ Compared line by line with python-docx 1.2.0, on the 160 files of the [test coll
 | Equal | 2378 |
 | Different | 7 |
 | Only python-docx could read it | 1 |
-| Only unbinary could read it | 58 |
-| Neither could | 33 |
+| Only unbinary could read it | 59 |
+| Neither could | 32 |
 
 - 2 of the different ones, both called `unicode-path.docx`, have an extra ZIP field that gives one part the name of another. Python follows it and unbinary does not.
 - 3 have lists with more than 9 levels, which Word does not allow. unbinary shows them as level 9.
 - The other 2 are damaged: one uses the same id for two parts, and the other has an attribute without its prefix.
+- For the formats, the script works letter by letter with the values that python-docx gives, and follows the rules of the [specification](https://ecma-international.org/publications-and-standards/standards/ecma-376/) for styles. In half of the files they add 4 lines or fewer, and 15% more lines in all.
+- In 508 pairs of versions of the same file, from the history of public repositories, the formats add 1.4% more lines to half of the diffs where the text changed, and none to 179 of the 368. In all they add 26%, most of it where a document was rewritten.
+- 150 of these files were changed with python-docx in one thing: bold, font, size, color, alignment, indent or margin. All showed it, except where nothing changes on the page, such as bold in a heading that is already bold. Cutting the text in pieces and adding languages, spelling marks and editing marks showed nothing.
 - python-docx has no functions for charts and SmartArt, so the script takes their text from the XML.
 - `ExternalEntityInText.docx` has a DOCTYPE, which unbinary does not read for safety.
-- Of the 58, some are templates and files with macros, which python-docx does not open, and most of the others lack a part. Those have not been compared.
+- Of the 59, some are templates and files with macros, which python-docx does not open, and most of the others lack a part. Those have not been compared.
 
 To repeat it, see [verify](../../verify/README.md).
