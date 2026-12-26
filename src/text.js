@@ -25,8 +25,18 @@ export function toText(file, formats) {
   }
   if (problem) throw problem;
   // Property lists can also be text, and Git LFS puts text in place of large files.
-  if (isUtf8(bytes) && !bytes.includes(0)) return bytes.toString();
+  const text = plainText(bytes);
+  if (text !== undefined) return text;
   throw new Unreadable("it is encrypted, damaged or in a format that unbinary does not know");
+}
+
+// The text of a file that is only text, or undefined. If all its lines end like in Windows, that is one line at the end:
+// git can change the ends of one side of a diff and not of the other, and then every line would look different.
+export function plainText(bytes) {
+  if (!isUtf8(bytes) || bytes.includes(0)) return undefined;
+  const text = bytes.toString();
+  if (!text.endsWith("\r\n") || /(?<!\r)\n/.test(text)) return text;
+  return `${text.replaceAll("\r\n", "\n")}(all the lines end in CRLF)\n`;
 }
 
 function join(lines, bytes) {

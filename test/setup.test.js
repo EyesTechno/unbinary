@@ -206,6 +206,24 @@ test("reads files with a name that looks like an option", async (t) => {
   assert.match(git(folder, "diff", "--", "./-contract.docx"), /^\+Payment is due in 14 days\.$/m);
 });
 
+test("a change of the ends of lines is one line and not all of them", async (t) => {
+  const folder = makeRepository(t);
+  const path = join(folder, "a.plist");
+  const lines = ["<plist>", "<true/>", "</plist>", ""];
+  // Git gives the old version with CRLF, but the program that saved the file only used LF.
+  git(folder, "config", "core.autocrlf", "true");
+  writeFileSync(path, lines.join("\r\n"));
+  git(folder, "add", ".");
+  writeFileSync(path, lines.join("\n").replace("true", "false"));
+  await run(folder, "setup");
+  const changes = (text) => text.match(/^[-+](?![-+]).*$/gm);
+  assert.deepEqual(changes(git(folder, "diff", "a.plist")), ["-<true/>", "+<false/>", "-(all the lines end in CRLF)"]);
+
+  git(folder, "config", "core.autocrlf", "false");
+  writeFileSync(path, lines.join("\r\n"));
+  assert.deepEqual(changes(git(folder, "diff", "a.plist")), ["+(all the lines end in CRLF)"]);
+});
+
 test("git diff still works when a file is damaged", async (t) => {
   const folder = makeRepository(t);
   await run(folder, "setup");

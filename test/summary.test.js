@@ -67,7 +67,7 @@ test("the text and the names cannot add Markdown or HTML", async (t) => {
 });
 
 test("leaves out files that are text, which GitHub shows", async (t) => {
-  const folder = makeRepository(t, { "a.plist": "<plist>1</plist>\n" }, (write) => write("a.plist", "<plist>2</plist>\n"));
+  const folder = makeRepository(t, { "a.plist": "<plist>1</plist>\n" }, (write) => write("a.plist", "<plist>2</plist>\r\n"));
   assert.deepEqual(await summarize(folder, "HEAD^1"), { files: 0, markdown: "" });
 });
 
