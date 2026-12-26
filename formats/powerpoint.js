@@ -1,3 +1,4 @@
+import { equation, isEquation } from "../src/equations.js";
 import { graphicLines } from "../src/graphics.js";
 import {
   child,
@@ -145,6 +146,7 @@ function inline(element, links) {
     else if (name === "a:br") text = "\n";
     else if (name === "a:fld" && type === "slidenum") text = SLIDE_NUMBER;
     else if (name === "a:fld" && type.startsWith("datetime")) text = DATE;
+    else if (isEquation(name)) text = equation(item, (part) => inline(part, links));
     else text = inline(item, links);
     const link = child(child(item, "a:rPr"), "a:hlinkClick")?.attributes["r:id"];
     const url = link && links.find(({ id }) => id === link)?.url;

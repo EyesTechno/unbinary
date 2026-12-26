@@ -191,3 +191,11 @@ test("shows the fill of slides, shapes and cells", async (t) => {
     '"Cell": cell fill D9D9D9',
   ]);
 });
+
+test("shows equations in one line", async (t) => {
+  const math = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+  const half = "<m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>";
+  const equation = `<a14:m xmlns:a14="urn:a14"><m:oMath ${math}>${half}</m:oMath></a14:m>`;
+  const content = `<mc:AlternateContent><mc:Choice>${run("Half: ")}${equation}</mc:Choice></mc:AlternateContent>`;
+  assert.deepEqual(await contentOf(t, makePowerPoint([[slide(shape(p(content)))]])), ["== Slide", "Half: 1/2"]);
+});

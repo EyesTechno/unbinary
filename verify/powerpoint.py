@@ -2,6 +2,7 @@
 
 import common
 import pptx
+from equations import equation
 from graphics import graphic_lines
 from lxml import etree
 from pptx.oxml.ns import qn
@@ -140,7 +141,8 @@ class Reader:
             elif field.startswith("datetime"):
                 piece = DATE
             else:
-                piece = self.inline(item)
+                shown = equation(item, self.inline)
+                piece = self.inline(item) if shown is None else shown
             if not piece:
                 continue
             link = item.find(f"{qn('a:rPr')}/{qn('a:hlinkClick')}")

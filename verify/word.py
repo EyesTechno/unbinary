@@ -5,6 +5,7 @@ import posixpath
 import common
 import docx
 from docx.oxml.ns import qn
+from equations import equation
 from graphics import graphic_lines
 from properties import zip_parts
 from word_formats import Formats
@@ -112,6 +113,9 @@ class Reader:
         name = item.tag.removeprefix(W)
         if name in ("t", "delText") or item.tag == f"{MATH}t":
             return "".join(item.xpath("text()"))
+        shown = equation(item, lambda part: self.inline(part, boxes))
+        if shown is not None:
+            return shown
         fixed = {"tab": "\t", "ptab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "\u2011"}
         if name in fixed:
             return fixed[name]
