@@ -48,6 +48,7 @@ class Reader:
     def __init__(self, document, part):
         self.styles = {style.get(qn("w:styleId")): style for style in document.styles.element.style_lst}
         self.rels = part.rels
+        self.deleted_rows = 0
         self.folder = posixpath.dirname(str(part.partname))
 
     def section(self, kind, root):
@@ -92,17 +93,22 @@ class Reader:
 
     def table(self, element):
         for row in self.find_all(element, qn("w:tr")):
+            is_deleted = bool(row.xpath("./w:trPr/w:del"))
+            self.deleted_rows += is_deleted
             cells = ["<br>".join(self.blocks(cell)) for cell in self.find_all(row, qn("w:tc"))]
+            self.deleted_rows -= is_deleted
             line = "| " + " | ".join(cells) + " |"
             if row.xpath("./w:trPr/w:ins"):
                 line = "{+" + line + "+}"
-            elif row.xpath("./w:trPr/w:del"):
+            elif is_deleted:
                 line = "[-" + line + "-]"
             yield line
 
     def paragraph(self, element):
         boxes = []
         text = self.prefix(element) + self.inline(element, boxes)
+        if not self.deleted_rows and element.xpath("./w:pPr/w:rPr[w:del or w:moveFrom]"):
+            text = f"{text[:-2]}¶-]" if text.endswith("-]") else f"{text}[-¶-]"
         yield from text.split("\n")
         yield from boxes
 

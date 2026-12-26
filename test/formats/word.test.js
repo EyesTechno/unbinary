@@ -72,6 +72,21 @@ test("marks tracked changes", async (t) => {
   assert.deepEqual(await contentOf(t, makeWord(body)), ["in [-30-]{+14+} days"]);
 });
 
+test("shows a deleted paragraph mark, which joins two paragraphs", async (t) => {
+  const mark = '<w:rPr><w:del w:id="1"/></w:rPr>';
+  const moved = '<w:rPr><w:moveFrom w:id="1"/></w:rPr>';
+  const deleted = `<w:p><w:pPr>${mark}</w:pPr><w:del w:id="2"><w:r><w:delText>Old.</w:delText></w:r></w:del></w:p>`;
+  const body = [p("One", mark), p("two"), deleted, `<w:p><w:pPr>${mark}</w:pPr></w:p>`, p("Three", moved)].join("");
+  assert.deepEqual(await contentOf(t, makeWord(body)), ["One[-¶-]", "two", "[-Old.¶-]", "[-¶-]", "Three[-¶-]"]);
+});
+
+test("a deleted table row is one change, without the marks of its paragraphs", async (t) => {
+  const cell = `<w:tc>${p("a", '<w:rPr><w:del w:id="1"/></w:rPr>')}</w:tc>`;
+  const row = (properties) => `<w:tr><w:trPr>${properties}</w:trPr>${cell}</w:tr>`;
+  const body = `<w:tbl>${row('<w:del w:id="2"/>')}${row("")}</w:tbl>`;
+  assert.deepEqual(await contentOf(t, makeWord(body)), ["[-| a |-]", "| a[-¶-] |"]);
+});
+
 test("shows links, notes, comments, headers and images", async (t) => {
   const body = `<w:p><w:hyperlink r:id="rId1"><w:r><w:t>site</w:t></w:r></w:hyperlink>
     <w:r><w:footnoteReference w:id="2"/><w:commentReference w:id="0"/>
