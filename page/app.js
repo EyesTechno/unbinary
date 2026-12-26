@@ -1,7 +1,9 @@
 import { escapeUnsafe } from "../src/escape.js";
+import { make } from "./elements.js";
 import { NAMES, lang, setLang, t, translateReason, translateTitle } from "./i18n.js";
 import { Stopped, ask, start, stop } from "./reader.js";
 import { reportCopy, reportPage } from "./report.js";
+import { makeRow } from "./rows.js";
 
 const EQUAL_ROWS = 300;
 const MOST_SECTIONS = 6;
@@ -15,12 +17,6 @@ const EXAMPLES = { en: { word: "agreement-v#.docx", excel: "budget-v#.xlsx", pdf
 const $ = (id) => document.getElementById(id);
 const files = { before: undefined, after: undefined };
 let example;
-
-function make(tag, properties = {}, ...children) {
-  const element = Object.assign(document.createElement(tag), properties);
-  element.append(...children.filter((child) => child !== undefined));
-  return element;
-}
 
 const say = (text) => ($("status").textContent = text);
 
@@ -102,10 +98,12 @@ function show(result, names) {
     const problems = result.problems.flatMap((problem, index) => (problem ? [t.unreadable(names[index], escapeUnsafe(translateReason(problem)))] : []));
     return say(problems.join(" "));
   }
-  const { rows, isLast, hasNumbers, sections, parts } = result;
+  const { rows, isLast, hasNumbers, sections, parts, tracked } = result;
+  const rest = tellRest(result, rows.length > 0);
   if (rows.length === 0) {
     say(parts.length > 0 ? t.sameText : t.sameAll);
-    if (parts.length > 0) $("result").append(showParts(parts, true));
+    if (rest) $("result").append(make("p", { textContent: rest }));
+    if (parts.length > 0) $("result").append(showParts(parts));
     return undefined;
   }
   say(t.changes(result));
@@ -114,17 +112,17 @@ function show(result, names) {
   const answer = make("span", { role: "status" });
   const makeTable = () => make("div", { className: `diff ${hasNumbers ? "numbered" : ""}`, role: "group", ariaLabel: t.result });
   const table = makeTable();
-  const where = `${t.where}: ${list.join(", ")}`;
+  const notes = [`${t.where}: ${list.join(", ")}`, rest, tracked.includes(true) ? t.hasTracked(tracked) : undefined].filter(Boolean);
   // All the rows, also the ones that the page does not show yet.
   const report = async (write) => {
     const all = await askAll(table);
     const whole = makeTable();
     whole.append(...all.rows.map((row) => (row.kind === "gap" ? make("div", { className: "gap", textContent: t.equal(row.count) }) : makeRow(row))));
     if (!all.isLast) whole.append(make("div", { className: "gap", textContent: t.cut(all.rows.length) }));
-    return write(t.reportTitle(...names), [t.changes(result), where], whole);
+    return write(t.reportTitle(...names), [t.changes(result), ...notes], whole);
   };
   $("result").append(
-    make("p", { className: "where", textContent: where }),
+    ...notes.map((textContent) => make("p", { className: "where", textContent })),
     make(
       "div",
       { className: "buttons" },
@@ -136,7 +134,7 @@ function show(result, names) {
     table,
   );
   addRows(table, rows, isLast);
-  if (parts.length > 0) $("result").append(showParts(parts, false));
+  if (parts.length > 0) $("result").append(showParts(parts));
   return undefined;
 }
 
@@ -152,37 +150,6 @@ function addRows(table, rows, isLast) {
       focusOn(table.children[shown]);
     });
   table.append(more);
-}
-
-// If one of these changes, nobody could see what is different.
-const showCodes = (text) => text.replace(/[\u00a0\u00ad\u200b-\u200f\u2060]/g, (letter) => `\\u{${letter.charCodeAt(0).toString(16)}}`);
-
-function makeRow({ kind, number, count, isUp, pieces, hidden }) {
-  if (kind === "arrived") return make("div", { className: `row place ${isUp ? "up" : "down"}`, textContent: t.arrived(isUp) });
-  if (kind === "left") {
-    const text = escapeUnsafe(pieces.map(([piece]) => piece).join(""));
-    return make("div", { className: `row place ${isUp ? "up" : "down"}` }, `${t.left(count, isUp)}: `, make("q", { dir: "auto", textContent: text }));
-  }
-  const isTitle = kind === "title";
-  const row = make(isTitle ? "h3" : "div", { className: `row ${kind}`, dir: "auto" });
-  if (["removed", "added", "moved"].includes(kind)) row.append(make("span", { className: "hidden", dir: "ltr", textContent: t[kind] }));
-  if (number) row.append(make("span", { className: "number", dir: "ltr" }, make("span", { className: "hidden", textContent: `${t.row} ` }), String(number), make("span", { className: "hidden", textContent: ": " })));
-  if (isTitle) row.append(escapeUnsafe(translateTitle(pieces[0][0])));
-  else {
-    // The title of a section that is new, was removed or has another name.
-    const isSection = kind !== "same" && pieces[0]?.[0].startsWith("== ");
-    if (isSection) {
-      row.classList.add("section");
-      const [[first, isChanged], ...others] = pieces;
-      pieces = [[others.length > 0 ? first.slice(3) : translateTitle(first), isChanged], ...others];
-    }
-    for (const [text, isChanged] of pieces) {
-      if (isChanged) row.append(make(kind === "removed" ? "del" : "ins", { textContent: showCodes(escapeUnsafe(text)) }));
-      else row.append(escapeUnsafe(text));
-    }
-  }
-  if (hidden > 0) row.append(make("span", { className: "rest", textContent: t.rest(hidden) }));
-  return row;
 }
 
 // The lines that are the same are only a button, which shows them. After it comes the title of their section again.
@@ -239,18 +206,43 @@ function focusOn(element) {
   element.focus({ preventScroll: true });
 }
 
-function showParts(parts, isOpen) {
+// What each part inside a file is. The changes in the ones of SEEN are not in the lines of the result.
+const PARTS = [
+  [/(^|\/)media\/|^Pictures\/|\.(png|jpe?g|gif|emf|wmf|svg)$/i, "picture"],
+  [/(^|\/)theme\//, "theme"],
+  [/styles[^/]*\.xml$/, "styles"],
+  [/(^|\/)charts?\//, "chart"],
+  [/vbaProject/, "macros"],
+  [/^docProps\/|^meta\.xml$/, "properties"],
+  [/(settings|calcChain|viewProps|presProps)\.xml$/, "settings"],
+  [/(^|\/)(slides|worksheets)\/[^/]+$|^(word\/document|content)\.xml$/, "content"],
+];
+const SEEN = ["picture", "chart", "theme", "macros"];
+const partOf = (name) => PARTS.find(([pattern]) => pattern.test(name))?.[1];
+
+// What is different and is not in the lines, in one sentence, or undefined if there is nothing to say.
+function tellRest({ parts, looks }, hasLines) {
+  if (looks.length > 0) return t.looks(looks);
+  if (parts.length === 0 || typeof parts[0].name === "number") return undefined;
+  const kinds = parts.map(({ name }) => partOf(name));
+  const seen = SEEN.map((kind) => [kind, kinds.filter((one) => one === kind).length]).filter(([, count]) => count > 0);
+  if (seen.length > 0) return t.alsoDifferent(seen.map(([kind, count]) => t.seenParts[kind](count)));
+  if (hasLines) return undefined;
+  return kinds.every((kind) => kind === "properties" || kind === "settings") ? t.onlySaved : t.onlyLook;
+}
+
+function showParts(parts) {
   // The pages of a PDF are numbers.
   const isPages = typeof parts[0].name === "number";
   const items = parts.slice(0, MOST_PARTS).map(({ name, kind }) => {
     if (isPages) return make("li", { textContent: t.page(name) + t.partKinds[kind] });
-    const [, about] = t.partNames.find(([pattern]) => pattern.test(name)) ?? [];
+    const about = t.partNames[partOf(name)];
     return make("li", {}, make("code", { textContent: escapeUnsafe(name) }), `${about ? `: ${about}` : ""}${t.partKinds[kind]}`);
   });
   if (parts.length > MOST_PARTS) items.push(make("li", { textContent: t.others(parts.length - MOST_PARTS) }));
   return make(
     "details",
-    { open: isOpen },
+    {},
     make("summary", { textContent: (isPages ? t.pagesTitle : t.partsTitle)(parts.length) }),
     make("p", { textContent: isPages ? t.pagesText : t.partsText }),
     make("ul", { className: "parts" }, ...items),

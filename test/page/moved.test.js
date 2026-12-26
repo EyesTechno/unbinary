@@ -19,7 +19,7 @@ test("shows a clause that moved as moved, with its new number", () => {
   const before = [...clause(1, "Pay", ...PAY), ...clause(2, "Secrets", ...SECRETS), ...clause(3, "Liability", ...LIABILITY)];
   const after = [...clause(1, "Liability", ...LIABILITY), ...clause(2, "Pay", ...PAY), ...clause(3, "Secrets", ...SECRETS)];
   const comparison = compare(before, after);
-  assert.deepEqual(show(comparison), ["to 3 up", "~ # <1>. Liability", ...LIABILITY.map((line) => `~ ${line}`), "- # <1>. Pay", "+ # <2>. Pay", "- # <2>. Secrets", "+ # <3>. Secrets", "from 3 up # 3. Liability"]);
+  assert.deepEqual(show(comparison), ["to 3 up", "~ <1>. Liability", ...LIABILITY.map((line) => `~ ${line}`), "- <1>. Pay", "+ <2>. Pay", "- <2>. Secrets", "+ <3>. Secrets", "from 3 up 3. Liability"]);
   assert.deepEqual(comparison.summary(), { changed: 2, added: 0, removed: 0, moved: 3, sections: [["", 5]] });
   assert.ok(show(compare(after, before)).includes("to 3 down"));
 });

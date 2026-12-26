@@ -19,7 +19,6 @@ test("every language has the same texts", () => {
   for (const texts of Object.values(others)) {
     assert.deepEqual(shape(texts), shape(en));
     assert.deepEqual(texts.about.length, en.about.length);
-    assert.equal(texts.partNames.length, en.partNames.length);
   }
 });
 

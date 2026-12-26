@@ -14,6 +14,10 @@ LIMITS.unpackedBytes = 150 * 1024 * 1024;
 const CHECKSUMS = { default: "== Parts", pdf: "== Pages", zip: undefined };
 // How many equal lines there are around a change.
 const CONTEXT = 3;
+// The formats where the headings start with "# " and the items of a list with "- ", and where a change that somebody
+// tracked is {+new+} or [-old-].
+const DOCUMENTS = new Set(["word", "word-old", "rtf", "opendocument-text", "epub"]);
+const MARK = /^( *)(?:(#{1,6})|-) /;
 // Fewer equal lines than this are not worth a button.
 const SHORTEST_GAP = 4;
 // A text that is in another place counts as moved from this many words. Shorter ones can be there by chance.
@@ -73,6 +77,9 @@ export class Comparison {
   // The numbers of the rows in both, and where they moved, if the two files are spreadsheets.
   #sheets;
   #moves;
+  // If each one is a document with headings and lists, and if it has a format at all or is only text.
+  #isDocument;
+  #isText;
   // The number of each page or slide, by the line of its title.
   #titles;
   // All the lines of the two files in the order of the result: { from, newFrom, count } for lines that are the same, and
@@ -85,12 +92,23 @@ export class Comparison {
   constructor(before, after) {
     this.#before = before.lines;
     this.#after = after.lines;
+    this.#isDocument = [before, after].map(({ id }) => DOCUMENTS.has(id));
+    this.#isText = [before, after].map(({ id }) => id === undefined);
     this.#titles = [before.lines, after.lines].map(numberTitles);
     if (before.id === "pdf" || after.id === "pdf") this.#steps = compareFlow(before.lines, after.lines, before.id !== after.id);
     else if (SHEETS.has(before.id) && SHEETS.has(after.id)) this.#compareSheets();
     else this.#compareLines();
     this.parts = compareParts(before.parts, after.parts);
+    this.looks = before.id === "pdf" && after.id === "pdf" ? this.#findLooks() : [];
+    this.tracked = [before.lines, after.lines].map((lines, side) => this.#isDocument[side] && lines.some((line) => /\{\+.*\+\}|\[-.*-\]/.test(line)));
     this.#rows = this.#makeRows();
+  }
+
+  // The pages of a PDF that are drawn in another way and have the same text.
+  #findLooks() {
+    const pagesOf = (lines) => lines.join("\n").split(/^== Page$/m).slice(1);
+    const [pages, newPages] = [pagesOf(this.#before), pagesOf(this.#after)];
+    return this.parts.filter(({ name, kind }) => kind === "changed" && pages[name - 1]?.trim() === newPages[name - 1]?.trim()).map(({ name }) => name);
   }
 
   #compareLines() {
@@ -233,7 +251,7 @@ export class Comparison {
       if (!step.count) {
         if (step.left) {
           const first = step.left.find((index) => this.#before[index]) ?? step.left[0];
-          yield { kind: "left", isUp: step.isUp, count: step.left.length, number: this.#numberOf(0, first), ...cutPieces([[this.#before[first], false]]) };
+          yield { kind: "left", isUp: step.isUp, count: step.left.length, number: this.#numberOf(0, first), ...this.#cut(0, [[this.#before[first], false]]) };
         } else if (step.arrived !== undefined) {
           const isNext = (other) => other?.arrived !== undefined && other.isUp === step.isUp;
           if (!isNext(this.#steps[at - 1])) {
@@ -241,39 +259,56 @@ export class Comparison {
             while (isNext(this.#steps[end])) end++;
             yield { kind: "arrived", isUp: step.isUp, count: end - at };
           }
-          yield { kind: "moved", number: this.#numberOf(1, step.arrived), ...cutPieces(step.pieces ?? [[this.#after[step.arrived], false]]) };
+          yield { kind: "moved", number: this.#numberOf(1, step.arrived), ...this.#cut(1, step.pieces ?? [[this.#after[step.arrived], false]]) };
         } else if (step.old) {
-          for (const { pieces } of step.old) yield { kind: "removed", ...cutPieces(pieces) };
-          for (const { index, pieces } of step.now) yield pieces ? { kind: isTitle(this.#after[index]) ? "title" : "added", ...cutPieces(pieces) } : this.#sameRow(index);
+          for (const { pieces } of step.old) yield { kind: "removed", ...this.#cut(0, pieces) };
+          for (const { index, pieces } of step.now) yield pieces ? { kind: isTitle(this.#after[index]) ? "title" : "added", ...this.#cut(1, pieces) } : this.#sameRow(index);
         } else yield* this.#changedRows(...step);
         continue;
       }
       const end = step.newFrom + step.count;
-      const from = Math.min(end, step.newFrom + (at === 0 ? 0 : CONTEXT));
-      const to = Math.max(from, end - (at === last ? 0 : CONTEXT));
+      let from = Math.min(end, step.newFrom + (at === 0 ? 0 : CONTEXT));
+      let to = Math.max(from, end - (at === last ? 0 : CONTEXT));
+      // Another section says nothing about this change.
+      for (let index = step.newFrom; index < from; index++) if (this.#startsSection(index)) from = index;
+      for (let index = to; index < end; index++) if (this.#startsSection(index)) to = index;
       for (let index = step.newFrom; index < from; index++) yield this.#sameRow(index);
-      yield* this.#makeGap(from, to);
+      yield* this.#makeGap(from, to, Math.min(end, this.#after.length - 1));
       for (let index = to; index < end; index++) yield this.#sameRow(index);
     }
   }
 
-  // The lines that are equal, and the title of the section where the next ones are.
-  *#makeGap(from, to) {
-    if (to - from < SHORTEST_GAP) {
+  // If here is the title of a section, or the empty line before it. The pages of a PDF are not sections, because the text
+  // goes on in the next one.
+  #startsSection(index) {
+    const line = this.#after[index] || this.#after[index + 1];
+    return line !== undefined && isTitle(line) && line !== "== Page";
+  }
+
+  // The lines that are equal, and the title of the section where the next ones are, or their heading in a document. Until
+  // the end there are lines that are also equal, and the page shows them.
+  *#makeGap(from, to, end) {
+    const findUp = (isWanted, start, last) => {
+      let index = start;
+      while (index >= last && !isWanted(this.#after[index])) index--;
+      return index;
+    };
+    if (to - from < SHORTEST_GAP && findUp(isTitle, to - 1, from) < from) {
       for (let at = from; at < to; at++) yield this.#sameRow(at);
       return;
     }
-    let title = to - 1;
-    while (title >= from && !isTitle(this.#after[title])) title--;
     yield { kind: "gap", from, count: to - from };
-    if (title >= from && to < this.#after.length) yield { ...this.#sameRow(title), isRepeated: true };
+    if (to === this.#after.length) return;
+    const isHeading = (line) => isTitle(line) || (this.#isDocument[1] && /^#{1,6} /.test(line));
+    const heading = findUp(isHeading, end, from);
+    if (heading >= from && heading < to) yield { ...this.#sameRow(heading), isRepeated: true };
   }
 
   *#changedRows(index, newIndex) {
     const [line, newLine] = [this.#before[index], this.#after[newIndex]];
     const [old, now] = line === undefined || newLine === undefined ? [[[line, false]], [[newLine, false]]] : this.#mark(index, newIndex);
-    if (line !== undefined) yield { kind: "removed", number: this.#numberOf(0, index), ...cutPieces(old) };
-    if (newLine !== undefined) yield { kind: "added", number: this.#numberOf(1, newIndex), ...cutPieces(now) };
+    if (line !== undefined) yield { kind: "removed", number: this.#numberOf(0, index), ...this.#cut(0, old) };
+    if (newLine !== undefined) yield { kind: "added", number: this.#numberOf(1, newIndex), ...this.#cut(1, now) };
   }
 
   #mark(index, newIndex) {
@@ -291,9 +326,25 @@ export class Comparison {
   // The number of a row of a spreadsheet, if it is one.
   #numberOf = (side, index) => this.#sheets?.[side].numbers[index] || undefined;
 
+  // The pieces of a line without the sign of a heading or a list, which goes apart.
+  #cut(side, all) {
+    if (!this.#isDocument[side]) return { ...cutPieces(all), isPlain: this.#isText[side] };
+    const line = all.map(([text]) => text).join("");
+    const [sign, spaces, heading] = MARK.exec(line) ?? [""];
+    let left = sign.length;
+    let isChanged = false;
+    const pieces = [];
+    for (const [text, isNew] of all) {
+      if (left > 0 && isNew) isChanged = true;
+      if (text.length > left) pieces.push([text.slice(left), isNew]);
+      left = Math.max(0, left - text.length);
+    }
+    return { ...cutPieces(pieces), isTracked: true, mark: sign ? { heading: heading?.length, depth: spaces.length / 2, isChanged } : undefined };
+  }
+
   #sameRow(index) {
     const line = this.#titles[1].get(index) ?? this.#after[index];
-    return { kind: isTitle(line) ? "title" : "same", number: this.#numberOf(1, index), ...cutPieces([[line, false]]) };
+    return { kind: isTitle(line) ? "title" : "same", number: this.#numberOf(1, index), ...this.#cut(1, [[line, false]]) };
   }
 }
 

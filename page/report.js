@@ -49,13 +49,16 @@ export function reportCopy(title, about, table) {
     const [color, words, sign] = [COLORS[classOf(row, COLORS)], WORDS[classOf(row, WORDS)], SIGNS[classOf(row, SIGNS)]];
     const copy = row.cloneNode(true);
     // The sign says the same as the word that is only for screen readers.
-    for (const element of copy.querySelectorAll(".hidden")) if (sign || element.closest(".number")) element.remove();
-    const pieces = [...copy.childNodes].map((node) => {
-      if (node.nodeName === "INS" || node.nodeName === "DEL") return `<span style="background:${words}">${escape(node.textContent)}</span>`;
-      return escape(node.textContent) + (node.className === "number" ? "&nbsp; " : "");
-    });
-    const inside = (sign ? `${sign} ` : "") + pieces.join("");
-    html.push(`<p style="margin:0;padding:2px 6px;${color ? `background:${color};` : ""}color:${row.classList.contains("gap") ? "#52606d" : "#1b2836"}">${row.classList.contains("title") ? `<b>${inside}</b>` : inside || "&nbsp;"}</p>`);
+    for (const element of copy.querySelectorAll(".hidden")) if (sign || element.closest(".number, u, s")) element.remove();
+    const write = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return escape(node.textContent);
+      const content = [...node.childNodes].map(write).join("");
+      if (node.nodeName === "INS" || node.nodeName === "DEL") return `<span style="background:${words}">${content}</span>`;
+      if (node.nodeName === "U" || node.nodeName === "S") return `<${node.nodeName}>${content}</${node.nodeName}>`;
+      return node.className === "number" ? `${content}&nbsp; ` : content;
+    };
+    const inside = (sign ? `${sign} ` : "") + [...copy.childNodes].map(write).join("");
+    html.push(`<p style="margin:0;padding:2px 6px;${color ? `background:${color};` : ""}color:${row.classList.contains("gap") ? "#52606d" : "#1b2836"}">${row.matches(".title, .heading") ? `<b>${inside}</b>` : inside || "&nbsp;"}</p>`);
   }
   return { html: html.join("\n"), text: `${text.join("\n")}\n` };
 }
