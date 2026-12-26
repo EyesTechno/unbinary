@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -228,6 +229,18 @@ test("the command prints no warnings", () => {
   const { stderr, stdout } = spawnSync(process.execPath, [program, "setup", "--dry-run"], { encoding: "utf8" });
   assert.match(stdout, /^It would write:/);
   assert.equal(stderr, "");
+});
+
+test("ends without an error if nobody reads the rest", async (t) => {
+  const path = join(temporaryFolder(t), "long.docx");
+  writeFileSync(path, word("a".repeat(1_000_000)));
+  const program = join(import.meta.dirname, "..", "bin", "unbinary.js");
+  const child = spawn(process.execPath, [program, "show", path]);
+  let errors = "";
+  child.stderr.on("data", (text) => (errors += text));
+  child.stdout.once("data", () => child.stdout.destroy());
+  const [code] = await once(child, "close");
+  assert.deepEqual([code, errors], [0, ""]);
 });
 
 test("explains wrong uses", async (t) => {
