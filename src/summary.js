@@ -7,7 +7,7 @@ import { diffTexts } from "./compare.js";
 import { convert } from "./convert.js";
 import { loadFormats } from "./formats.js";
 import { LIMITS } from "./limits.js";
-import { escapeUnsafe } from "./text.js";
+import { escapeUnsafe, plainText } from "./text.js";
 
 // GitHub drops a summary of more than 1 MiB.
 const SIZES = { file: 100_000, total: 900_000 };
@@ -88,7 +88,7 @@ async function readBlob(git, { name, id }) {
       closeSync(file);
     }
     const { text } = await convert(path);
-    const isPlain = statSync(path).size <= LIMITS.fileBytes && readFileSync(path).equals(Buffer.from(text));
+    const isPlain = statSync(path).size <= LIMITS.fileBytes && plainText(readFileSync(path)) === text;
     // Only the last part of the name, because it is used to write a file.
     return { name: posix.basename(name).replaceAll("\\", "_"), text, isPlain };
   } finally {
