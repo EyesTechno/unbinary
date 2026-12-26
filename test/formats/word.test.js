@@ -174,3 +174,50 @@ test("still shows the text if the properties are damaged", async (t) => {
   assert.deepEqual(lines.slice(0, 3), ["Text", "", "== Properties"]);
   assert.match(lines[3], /^\(not shown: .+\)$/);
 });
+
+const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006";
+const drawingXml = (kind, root, content) => `<x:${root} xmlns:x="${DRAWING}/${kind}" xmlns:a="${DRAWING}/main">${content}</x:${root}>`;
+const words = (...lines) => lines.map((line) => `<a:p><a:r><a:t>${line}</a:t></a:r></a:p>`).join("");
+const drawing = (id, name = "id") => `<w:p><w:r><w:drawing><c r:${name}="${id}"/></w:drawing></w:r><w:r><w:t> after</w:t></w:r></w:p>`;
+
+test("shows the text and the values of a chart after its paragraph", async (t) => {
+  const points = (...values) => values.map((value, index) => (value === "" ? "" : `<x:pt idx="${index}"><x:v>${value}</x:v></x:pt>`)).join("");
+  const series = (name, values, rest = "") =>
+    `<x:ser><x:tx><x:strRef><x:strCache>${points(name)}</x:strCache></x:strRef></x:tx>${rest}
+     <x:cat><x:strRef><x:strCache>${points("North", "South")}</x:strCache></x:strRef></x:cat>
+     <x:val><x:numRef><x:f>A1</x:f><x:numCache>${points(...values)}</x:numCache></x:numRef></x:val></x:ser>`;
+  const groups = `<x:cat><x:multiLvlStrRef><x:multiLvlStrCache><x:lvl>${points("a", "b")}</x:lvl><x:lvl>${points("G")}</x:lvl>
+    </x:multiLvlStrCache></x:multiLvlStrRef></x:cat>`;
+  const chart = `<x:chart><x:title><x:tx><x:rich>${words("Sales")}</x:rich></x:tx></x:title><x:plotArea>
+    <x:barChart>${series("2023", ["1.50", "2"])}${series("2024", ["", "0.30000000000000004"], `<x:dLbls>${words("Best")}</x:dLbls>`)}</x:barChart>
+    <x:scatterChart><x:ser><x:tx><x:v>Dots</x:v></x:tx>${groups}<x:yVal><x:numLit>${points("5", "6")}</x:numLit></x:yVal></x:ser></x:scatterChart>
+    </x:plotArea></x:chart>`;
+  const parts = { "word/charts/chart1.xml": drawingXml("chart", "chartSpace", chart), "word/charts/chart2.xml": "<broken" };
+  const links = { rId1: ["chart", "charts/chart1.xml"], rId2: ["chart", "charts/chart2.xml"] };
+  assert.deepEqual(await contentOf(t, makeWord(drawing("rId1") + drawing("rId2"), links, parts)), [
+    "[word/charts/chart1.xml] after",
+    "  Sales",
+    "  2023 (bar): North = 1.5 | South = 2",
+    "  2024 (bar): South = 0.30000000000000004",
+    "  Best",
+    "  Dots (scatter): G / a = 5 | G / b = 6",
+    "[word/charts/chart2.xml] after",
+    "  (not shown: its XML is damaged)",
+  ]);
+});
+
+test("shows the text of SmartArt as a list", async (t) => {
+  const point = (id, text, type = "node") => `<x:pt modelId="${id}" type="${type}"><x:t>${text ? words(...text) : "<a:p/>"}</x:t></x:pt>`;
+  const link = (from, to, order, type = "") => `<x:cxn ${type} srcId="${from}" destId="${to}" srcOrd="${order}"/>`;
+  const list = [point(0, null, "doc"), point(1, ["Boss"]), point(2, ["Second", "line"]), point(3, ["First"]), point(4, null, "sibTrans"), point(5, ["Loose"])];
+  const order = [link(0, 1, 0), link(1, 2, 1), link(1, 3, 0), link(3, 1, 0), link(2, 5, 0, 'type="presOf"')];
+  const content = `<x:ptLst>${list.join("")}</x:ptLst><x:cxnLst>${order.join("")}</x:cxnLst>`;
+  const parts = { "word/diagrams/data1.xml": drawingXml("diagram", "dataModel", content) };
+  assert.deepEqual(await contentOf(t, makeWord(drawing("rId1", "dm"), { rId1: ["diagramData", "diagrams/data1.xml"] }, parts)), [
+    "[word/diagrams/data1.xml] after",
+    "  - Boss",
+    "    - First",
+    "    - Second<br>line",
+    "  - Loose",
+  ]);
+});

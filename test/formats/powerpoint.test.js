@@ -110,3 +110,10 @@ test("says when a slide is missing", async (t) => {
   };
   assert.deepEqual(await contentOf(t, makeZip(parts)), ["== Slide", "(its content is missing)"]);
 });
+
+test("shows the text of charts after their name", async (t) => {
+  const chart = `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" ${NAMESPACES}><c:title>${p("Sales")}</c:title></c:chartSpace>`;
+  const frame = '<p:graphicFrame><a:graphic><c r:id="rId1"/></a:graphic></p:graphicFrame>';
+  const file = makePowerPoint([[slide(frame), { rId1: ["chart", "../charts/chart1.xml"] }]], { parts: { "ppt/charts/chart1.xml": chart } });
+  assert.deepEqual(await contentOf(t, file), ["== Slide", "[ppt/charts/chart1.xml]", "  Sales"]);
+});

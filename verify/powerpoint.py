@@ -2,6 +2,7 @@
 
 import common
 import pptx
+from graphics import graphic_lines
 from lxml import etree
 from pptx.oxml.ns import qn
 from properties import zip_parts
@@ -45,6 +46,8 @@ class Reader:
             yield from self.linked([background])
         for shape in shapes:
             yield from self.shape(shape, shape is title)
+            names = [item.get(qn(name)) for item in shape.iterdescendants("*") for name in ("r:embed", "r:link", "r:id", "r:dm")]
+            yield from graphic_lines(self.rels[name] for name in names if name in self.rels)
         for rel in sorted(slide.part.rels.values(), key=lambda rel: "/comments" in rel.reltype):
             kind = rel.reltype.split("/")[-1]
             if kind == "notesSlide":

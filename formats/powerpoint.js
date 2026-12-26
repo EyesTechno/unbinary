@@ -1,3 +1,4 @@
+import { graphicLines } from "../src/graphics.js";
 import {
   child,
   contents,
@@ -63,7 +64,10 @@ function* slideLines(zip, part, authors) {
   const background = child(content, "p:bg");
   const image = background ? linkedParts(background, links) : "";
   if (image) yield image;
-  for (const shape of shapes) yield* shapeLines(shape, links, shape === title);
+  for (const shape of shapes) {
+    yield* shapeLines(shape, links, shape === title);
+    yield* graphicLines(zip, shape, links);
+  }
 
   const partsOf = (type) => links.filter((link) => link.type === type && link.part && zip.has(link.part));
   for (const { part: notes } of partsOf("notesSlide")) yield* notesLines(zip, notes);

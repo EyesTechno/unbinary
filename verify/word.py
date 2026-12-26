@@ -5,6 +5,7 @@ import posixpath
 import common
 import docx
 from docx.oxml.ns import qn
+from graphics import graphic_lines
 from properties import zip_parts
 from word_styles import style_lines
 
@@ -117,7 +118,11 @@ class Reader:
         if name == "tbl":
             boxes.extend(self.table(item))
             return ""
-        linked = self.linked(item) if name in ("drawing", "pict", "object") else ""
+        linked = ""
+        if name in ("drawing", "pict", "object"):
+            found = self.linked(item)
+            linked = "".join(f"[{part}]" for part in dict.fromkeys(rel.target_ref if rel.is_external else str(rel.target_part.partname)[1:] for rel in found))
+            boxes.extend(graphic_lines(found))
         text = self.inline(item, boxes)
         if name in ("ins", "moveTo"):
             return "{+" + text + "+}" if text else ""
@@ -134,8 +139,8 @@ class Reader:
             for name in ("r:embed", "r:link", "r:id", "r:dm"):
                 rel = self.rels.get(item.get(qn(name)))
                 if rel is not None:
-                    found.append(rel.target_ref if rel.is_external else str(rel.target_part.partname)[1:])
-        return "".join(f"[{part}]" for part in dict.fromkeys(found))
+                    found.append(rel)
+        return found
 
     def prefix(self, paragraph):
         first = lambda element, path: next(iter(element.xpath(path)), None)
