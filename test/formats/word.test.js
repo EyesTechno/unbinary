@@ -109,11 +109,37 @@ test("shows a deleted paragraph mark, which joins two paragraphs", async (t) => 
   assert.deepEqual(await contentOf(t, makeWord(body)), ["One[-¶-]", "two", "[-Old.¶-]", "[-¶-]", "Three[-¶-]"]);
 });
 
-test("a deleted table row is one change, without the marks of its paragraphs", async (t) => {
-  const cell = `<w:tc>${p("a", '<w:rPr><w:del w:id="1"/></w:rPr>')}</w:tc>`;
-  const row = (properties) => `<w:tr><w:trPr>${properties}</w:trPr>${cell}</w:tr>`;
-  const body = `<w:tbl>${row('<w:del w:id="2"/>')}${row("")}</w:tbl>`;
-  assert.deepEqual(await contentOf(t, makeWord(body)), ["[-| a |-]", "| a[-¶-] |"]);
+test("shows a new paragraph mark, which cuts a paragraph in two", async (t) => {
+  const mark = '<w:rPr><w:ins w:id="1"/></w:rPr>';
+  const moved = '<w:rPr><w:moveTo w:id="1"/></w:rPr>';
+  const both = '<w:rPr><w:ins w:id="1"/><w:del w:id="2"/></w:rPr>';
+  const added = `<w:p><w:pPr>${mark}</w:pPr><w:ins w:id="2"><w:r><w:t>New.</w:t></w:r></w:ins></w:p>`;
+  const body = [
+    p("One", mark),
+    p("two"),
+    added,
+    `<w:p><w:pPr>${mark}</w:pPr></w:p>`,
+    p("Three", moved),
+    p("Four", both),
+  ];
+  assert.deepEqual(await contentOf(t, makeWord(body.join(""))), [
+    "One{+¶+}",
+    "two",
+    "{+New.¶+}",
+    "{+¶+}",
+    "Three{+¶+}",
+    "Four[-¶-]",
+  ]);
+});
+
+test("a table row that is new or deleted is one change, without the marks of its paragraphs", async (t) => {
+  const table = (change) => {
+    const cell = `<w:tc>${p("a", `<w:rPr>${change}</w:rPr>`)}</w:tc>`;
+    const row = (properties) => `<w:tr><w:trPr>${properties}</w:trPr>${cell}</w:tr>`;
+    return `<w:tbl>${row(change)}${row("")}</w:tbl>`;
+  };
+  assert.deepEqual(await contentOf(t, makeWord(table('<w:del w:id="1"/>'))), ["[-| a |-]", "| a[-¶-] |"]);
+  assert.deepEqual(await contentOf(t, makeWord(table('<w:ins w:id="1"/>'))), ["{+| a |+}", "| a{+¶+} |"]);
 });
 
 test("shows links, notes, comments, headers and images", async (t) => {

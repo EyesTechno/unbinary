@@ -99,7 +99,7 @@ class Document:
                 if at in hidden or letter in "\x13\x14\x15":
                     text = "" if at in hidden else shown.get(at, "")
                 elif letter in "\r\x07" or letter == "\x0c" and at in self.section_ends:
-                    if letter == "\r" and change == "deleted":
+                    if letter == "\r" and change != "-":
                         pieces.append((change, "¶"))
                     yield found, letter, self.join(pieces)
                     pieces, keep = [], False

@@ -191,8 +191,8 @@ class Document {
           continue;
         }
         if (this.#isParagraphEnd(letter, at)) {
-          // Without its mark, a paragraph joins the next one, even if all its words stay.
-          if (letter === "\r" && change === "deleted") add("¶");
+          // A new mark cuts a paragraph in two, and without its mark one joins the next, even if all the words stay.
+          if (letter === "\r" && change) add("¶");
           const isOnlyPicture = isPicture && text === PICTURE;
           yield { text: text + tracked.next(), end: letter, isPicture: isOnlyPicture, ...paragraphAt(index) };
           text = "";

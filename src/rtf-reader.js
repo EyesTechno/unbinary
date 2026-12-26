@@ -268,8 +268,8 @@ export class Reader {
   };
 
   #endLine({ text, change }) {
-    // Without its mark, a paragraph joins the next one, even if all its words stay.
-    if (change === "-") text.line += mark("¶", change);
+    // A new mark cuts a paragraph in two, and without its mark one joins the next, even if all the words stay.
+    if (change) text.line += mark("¶", change);
     text.endLine(this.#inTable && text === this.body);
   }
 

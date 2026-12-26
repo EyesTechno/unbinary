@@ -61,13 +61,27 @@ test("marks tracked changes, also over several paragraphs", async (t) => {
     ${p('a<text:change text:change-id="two"/>b<text:change text:change-id="none"/>')}
     ${p('c<text:change text:change-id="mark"/>d')}`;
   assert.deepEqual(await contentOf(t, makeText(body)), [
-    "in [-30-]{+14+}",
+    "in [-30-]{+14¶+}",
     "{+or+} days",
     "a[-x¶-]",
     "[-y-]b",
     "c[-¶-]",
     "d",
   ]);
+});
+
+test("shows a new paragraph mark, but not the ones inside something that is all new", async (t) => {
+  const changes = `<text:tracked-changes><text:changed-region xml:id="1"><text:insertion/></text:changed-region></text:tracked-changes>`;
+  const start = '<text:change-start text:change-id="1"/>';
+  const end = '<text:change-end text:change-id="1"/>';
+  const linesOf = (body) => contentOf(t, makeText(changes + body));
+  assert.deepEqual(await linesOf(p(`One${start}`) + p(`${end}two`)), ["One{+¶+}", "two"]);
+  assert.deepEqual(await linesOf(p(`One${start}`) + p("") + p(`New.${end}`)), ["One{+¶+}", "{+¶+}", "{+New.+}"]);
+
+  const note = `<text:note text:note-class="footnote"><text:note-body>${p("A")}${p("B")}</text:note-body></text:note>`;
+  assert.deepEqual(await linesOf(p(`One${start}${note}${end}`)), ["One{+[footnote: {+A+}<br>{+B+}]+}"]);
+  const table = `<table:table><table:table-row><table:table-cell>${p("A")}${p("B")}</table:table-cell></table:table-row></table:table>`;
+  assert.deepEqual(await linesOf(p(`One${start}`) + table + p(end)), ["One{+¶+}", "| {+A+}<br>{+B+} |", ""]);
 });
 
 test("shows links, notes, comments, images and text boxes", async (t) => {

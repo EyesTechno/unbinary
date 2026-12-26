@@ -31,6 +31,8 @@ const TEXT = new Set(["w:t", "w:delText", "m:t"]);
 const BREAKS = new Set(["w:br", "w:cr"]);
 const INSERTED = new Set(["w:ins", "w:moveTo"]);
 const DELETED = new Set(["w:del", "w:moveFrom"]);
+const INSERTED_SIGNS = ["{+", "+}"];
+const DELETED_SIGNS = ["[-", "-]"];
 
 export default {
   id: "word",
@@ -104,29 +106,38 @@ function* paragraph(element, context) {
   // Text boxes hold their own paragraphs, which go after this one. So does the text of charts.
   const boxes = [];
   let text = inline(element, context, boxes);
-  if (!context.inDeletedRow && hasDeletedMark(element)) text = withDeletedMark(text);
+  const signs = signsOfMark(element);
+  // A whole row that is new or deleted says it once.
+  if (signs && signs !== context.signsOfRow) text = withMark(text, signs);
   yield* (paragraphPrefix(element, context.styles) + text).split("\n");
   yield* boxes;
 }
 
-// Without its mark, a paragraph joins the next one, even if all its words stay.
-function hasDeletedMark(element) {
-  const properties = child(child(element, "w:pPr"), "w:rPr");
-  return properties?.children.some(({ name }) => DELETED.has(name)) ?? false;
+// The signs for the mark that ends a paragraph, if it changed. A new one cuts a paragraph in two, and without its mark a
+// paragraph joins the next one, even if all the words stay.
+function signsOfMark(element) {
+  const changes = child(child(element, "w:pPr"), "w:rPr")?.children ?? [];
+  // One that somebody inserted and somebody else deleted has both.
+  if (changes.some(({ name }) => DELETED.has(name))) return DELETED_SIGNS;
+  return changes.some(({ name }) => INSERTED.has(name)) ? INSERTED_SIGNS : undefined;
 }
 
-// Together with the deleted words before it, if there are any: "[-The end.¶-]".
-const withDeletedMark = (text) => (text.endsWith("-]") ? `${text.slice(0, -2)}¶-]` : `${text}[-¶-]`);
+// Together with the words before it, if they changed in the same way: "[-The end.¶-]".
+const withMark = (text, [start, end]) =>
+  text.endsWith(end) ? `${text.slice(0, -end.length)}¶${end}` : `${text}${start}¶${end}`;
 
 function* table(element, context) {
   for (const { properties, cells } of readTable(element)) {
-    const isDeleted = child(properties, "w:del") !== undefined;
-    const inRow = isDeleted ? { ...context, inDeletedRow: true } : context;
+    const signs = signsOfRow(properties);
+    const inRow = { ...context, signsOfRow: signs };
     const line = `| ${cells.map((cell) => cellText(cell, inRow)).join(" | ")} |`;
-    if (child(properties, "w:ins")) yield `{+${line}+}`;
-    else if (isDeleted) yield `[-${line}-]`;
-    else yield line;
+    yield signs ? marked(line, signs) : line;
   }
+}
+
+function signsOfRow(properties) {
+  if (child(properties, "w:ins")) return INSERTED_SIGNS;
+  return child(properties, "w:del") ? DELETED_SIGNS : undefined;
 }
 
 function cellText({ element, merged }, context) {
@@ -148,8 +159,8 @@ function inline(element, context, boxes) {
     else if (name === "w:commentReference") text += `[comment ${attributes["w:id"]}]`;
     else if (name === "w:p") boxes.push(...paragraph(item, context));
     else if (name === "w:tbl") boxes.push(...table(item, context));
-    else if (INSERTED.has(name)) text += marked("{+", inline(item, context, boxes), "+}");
-    else if (DELETED.has(name)) text += marked("[-", inline(item, context, boxes), "-]");
+    else if (INSERTED.has(name)) text += marked(inline(item, context, boxes), INSERTED_SIGNS);
+    else if (DELETED.has(name)) text += marked(inline(item, context, boxes), DELETED_SIGNS);
     else if (isEquation(name)) text += equation(item, (part) => inline(part, context, boxes));
     else if (name === "w:hyperlink") text += hyperlink(item, inline(item, context, boxes), context);
     else {
@@ -163,7 +174,7 @@ function inline(element, context, boxes) {
   return text;
 }
 
-const marked = (start, text, end) => (text ? start + text + end : "");
+const marked = (text, [start, end]) => (text ? start + text + end : "");
 
 function hyperlink({ attributes }, text, { links }) {
   const url = links.find(({ id }) => id === attributes["r:id"])?.url;

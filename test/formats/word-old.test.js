@@ -241,6 +241,16 @@ test("shows a deleted paragraph mark, which joins two paragraphs", async (t) => 
   assert.deepEqual(await contentOf(t, makeDocument({ main })), ["One[-¶-]", "two", "[-Old.¶-]", "Last"]);
 });
 
+test("shows a new paragraph mark, which cuts a paragraph in two", async (t) => {
+  const main = [
+    paragraph(["One", run("\r", INSERTED)], { end: "" }),
+    paragraph("two"),
+    paragraph([run("New.\r", INSERTED)], { end: "" }),
+    paragraph("Last"),
+  ];
+  assert.deepEqual(await contentOf(t, makeDocument({ main })), ["One{+¶+}", "two", "{+New.¶+}", "Last"]);
+});
+
 test("shows notes, comments, headers and text boxes", async (t) => {
   const mark = (code) => run(code, SPECIAL);
   const comment = Buffer.alloc(30);
