@@ -41,13 +41,14 @@ All of them go after `npx github:EyesTechno/unbinary`.
 | Command | What it does |
 | --- | --- |
 | `setup` | Turns it on for the repository in this folder, and shows what it writes |
+| `setup --only docx,xlsx` | The same, but only for files with these extensions |
 | `setup --dry-run` | Only shows what it would write |
 | `remove` | Turns it off and deletes all that setup wrote |
 | `status` | Says if it is on, for which files, with which Node.js, and if it needs an update |
 | `show <file>` | Prints a file the way `git diff` sees it |
 | `compare <old> <new>` | Shows the diff of two files, which do not have to be in a repository. `--word-diff` marks just the words |
 
-Setup only writes inside `.git`: a copy of the program, two settings in `config` and the list of files in `info/attributes`. It is not part of the commits, so each person sets up their own copy. To update, run it again.
+Setup only writes inside `.git`: a copy of the program, two settings in `config` and the list of files in `info/attributes`. It is not part of the commits, so each person sets up their own copy. To update, run it again, with the same `--only` if you used it.
 
 For long paragraphs, `git diff --word-diff` marks just the words that changed. `git diff --no-textconv` skips unbinary once.
 

@@ -7,6 +7,7 @@ const PROGRAM = fileURLToPath(new URL("../", import.meta.url));
 const COPIED = ["bin", "formats", "src", "package.json", "LICENSE"];
 const START = "# unbinary: start\n";
 const END = "# unbinary: end\n";
+const ONLY = "# setup --only";
 const SECTION = "diff.unbinary";
 
 // The lines that git repeats after each "@@", here the name of the sheet, table or section.
@@ -44,14 +45,14 @@ export function openRepository(folder) {
 
   return {
     // What setup writes, to show it.
-    describe(formats) {
+    describe(extensions, only) {
       const settings = Object.entries(SETTINGS).map(([name, value]) => `  ${name} = ${value}`);
-      const lines = attributeLines(formats).map((line) => `  ${line}`);
+      const lines = attributeLines(extensions, only).map((line) => `  ${line}`);
       return [`${program}`, "  a copy of this program", config, ...settings, attributes, ...lines];
     },
 
     // The attributes go last, because they are what makes git use the rest.
-    setUp(formats) {
+    setUp(extensions, only) {
       const { before, after } = readAttributes(attributes);
       rmSync(program, { recursive: true, force: true });
       for (const name of COPIED) cpSync(join(PROGRAM, name), join(program, name), { recursive: true });
@@ -60,7 +61,7 @@ export function openRepository(folder) {
 
       const separator = before && !before.endsWith("\n") ? "\n" : "";
       mkdirSync(dirname(attributes), { recursive: true });
-      writeFileSync(attributes, `${before}${separator}${START}${attributeLines(formats).join("\n")}\n${END}${after}`);
+      writeFileSync(attributes, `${before}${separator}${START}${attributeLines(extensions, only).join("\n")}\n${END}${after}`);
     },
 
     // What git uses now, or undefined if it is not set up.
@@ -69,7 +70,8 @@ export function openRepository(folder) {
       if (!found || !isSetUp()) return undefined;
       const path = join(program, "bin", "node-path");
       return {
-        patterns: lines.map((line) => line.split(" ")[0]),
+        patterns: lines.filter((line) => line !== ONLY).map((line) => line.split(" ")[0]),
+        only: lines.includes(ONLY),
         node: existsSync(path) ? readFileSync(path, "utf8").trim() : "",
         isCurrent: hasSameFiles(PROGRAM, program),
       };
@@ -93,8 +95,11 @@ export function openRepository(folder) {
   };
 }
 
-const attributeLines = (formats) =>
-  formats.flatMap(({ extensions }) => extensions.map((extension) => `*.${extension} diff=unbinary`));
+// The comment is for `status`, because a short list can also be the one of an older version.
+const attributeLines = (extensions, only) => [
+  ...(only ? [ONLY] : []),
+  ...extensions.map((extension) => `*.${extension} diff=unbinary`),
+];
 
 // What is around the lines that setup added.
 function readAttributes(path) {

@@ -85,6 +85,27 @@ test("--dry-run writes nothing", async (t) => {
   assert.equal(existsSync(join(folder, ".git", "unbinary")), false);
 });
 
+test("--only leaves the other files as they were", async (t) => {
+  const folder = makeRepository(t);
+  assert.equal((await run(folder, "setup", "--only", ".PLIST, docx")).code, 0);
+  const attributes = join(folder, ".git", "info", "attributes");
+  assert.deepEqual(read(attributes).match(/^\*.*$/gm), ["*.plist diff=unbinary", "*.docx diff=unbinary"]);
+  assert.match(git(folder, "diff"), CHANGE);
+  writeFileSync(join(folder, ".git", "unbinary", "src", "cli.js"), "older");
+  assert.match((await run(folder, "status")).out, /use "setup --only plist,docx" again/);
+
+  await run(folder, "setup", "--only", "xlsx");
+  assert.match(git(folder, "diff"), /Binary files/);
+  const wrong = await run(folder, "setup", "--only", "docx,nope");
+  assert.equal(wrong.code, 2);
+  assert.match(wrong.error, /^unbinary does not read nope\. It reads .*docx.*\.\n$/);
+  assert.equal((await run(folder, "setup", "--only", "")).code, 2);
+  assert.match(git(folder, "diff"), /Binary files/);
+
+  await run(folder, "setup");
+  assert.match(git(folder, "diff"), CHANGE);
+});
+
 test("status says if it is on, and if it needs a new setup", async (t) => {
   const folder = makeRepository(t);
   const off = { code: 1, out: 'It is off in this repository. To turn it on, use "setup".\n', error: "" };
