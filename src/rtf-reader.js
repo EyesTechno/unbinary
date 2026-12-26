@@ -413,7 +413,7 @@ export class Reader {
     else if (state.key) this.properties[state.key] += text;
     else if (text === "\n") {
       const { isItem } = state.text;
-      state.text.endLine(state.text.cells.length > 0 || (this.#inTable && state.text === this.body));
+      state.text.breakLine(state.text.cells.length > 0 || (this.#inTable && state.text === this.body));
       if (isItem) state.text.line = "  ";
     } else state.text.line += text.trim() === "" ? text : mark(text, state.change);
   }

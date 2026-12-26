@@ -66,6 +66,11 @@ test("shows a deleted paragraph mark, which joins two paragraphs", async (t) => 
   assert.deepEqual(await linesOf(t, body), ["One[-¶-]", "two", "[-Old.¶-]", "Last"]);
 });
 
+test("shows a text box after its paragraph, also if the paragraph has line breaks", async (t) => {
+  const body = "{\\shp{\\*\\shpinst{\\shptxt Box\\par}}}One\\line two\\par Three";
+  assert.deepEqual(await linesOf(t, body), ["One", "two", "Box", "Three"]);
+});
+
 test("shows a checksum for each image, and the properties that do not change on every save", async (t) => {
   const image =
     "{\\pict{\\*\\blipuid 00ff}\\pngblip\\picw1 6162\r\n63}{\\*\\shppict{\\pict\\jpegblip\\bin3 }{\\}}{\\nonshppict{\\pict 00}}";

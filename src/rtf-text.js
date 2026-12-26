@@ -23,6 +23,14 @@ export class Text {
     this.isItem = false;
   }
 
+  // A line break inside a paragraph. The text boxes wait for the end of the paragraph.
+  breakLine(inTable) {
+    const { boxes } = this;
+    this.boxes = [];
+    this.endLine(inTable);
+    this.boxes = boxes;
+  }
+
   endCell() {
     if (this.line !== "" || this.isItem) this.endLine(true);
     this.cells.push(this.cell.join("<br>"));
