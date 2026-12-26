@@ -3,7 +3,7 @@
 Readable `git diff` for Office files, databases and other files that git calls binary. [All the formats](docs/formats).
 
 ```bash
-npx github:EyesTechno/unbinary setup
+npx github:EyesTechno/unbinary#v0.1.0 setup
 ```
 
 Before:
@@ -36,7 +36,7 @@ Every file ends with its size and checksum, and Office files also list their par
 
 ## Commands
 
-All of them go after `npx github:EyesTechno/unbinary`.
+All of them go after `npx github:EyesTechno/unbinary#v0.1.0`.
 
 | Command | What it does |
 | --- | --- |
@@ -49,7 +49,7 @@ All of them go after `npx github:EyesTechno/unbinary`.
 | `show <file>` | Prints a file the way `git diff` sees it |
 | `compare <old> <new>` | Shows the diff of two files, which do not have to be in a repository. `--word-diff` marks just the words |
 
-Setup only writes inside `.git`: a copy of the program, two settings in `config` and the list of files in `info/attributes`. It is not part of the commits, so each person sets up their own copy. To update, run it again, with the same `--only` if you used it.
+Setup only writes inside `.git`: a copy of the program, two settings in `config` and the list of files in `info/attributes`. It is not part of the commits, so each person sets up their own copy. To update, run it again with the number of the [newest version](https://github.com/EyesTechno/unbinary/releases), and with the same `--only` if you used it.
 
 `setup --global` writes to your own git configuration and attributes file, and copies the program to `~/.local/share/unbinary`. If a repository has rules for these files in its `.gitattributes`, such as `*.docx binary`, git follows those. There, use `setup` without `--global`. The exception is `diff=astextplain`, which many repositories have and only works on Windows: `--global` makes it use unbinary on other systems. `remove --global` undoes it, and `status --global` shows it.
 
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - uses: EyesTechno/unbinary@main
+      - uses: EyesTechno/unbinary@v0.1.0
 ```
 
 The summary has up to 100 kB for each file and 900 kB in total. To compare with another commit, set `base`, and `fetch-depth: 0` in the checkout.
