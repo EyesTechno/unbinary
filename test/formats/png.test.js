@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
+import format from "../../formats/png.js";
 import { contentOf, convertBytes } from "../helpers.js";
 
 const hash = (bytes) => createHash("sha256").update(Buffer.from(bytes)).digest("hex").slice(0, 16);
@@ -111,4 +112,13 @@ test("says when one is damaged or too large", async (t) => {
   for (const bytes of [png([200, 200, 8, 0], [0]), png([1, 1, 8, 0], [0, 1], text)]) {
     assert.match((await convertBytes(t, bytes, { unpackedBytes: 5000 })).problem, /too large once unpacked/);
   }
+});
+
+test("does not keep all the long texts in memory at once", () => {
+  const size = 10_000_000;
+  const text = deflateSync(Buffer.alloc(size, " ")).toString("latin1");
+  const texts = Array(20).fill(chunk("iTXt", "XML:com.adobe.xmp\0\x01\0\0\0", text));
+  const before = process.memoryUsage().arrayBuffers;
+  for (const line of format.lines({ bytes: png([1, 1, 8, 0], [0, 1], ...texts) })) if (line === "== XMP") break;
+  assert.ok(process.memoryUsage().arrayBuffers - before < 8 * size);
 });

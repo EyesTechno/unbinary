@@ -13,11 +13,11 @@ export default {
 
   // The same text as `msgunfmt --no-wrap --force-po`, which is what a .po file has without its comments.
   *lines({ bytes }) {
-    const messages = readMessages(bytes);
+    const { messages, special } = readMessages(bytes);
     const header = messages.find(({ id }) => id.length === 0)?.text.toString("latin1") ?? "";
     const decoder = decoderFor(/^content-type:.*charset=([\w.:-]+)/im.exec(header)?.[1] ?? "utf-8");
     let isFirst = true;
-    for (const { id, text, isSpecial } of messages) {
+    for (const { id, text, isSpecial } of concat(messages, special)) {
       // Files without any translation have an empty one.
       if (id.length + text.length === 0) continue;
       if (!isFirst) yield "";
@@ -37,6 +37,10 @@ export default {
   },
 };
 
+function* concat(...lists) {
+  for (const list of lists) yield* list;
+}
+
 function readMessages(bytes) {
   const little = bytes.readUInt32LE(0) === MAGIC;
   const u32 = (at) => {
@@ -51,7 +55,7 @@ function readMessages(bytes) {
     return bytes.subarray(from, from + size);
   };
   const messages = readList(count, (index) => ({ id: read(ids + index * 8), text: read(texts + index * 8) }));
-  if ((u32(4) & 0xffff) === 0) return messages;
+  if ((u32(4) & 0xffff) === 0) return { messages, special: [] };
 
   // Messages with parts such as "PRIu64", whose text is other on each system. They go between "<" and ">".
   const parts = readList(u32(28), (index) => read(u32(32) + index * 8));
@@ -72,13 +76,21 @@ function readMessages(bytes) {
       pieces.push(Buffer.from(name === "I" ? name : `<${name}>`));
     }
   };
-  const special = readList(u32(36), (index) => {
-    return { id: join(u32(u32(40) + index * 4)), text: join(u32(u32(44) + index * 4)), isSpecial: true };
-  });
-  return [...messages, ...special];
+  // One at a time, because all of them can point to the same long text, which would fill the memory.
+  function* special() {
+    checkLength(u32(36));
+    for (let index = 0; index < u32(36); index++) {
+      yield { id: join(u32(u32(40) + index * 4)), text: join(u32(u32(44) + index * 4)), isSpecial: true };
+    }
+  }
+  return { messages, special: special() };
+
+  function checkLength(length) {
+    if (length > bytes.length / 4) throw damaged();
+  }
 
   function readList(length, readItem) {
-    if (length > bytes.length / 4) throw damaged();
+    checkLength(length);
     return Array.from({ length }, (_, index) => readItem(index));
   }
 }

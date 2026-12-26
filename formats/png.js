@@ -37,13 +37,14 @@ export default {
     const sections = [];
     for (const { type, content } of chunks) {
       if (["IHDR", "IDAT", "IEND", "fcTL", "fdAT", "CgBI"].includes(type)) continue;
-      if (type === "eXIf") sections.push(exifLines(content));
+      if (type === "eXIf") sections.push(() => exifLines(content));
       else if (type === "iTXt" && content.toString("latin1", 0, XMP.length + 1) === `${XMP}\0`) {
-        sections.push(xmpLines(Buffer.from(readText(type, content).text)));
+        // Read one at a time below, because each one can be very large once unpacked.
+        sections.push(() => xmpLines(Buffer.from(readText(type, content).text)));
       } else yield* describeChunk(type, content);
     }
     if (end < bytes.length) yield `After the image: ${checksum(bytes.subarray(end))}`;
-    for (const lines of sections) yield* lines;
+    for (const readLines of sections) yield* readLines();
   },
 };
 

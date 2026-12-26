@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import format from "../../formats/mo.js";
 import { contentOf, convertBytes } from "../helpers.js";
 
 // The same messages in both orders of bytes. Made with msgfmt, for these tests.
@@ -88,4 +89,16 @@ test("says when one is damaged", async (t) => {
   const newer = Buffer.from(file);
   newer.writeUInt32LE(2 << 16, 4);
   assert.match((await convertBytes(t, newer)).problem, /version of gettext/);
+});
+
+test("does not keep the same long text in memory many times", () => {
+  // Special messages that all point to the same megabyte.
+  const [size, count] = [1_000_000, 200];
+  const message = 48 + size;
+  const list = message + 12;
+  const header = u32(0x950412de, 1, 0, 48, 48, 0, 0, 0, 48, count, list, list);
+  const bytes = Buffer.concat([header, Buffer.alloc(size, "a"), u32(48, size, 0xffffffff), u32(...Array(count).fill(message))]);
+  const before = process.memoryUsage().arrayBuffers;
+  assert.deepEqual(format.lines({ bytes }).next(), { value: "#, c-format", done: false });
+  assert.ok(process.memoryUsage().arrayBuffers - before < 20 * size);
 });
