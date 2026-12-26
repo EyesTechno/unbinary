@@ -1,5 +1,6 @@
+import { Styles } from "../src/excel-styles.js";
 import { findMainPart, listParts, readOfficeXml, relationships } from "../src/office.js";
-import { columnName, emptyRows, quoteText } from "../src/sheet.js";
+import { columnName, emptyRows, quoteText, Ranges } from "../src/sheet.js";
 
 const KINDS = {
   chartsheet: "chart",
@@ -25,7 +26,7 @@ export default {
       zip,
       date1904,
       strings: readStrings(zip, partOf("sharedStrings")),
-      dateStyles: readDateStyles(zip, partOf("styles")),
+      styles: new Styles(zip, partOf("styles")),
     };
 
     let first = true;
@@ -46,6 +47,11 @@ export default {
       yield "";
       yield "== Names";
       yield* names;
+    }
+    if (book.styles.normal) {
+      yield "";
+      yield "== Normal format";
+      yield book.styles.normal;
     }
     yield* listParts(zip);
   },
@@ -100,7 +106,7 @@ class RichText {
   }
 }
 
-function* sheetLines({ zip, strings, dateStyles, date1904 }, part) {
+function* sheetLines({ zip, strings, styles, date1904 }, part) {
   let row = 0;
   let column = 0;
   let lastShown = 0;
@@ -108,6 +114,9 @@ function* sheetLines({ zip, strings, dateStyles, date1904 }, part) {
   let cell;
   let target;
   const shared = new Map();
+  const formats = new Ranges();
+  const hidden = new Ranges();
+  const merged = [];
 
   for (const event of readOfficeXml(zip, part)) {
     const { open, close, attributes, text } = event;
@@ -127,19 +136,29 @@ function* sheetLines({ zip, strings, dateStyles, date1904 }, part) {
       else cell.inline?.add(event);
     } else if (open === "s:row") {
       row = Number(attributes.r ?? row + 1);
+      if (isTrue(attributes.customFormat)) formats.addWhole(styles.describe(Number(attributes.s)), "row", row);
+      if (isTrue(attributes.hidden)) hidden.addWhole("hidden", "row", row);
       column = 0;
       cells = [];
     } else if (open === "s:c") {
       column = attributes.r ? columnNumber(/^[A-Z]*/i.exec(attributes.r)[0]) : column + 1;
       cell = { row, column, type: attributes.t ?? "n", style: Number(attributes.s ?? 0) };
+      formats.add(styles.describe(cell.style), row, column);
     } else if (close === "s:row" && cells.length > 0) {
       const empty = row - lastShown - 1;
       if (empty > 0) yield emptyRows(empty);
       else if (empty < 0) yield `(row ${row})`;
       yield cells.join(" | ");
       lastShown = row;
-    }
+    } else if (open === "s:col") {
+      const [from, to] = [Number(attributes.min), Number(attributes.max)];
+      formats.addWhole(styles.describe(Number(attributes.style ?? 0)), "column", from, to);
+      if (isTrue(attributes.hidden)) hidden.addWhole("hidden", "column", from, to);
+    } else if (open === "s:mergeCell") merged.push(attributes.ref);
   }
+  for (const [ranges, text] of formats.all()) yield `[format ${ranges}] ${text}`;
+  if (merged.length > 0) yield `[merged] ${sortRanges(merged).join(" ")}`;
+  for (const [ranges] of hidden.all()) yield `[hidden] ${ranges}`;
 
   function showCell(cell) {
     const value = showValue(cell);
@@ -157,7 +176,8 @@ function* sheetLines({ zip, strings, dateStyles, date1904 }, part) {
     if (type === "e" || type === "d") return value;
     const number = Number(value);
     if (value.trim() === "" || !Number.isFinite(number)) return value;
-    return (dateStyles.has(style) && showDate(number, dateStyles.get(style), date1904)) || String(number);
+    const kind = styles.dateKind(style);
+    return (kind && showDate(number, kind, date1904)) || String(number);
   }
 
   function showFormula({ row, column, formula, formulaAttributes: { t: type, si, ref } }) {
@@ -200,38 +220,19 @@ function columnNumber(name) {
   return number;
 }
 
+// By row and then by column. Excel does not keep any order.
+function sortRanges(ranges) {
+  const position = (range) => {
+    const [, column, row] = /^([A-Z]*)(\d*)/i.exec(range);
+    return [Number(row), columnNumber(column)];
+  };
+  const found = ranges.map((range) => [range, ...position(range)]);
+  return found.sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([range]) => range);
+}
+
 const isTrue = (value) => value === "1" || value === "true";
 
 const DAY = 86_400;
-const DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 47]);
-
-// A date is a number with a date format. Returns "date" or "duration" for each style that has one.
-function readDateStyles(zip, part) {
-  const styles = new Map();
-  if (!part) return styles;
-  const formats = new Map([[46, "duration"]]);
-  for (const id of DATE_FORMATS) formats.set(id, "date");
-  let inCells = false;
-  let index = 0;
-  for (const { open, close, attributes } of readOfficeXml(zip, part)) {
-    if (open === "s:numFmt") formats.set(Number(attributes.numFmtId), dateKind(attributes.formatCode ?? ""));
-    else if (open === "s:cellXfs") inCells = true;
-    else if (close === "s:cellXfs") inCells = false;
-    else if (open === "s:xf" && inCells) {
-      const kind = formats.get(Number(attributes.numFmtId));
-      if (kind) styles.set(index, kind);
-      index++;
-    }
-  }
-  return styles;
-}
-
-function dateKind(format) {
-  // Only the part for positive numbers, without fixed text, colors and languages.
-  const code = format.replace(/"[^"]*"|\\.|_.|\*./g, "").split(";")[0];
-  if (/\[(h+|m+|s+)\]/i.test(code)) return "duration";
-  return /[dmhys]/i.test(code.replace(/\[[^\]]*\]|General/gi, "")) ? "date" : undefined;
-}
 
 function showDate(number, kind, date1904) {
   // Excel shows these as "####", so the number is more useful.

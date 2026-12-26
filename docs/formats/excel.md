@@ -18,11 +18,22 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 - Dates and times instead of the numbers that Excel stores.
 - Text in quotes if it looks like something else, such as `"12"`.
 - Comments, names, and which sheets are hidden, charts or have macros of Excel 4.
-- Every part of the file with its size and checksum. If only the colors change, `xl/styles.xml` is what you see.
+- Formats after the rows of each sheet, with the cells that have them, merged cells, and hidden rows and columns. The format of the cells that have nothing special is at the end:
+
+  ```diff
+  -[format B2:B9] number format 0.00
+  +[format B2:B9] number format 0.00, bold, fill FFFF00
+   [merged] A1:C1
+   [hidden] F:G
+  ```
+
+- Every part of the file with its size and checksum. If only a chart changes, its part is what you see.
 
 ## What it does not show
 
-- Formats, column widths, merged cells, validation rules, charts and pivot tables. You only see that a part changed, not how.
+- Widths of columns, validation rules, conditional formats, charts and pivot tables. You only see that a part changed, not how.
+- Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
+- More than 50 groups of cells with the same format: it says how many are left. A new row moves the cells of the formats below it.
 - The code of macros.
 - How Excel would show a number: it is `0.21`, not `21 %`.
 - The new result of a formula, if the program that changed the file did not calculate it.
@@ -30,20 +41,22 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 
 ## How it was checked
 
-Compared line by line with openpyxl 3.1.5, on the 372 files of the [test collection](https://github.com/apache/poi/tree/d3668ff1208993a6d56305b6a089b415532372f5/test-data) of Apache POI, which includes damaged files on purpose:
+Compared line by line with openpyxl 3.1.5, on the 372 files of the [test collection](https://github.com/apache/poi/tree/d3668ff1208993a6d56305b6a089b415532372f5/test-data) of Apache POI and the 567 of [LibreOffice](https://github.com/LibreOffice/core/tree/65046a9e87ae00dcb603f5cec3d496456166e172), which include damaged files on purpose:
 
 | Result | Files |
 | --- | --- |
-| Equal | 333 |
-| Different | 8 |
-| Only openpyxl could read it | 2 |
-| Only unbinary could read it | 5 |
-| Neither could | 24 |
+| Equal | 874 |
+| Different | 10 |
+| Only openpyxl could read it | 3 |
+| Only unbinary could read it | 25 |
+| Neither could | 27 |
 
-- 4 of the different ones use the Strict variant, or a similar one, and openpyxl finds no sheets in them.
-- In 2, openpyxl changes the spaces of shared formulas. unbinary keeps them.
-- `60825.xlsx` has a sheet without content that openpyxl leaves out, and `bug60858.xlsx` a date before 1900, which unbinary shows as a number.
-- The 2 that only openpyxl could read are a file from a test version of Excel 2007 and a damaged one.
+- In 2 of the different ones, openpyxl changes the spaces of shared formulas. unbinary keeps them.
+- In 2, openpyxl puts a color or a font where the file does not say any.
+- `overlapping-cell-styles.xlsx` has the same cells several times, `60825.xlsx` has a sheet without content that openpyxl leaves out, and `bug60858.xlsx` a date before 1900, which unbinary shows as a number.
+- `universal-content.xlsx` and `tdf66668.xlsx` have the comments in another order than the cells.
+- `xlsx-corrupted.xlsx` has links between its parts that are damaged, so unbinary only lists the parts.
+- openpyxl finds no sheets in files of the Strict variant, so those count as files that only unbinary could read.
 - One of the equal ones takes openpyxl almost a minute, which is the limit of the script, so a slower computer can count it as one that only unbinary could read.
 - openpyxl does not say which sheets have macros or keep all the names, so those come from the XML.
 

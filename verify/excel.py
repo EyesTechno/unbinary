@@ -8,13 +8,14 @@ from xml.etree import ElementTree
 
 import common
 import openpyxl
+from excel_styles import format_lines, normal_format, other_lines
 from openpyxl.chartsheet import Chartsheet
 from openpyxl.worksheet._reader import WorksheetReader
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 warnings.filterwarnings("ignore")
 # openpyxl drops what merged cells hide, but it is in the file.
-WorksheetReader.bind_merged_cells = lambda self: None
+WorksheetReader.bind_merged_cells = lambda self: setattr(self.ws, "merged", self.parser.merged_cells and self.parser.merged_cells.mergeCell)
 
 
 def reference(path):
@@ -35,6 +36,11 @@ def reference(path):
     names = list(name_lines(path))
     if names:
         yield from ["", "== Names", *names]
+    # Without styles, openpyxl uses its own.
+    with zipfile.ZipFile(path) as file:
+        has_styles = any(b"cellXfs" in file.read(name) for name in file.namelist() if name.lower().endswith("styles.xml"))
+    if normal := has_styles and normal_format(formulas):
+        yield from ["", "== Normal format", normal]
     yield from common.zip_parts(path)
 
 
@@ -74,9 +80,11 @@ def sheet_lines(sheet, values):
                 yield f"({empty} empty {'row' if empty == 1 else 'rows'})"
             yield " | ".join(cells)
             last = number
+    yield from format_lines(sheet.parent, sheet)
+    yield from other_lines(sheet)
     comments = [cell for row in sheet.iter_rows() for cell in row if cell.comment]
     for cell in comments:
-        yield f"[comment {cell.coordinate}] {cell.comment.author}: {cell.comment.text}"
+        yield f"[comment {cell.coordinate}] {cell.comment.author or ''}: {cell.comment.text}"
 
 
 def show_cell(formula, cell):

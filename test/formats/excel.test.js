@@ -6,7 +6,7 @@ const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const xml = (root, content, main = MAIN) => `<${root} xmlns="${main}" xmlns:r="${REL}">${content}</${root}>`;
 
-function makeExcel(rows, { workbook = "", strings = "", styles = "", links = {}, parts = {}, sheet = "worksheet" } = {}) {
+function makeExcel(rows, { before = "", after = "", workbook = "", strings = "", styles = "", links = {}, parts = {}, sheet = "worksheet" } = {}) {
   return makeZip({
     "_rels/.rels": relationshipsXml({ rId1: ["officeDocument", "/xl/workbook.xml"] }),
     "xl/workbook.xml": xml("workbook", workbook || '<sheets><sheet name="Budget" r:id="rId1"/></sheets>'),
@@ -18,7 +18,7 @@ function makeExcel(rows, { workbook = "", strings = "", styles = "", links = {},
     }),
     "xl/sharedStrings.xml": xml("sst", strings),
     "xl/styles.xml": xml("styleSheet", styles),
-    "xl/worksheets/sheet1.xml": xml("worksheet", `<sheetData>${rows}</sheetData>`),
+    "xl/worksheets/sheet1.xml": xml("worksheet", `${before}<sheetData>${rows}</sheetData>${after}`),
     ...parts,
   });
 }
@@ -71,13 +71,13 @@ test("shows dates and times instead of their numbers", async (t) => {
     number(`${"ABCDEFGHI"[index]}1`, value, [0, 1, 2, 3, 4, 4, 4, 5, 6][index]),
   );
   const row = `<row r="1">${values.join("")}${number("J1", -1, 0)}</row>`;
-  assert.deepEqual(await contentOf(t, makeExcel(row, { styles })), [
+  assert.deepEqual((await contentOf(t, makeExcel(row, { styles }))).slice(0, 2), [
     "== Sheet: Budget",
     "A: 2024-01-31 | B: 2024-01-31 12:00:00 | C: 06:00:00 | D: 36:00:00 | E: 1900-02-28 | F: 1900-02-29 | G: 1900-03-01 | H: 5 | I: 5 | J: -1",
   ]);
   const workbook = '<workbookPr date1904="1"/><sheets><sheet name="Mac" r:id="rId1"/></sheets>';
   const mac = await contentOf(t, makeExcel(`<row>${number("A1", 1, 0)}</row>`, { styles, workbook }));
-  assert.deepEqual(mac, ["== Sheet: Mac", "A: 1904-01-02"]);
+  assert.deepEqual(mac.slice(0, 2), ["== Sheet: Mac", "A: 1904-01-02"]);
 });
 
 test("shows hidden sheets, names and comments", async (t) => {
@@ -110,4 +110,39 @@ test("says when a sheet has macros of Excel 4", async (t) => {
 test("shows the number of a row that is out of order", async (t) => {
   const rows = `<row r="3">${number("A3", 3)}</row><row r="1">${number("A1", 1)}</row>`;
   assert.deepEqual((await contentOf(t, makeExcel(rows))).slice(1), ["(2 empty rows)", "A: 3", "(row 1)", "A: 1"]);
+});
+
+test("shows the formats of cells, rows and columns, and which are merged or hidden", async (t) => {
+  const font = (content, name = "Calibri") => `<font>${content}<sz val="11.0"/><color theme="1"/><name val="${name}"/></font>`;
+  const line = '<left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right>';
+  const styles = `<numFmts><numFmt numFmtId="164" formatCode="0.0"/></numFmts>
+    <fonts>${font("")}${font("<b/>", "Arial")}</fonts>
+    <fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills>
+    <borders><border/><border>${line}<top style="medium"><color theme="4" tint="-0.249977111117893"/></top></border></borders>
+    <cellXfs><xf numFmtId="0" fontId="0"/><xf numFmtId="10" fontId="1"/><xf fillId="1" borderId="1"/>
+      <xf numFmtId="164"><alignment horizontal="center" wrapText="1"/><protection locked="0"/></xf><xf numFmtId="0" fontId="0"/></cellXfs>`;
+  const cells = (row, ...list) => `<row r="${row}">${list.map(([column, style]) => `<c r="${column}${row}" s="${style}"/>`).join("")}</row>`;
+  const rows =
+    cells(1, ["A", 1], ["B", 1], ["C", 2]) + cells(2, ["A", 1], ["B", 1], ["C", 4]) + cells(4, ["A", 1], ["B", 1]) +
+    '<row r="5" s="2" customFormat="1" hidden="1"/><row r="6" s="2" customFormat="1" hidden="1"/><row r="7" s="2"/>';
+  const before = '<cols><col min="4" max="5" style="3"/><col min="27" max="27" hidden="1"/></cols>';
+  const after = '<mergeCells><mergeCell ref="B9:C9"/><mergeCell ref="A10:B11"/><mergeCell ref="A9:A10"/></mergeCells>';
+  assert.deepEqual(await contentOf(t, makeExcel(rows, { styles, before, after })), [
+    "== Sheet: Budget",
+    "[format 5:6 C1] fill FFFF00, border left+right thin 000000, border top medium theme 4 tint -0.25",
+    "[format D:E] number format 0.0, align center, wrap text, not locked",
+    "[format A1:B2 A4:B4] number format 0.00%, font Arial, bold",
+    "[merged] A9:A10 B9:C9 A10:B11",
+    "[hidden] AA:AA 5:6",
+    "",
+    "== Normal format",
+    "font Calibri, 11 pt, color theme 1",
+  ]);
+});
+
+test("does not list all the ranges of a format when they are too many", async (t) => {
+  const styles = "<fonts><font/><font><b/></font></fonts><cellXfs><xf/><xf fontId=\"1\"/></cellXfs>";
+  const rows = Array.from({ length: 60 }, (_, index) => `<row r="${index * 2 + 1}"><c r="A${index * 2 + 1}" s="1"/></row>`);
+  const [, formats] = await contentOf(t, makeExcel(rows.join(""), { styles }));
+  assert.match(formats, /^\[format A1 A3 .* A99 and 10 more\] bold$/);
 });
