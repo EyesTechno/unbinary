@@ -83,7 +83,8 @@ async function compare() {
       say(step === "read" ? t.reading(names[index]) : t.comparing),
     );
     show(result, names);
-    $("status").focus({ preventScroll: true });
+    // The person can already be somewhere else, for example in another field.
+    if (document.activeElement.matches("body, #files *, #examples *, #progress *")) $("status").focus({ preventScroll: true });
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
     if (error.message === "replaced") return;
