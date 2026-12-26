@@ -47,6 +47,12 @@ test("shows one line with the reason, the size and the checksum when it cannot r
   }
 });
 
+test("shows control characters in the reason too", async (t) => {
+  const zip = makeZip({ "a\x1b[2J\nb": "x" }, (_, entry) => (entry.crc = 0));
+  const { text } = await convertBytes(t, zip);
+  assert.ok(text.startsWith("unbinary could not read this file: a\\u{1b}[2J\\nb is damaged. "), text);
+});
+
 test("stops a file that takes too much time or memory", async (t) => {
   const large = makeWord(paragraph("a").repeat(300_000));
   assert.match((await convertBytes(t, large, { seconds: 0.05 })).problem, /took more than 0.05 seconds/);
