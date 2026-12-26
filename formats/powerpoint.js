@@ -1,5 +1,6 @@
 import { equation, isEquation } from "../src/equations.js";
 import { graphicLines } from "../src/graphics.js";
+import { withMerged } from "../src/merged-cells.js";
 import {
   child,
   contents,
@@ -14,6 +15,7 @@ import {
 } from "../src/office.js";
 import { say } from "../src/phrase.js";
 import { SlideFormats } from "../src/slide-formats.js";
+import { readTable } from "../src/slide-tables.js";
 
 const SKIP = new Set(["a:pPr", "a:rPr", "a:endParaRPr", "a:tcPr", "a:tblPr"]);
 const TEXT = new Set(["a:t", "m:t"]);
@@ -112,12 +114,18 @@ function* shapeLines(shape, links, isTitle = false) {
 
 function* tableRows(element, links) {
   for (const item of contents(element, SKIP)) {
-    if (item.name === "a:tr") {
-      const cells = item.children.filter(({ name }) => name === "a:tc");
-      yield `| ${cells.map((cell) => [...paragraphs(cell, links)].join("<br>")).join(" | ")} |`;
-    } else yield* tableRows(item, links);
+    if (item.name !== "a:tbl") {
+      yield* tableRows(item, links);
+      continue;
+    }
+    for (const cells of readTable(item)) {
+      const texts = cells.map(({ element, merged }) => withMerged(merged, cellText(element, links)));
+      yield `| ${texts.join(" | ")} |`;
+    }
   }
 }
+
+const cellText = (cell, links) => [...paragraphs(cell, links)].join("<br>");
 
 // The lines of a shape, or none if it is empty or only has the number of the slide or the date.
 function textOf(shape, links) {

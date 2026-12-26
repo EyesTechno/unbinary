@@ -46,6 +46,38 @@ test("shows a table row in one line, with the repeated ones", async (t) => {
   ]);
 });
 
+test("says which cells of a table are merged", async (t) => {
+  const cell = (text, spanned = "") => `<table:table-cell ${spanned}>${p(text)}</table:table-cell>`;
+  const covered = (count, text = "") =>
+    `<table:covered-table-cell table:number-columns-repeated="${count}">${text}</table:covered-table-cell>`;
+  const rowsOf = (...rows) =>
+    contentOf(
+      t,
+      makeText(`<table:table>${rows.map((row) => `<table:table-row>${row}</table:table-row>`).join("")}</table:table>`),
+    );
+
+  const wide = 'table:number-columns-spanned="2"';
+  const tall = 'table:number-rows-spanned="2"';
+  assert.deepEqual(
+    await rowsOf(
+      cell("a", tall) + cell("b") + cell("c"),
+      covered(1) + cell("d") + cell("e"),
+      cell("Total", wide) + covered(1) + cell("f"),
+    ),
+    ["| a | b | c |", "| [merged above] | d | e |", "| [2 columns] Total | f |"],
+  );
+  assert.deepEqual(
+    await rowsOf(
+      cell("a", `${wide} ${tall}`) + covered(1) + cell("b"),
+      covered(2) + cell("c"),
+      cell("d") + cell("e") + cell("f"),
+    ),
+    ["| [2 columns] a | b |", "| [2 columns][merged above] | c |", "| d | e | f |"],
+  );
+  // Text that a program left under another cell.
+  assert.deepEqual(await rowsOf(cell("a", wide) + covered(1, p("left"))), ["| a | left |"]);
+});
+
 test("marks tracked changes, also over several paragraphs", async (t) => {
   const region = (id, change) => `<text:changed-region xml:id="${id}" text:id="${id}">${change}</text:changed-region>`;
   const info = "<office:change-info><dc:creator>Ann</dc:creator><dc:date>2024</dc:date></office:change-info>";

@@ -16,6 +16,7 @@ For `.odp`, `.otp`, `.odg` and `.otg` files, from LibreOffice and others. From v
 - Each slide in the order of the presentation, with its title and if it is hidden. It has no numbers, so a new slide does not change the ones after it.
 - Each page of a drawing, with its name if someone gave it one, and the text of its shapes and lines.
 - One line for each paragraph, with `-` for lists, and one for each table row.
+- Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above, as in [Word](word.md).
 - Links in the text, and the names of images and embedded files.
 - The footer, notes and comments of each slide.
 - Formats that are not in a style with a name, in one section for each slide or page, after all the text (from version 0.3.0):

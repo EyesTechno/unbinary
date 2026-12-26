@@ -15,6 +15,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 
 - Each slide in the order of the presentation, with its title and if it is hidden. It has no numbers, so a new slide does not change the ones after it.
 - One line for each paragraph, with two spaces for each level, and one for each table row.
+- Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above, as in [Word](word.md).
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
 - Links, and the names of images, charts, SmartArt, videos and embedded files.
 - The titles, labels and values of charts, and the text of SmartArt as a list, under their name:

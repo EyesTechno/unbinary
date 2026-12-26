@@ -2,6 +2,7 @@
 
 import re
 
+import tables
 from odf import namespaces as ns
 from odf.opendocument import load
 
@@ -129,15 +130,26 @@ class Text:
         return lines
 
     def table(self, node):
-        lines = []
-        for row in items(node, "table:table-row"):
-            cells = []
+        rows, repeats, taken = [], [], {}
+        for number, row in enumerate(items(node, "table:table-row")):
+            cells, column = [], 0
             for cell in items(row, "table:table-cell", "table:covered-table-cell"):
                 count, note = times(cell, "columns")
-                cells += ["<br>".join(self.inside(self.blocks, cell)) + note] * count
-            count, note = times(row, "rows")
-            lines += ["| " + " | ".join(cells) + " |" + note] * count
-        return lines
+                text = "<br>".join(self.inside(self.blocks, cell)) + note
+                width, height = (int(attribute(cell, ns.TABLENS, f"number-{what}-spanned", 1)) for what in ("columns", "rows"))
+                for _ in range(count):
+                    # `taken` has the last row and the end of the cell that starts in each column.
+                    last, end = taken.get(column, (-1, 0))
+                    if name(cell) == "table:table-cell":
+                        cells.append((column, column + width, False, text))
+                        taken[column] = (number + height - 1, column + width)
+                    elif text or not cells or column >= cells[-1][1]:
+                        is_below = last >= number
+                        cells.append((column, end if is_below else column + width, is_below, text))
+                    column += 1
+            rows.append(cells)
+            repeats.append(times(row, "rows"))
+        return [line + note for line, (count, note) in zip(tables.show(rows), repeats) for _ in range(count)]
 
     def line(self, nodes, is_paragraph=False):
         """The text of a paragraph, and the paragraphs of the text boxes in it."""
