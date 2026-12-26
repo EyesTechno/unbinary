@@ -66,6 +66,35 @@ test("shows a table row in one line, with tables inside others", async (t) => {
   assert.deepEqual(await contentOf(t, makeWord(body)), ["| a<br>b | c |", "{+| | x | y |<br> |+}"]);
 });
 
+test("says which cells of a table are merged", async (t) => {
+  const cell = (text, properties = "") => `<w:tc><w:tcPr>${properties}</w:tcPr>${p(text)}</w:tc>`;
+  const span = (columns) => `<w:gridSpan w:val="${columns}"/>`;
+  const row = (...cells) => `<w:tr>${cells.join("")}</w:tr>`;
+  const table = [
+    row(cell("Service"), cell("Plan"), cell("Price")),
+    row(cell("Support", '<w:vMerge w:val="restart"/>'), cell("Basic"), cell("100")),
+    row(cell("", "<w:vMerge/>"), cell("Full"), cell("200")),
+    row(cell("Total", span(2)), cell("300")),
+    row(cell("", `${span(2)}<w:vMerge w:val="continue"/>`), cell("EUR")),
+  ];
+  assert.deepEqual(await contentOf(t, makeWord(`<w:tbl>${table.join("")}</w:tbl>`)), [
+    "| Service | Plan | Price |",
+    "| Support | Basic | 100 |",
+    "| [merged above] | Full | 200 |",
+    "| [2 columns] Total | 300 |",
+    "| [2 columns][merged above] | EUR |",
+  ]);
+});
+
+test("a cell is not merged because the border of another one is somewhere else", async (t) => {
+  const cell = (text, columns) => `<w:tc><w:tcPr><w:gridSpan w:val="${columns}"/></w:tcPr>${p(text)}</w:tc>`;
+  const body = `<w:tbl>
+    <w:tr>${cell("a", 1)}${cell("b", 3)}${cell("c", 1)}</w:tr>
+    <w:tr>${cell("d", 2)}${cell("e", 1)}${cell("f", 2)}</w:tr>
+    <w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell("g", 4)}</w:tr></w:tbl>`;
+  assert.deepEqual(await contentOf(t, makeWord(body)), ["| a | b | c |", "| d | e | f |", "| [2 columns] g |"]);
+});
+
 test("marks tracked changes", async (t) => {
   const body = `<w:p><w:r><w:t>in </w:t></w:r><w:del w:id="1"><w:r><w:delText>30</w:delText></w:r></w:del>
     <w:ins w:id="2"><w:r><w:t>14</w:t></w:r></w:ins><w:r><w:t> days</w:t></w:r></w:p>`;

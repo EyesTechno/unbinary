@@ -92,10 +92,13 @@ class Reader:
                 yield from self.find_all(item, tag)
 
     def table(self, element):
-        for row in self.find_all(element, qn("w:tr")):
+        rows = [(row, list(self.places(row))) for row in self.find_all(element, qn("w:tr"))]
+        widest = max((cells for _, cells in rows), key=len, default=[])
+        for row, places in rows:
+            middles = [(start + end) / 2 for _, start, end in widest] if len(places) < len(widest) else []
             is_deleted = bool(row.xpath("./w:trPr/w:del"))
             self.deleted_rows += is_deleted
-            cells = ["<br>".join(self.blocks(cell)) for cell in self.find_all(row, qn("w:tc"))]
+            cells = [" ".join(filter(None, (merged(*place, middles), "<br>".join(self.blocks(place[0]))))) for place in places]
             self.deleted_rows -= is_deleted
             line = "| " + " | ".join(cells) + " |"
             if row.xpath("./w:trPr/w:ins"):
@@ -103,6 +106,13 @@ class Reader:
             elif is_deleted:
                 line = "[-" + line + "-]"
             yield line
+
+    def places(self, row):
+        start = int(next(iter(row.xpath("./w:trPr/w:gridBefore/@w:val")), 0))
+        for cell in self.find_all(row, qn("w:tc")):
+            end = start + (int(next(iter(cell.xpath("./w:tcPr/w:gridSpan/@w:val")), 1)) or 1)
+            yield cell, start, end
+            start = end
 
     def paragraph(self, element):
         boxes = []
@@ -172,6 +182,13 @@ class Reader:
         if number in (None, "0"):
             return ""
         return "  " * int(first(paragraph, "./w:pPr/w:numPr/w:ilvl/@w:val") or 0) + "- "
+
+
+def merged(cell, start, end, middles):
+    """The columns are the cells of the widest row, by their middles."""
+    columns = sum(start < middle < end for middle in middles)
+    is_below = cell.xpath("./w:tcPr/w:vMerge[not(@w:val='restart')]")
+    return (f"[{columns} columns]" if columns > 1 else "") + ("[merged above]" if is_below else "")
 
 
 if __name__ == "__main__":

@@ -14,6 +14,15 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 
 - One line for each paragraph, with `#` for headings and `-` for lists.
 - One line for each table row, with `<br>` between the paragraphs of a cell.
+- Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above:
+
+  ```diff
+   | Support | Basic | 100 |
+   | [merged above] | Full | 200 |
+  -| [2 columns] Total | 300 |
+  +| [2 columns] Total | 350 |
+  ```
+
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`.
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
 - Links, and the names of images, charts, SmartArt and embedded files.
