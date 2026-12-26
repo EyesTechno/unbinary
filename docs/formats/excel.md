@@ -41,7 +41,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 
 ## What it does not show
 
-- Widths of columns, charts, pivot tables, what a filter hides, and the details of data bars. You only see that a part changed, not how.
+- Where the links of cells go, widths of columns, frozen rows, protection, charts, pivot tables, what a filter hides, and the details of data bars. You only see that a part changed, not how.
 - Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
 - More than 50 groups of cells with the same format: it says how many are left. A new row moves the cells of the formats below it.
 - The code of macros.
