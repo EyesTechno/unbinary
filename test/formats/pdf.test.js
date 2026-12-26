@@ -141,6 +141,18 @@ test("shows text in drawings, and the one that takes the place of letters", asyn
   ]);
 });
 
+test("reads a drawing that is on every page, such as a logo, without counting it each time", async (t) => {
+  const others = { 10: packed(`${"1 2 m 3 4 l S ".repeat(100)} BT /F 10 Tf 10 80 Td (Logo) Tj ET`, "/Type /XObject /Subtype /Form") };
+  const lines = [];
+  for (let number = 100; number < 150; number++) {
+    others[number] = "<</Type /Page /Contents 4 0 R /Resources <</Font <</F 5 0 R>> /XObject <</X 10 0 R>>>>>>";
+    lines.push("== Page", "Logo", "Text");
+  }
+  others[2] = `<</Type /Pages /Kids [${Object.keys(others).filter((number) => number >= 100).map((number) => `${number} 0 R`).join(" ")}]>>`;
+  const { text } = await convertBytes(t, makePage(`/X Do ${show("(Text) Tj")}`, { others }), { unpackedBytes: 20_000 });
+  assert.deepEqual(text.split("\n").slice(0, 200).filter(Boolean).slice(0, 150), lines);
+});
+
 test("shows links, fields and comments", async (t) => {
   const page = "/Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R]";
   const others = {
