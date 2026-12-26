@@ -2,6 +2,10 @@
 // are only a shape on the page, 1/2 would look like 12.
 import { child } from "./office.js";
 
+const HAT = "\u0302";
+const LINE_ABOVE = "\u0305";
+const LINE_BELOW = "\u0332";
+
 // Each one gets a function that gives the text of one of its parts, such as "m:num", and one for its settings.
 const SHAPES = {
   "m:f": (part, setting) => {
@@ -17,6 +21,8 @@ const SHAPES = {
     const degree = part("m:deg");
     return `√${degree && `[${degree}]`}(${part("m:e")})`;
   },
+  "m:acc": (part, setting) => withAccent(part("m:e"), setting("m:chr", HAT)),
+  "m:bar": (part, setting) => withAccent(part("m:e"), setting("m:pos", "bot") === "top" ? LINE_ABOVE : LINE_BELOW),
   "m:nary": (part, setting) => `${setting("m:chr", "∫")}${limits(part)} ${part("m:e")}`,
   "m:d": (part, setting) => {
     const inside = part("m:e", setting("m:sepChr", "|"));
@@ -53,6 +59,13 @@ function limits(part) {
   const low = part("m:sub");
   const high = part("m:sup");
   return `${low && `_${group(low)}`}${high && `^${group(high)}`}`;
+}
+
+// The sign goes over the character before it, so for more than one they go in brackets: x̂, (AB)⃗.
+function withAccent(text, accent) {
+  if (text === "" || accent === "") return text;
+  const isOneCharacter = /^.\p{M}*$/u.test(text);
+  return (isOneCharacter ? text : `(${text})`) + accent;
 }
 
 // In brackets if it has more than a number, a name or something that is in brackets already.

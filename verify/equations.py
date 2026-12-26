@@ -1,6 +1,7 @@
 """The equations of Office in one line, from the XML, because python-docx and python-pptx leave them out."""
 
 import re
+import unicodedata
 
 MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 SCRIPTS = {"sSup": [("^", "sup")], "sSub": [("_", "sub")], "sSubSup": [("_", "sub"), ("^", "sup")], "limLow": [("_", "lim")], "limUpp": [("^", "lim")]}
@@ -35,6 +36,11 @@ def equation(item, show):
     if name == "rad":
         degree = part("deg")
         return f"√{f'[{degree}]' if degree else ''}({part('e')})"
+    if name in ("acc", "bar"):
+        text = part("e")
+        sign = setting("chr", "\u0302") if name == "acc" else "\u0305" if setting("pos", "bot") == "top" else "\u0332"
+        letters = [letter for letter in text if not unicodedata.category(letter).startswith("M")]
+        return text if not text or not sign else text + sign if len(letters) == 1 else f"({text}){sign}"
     if name == "nary":
         return f"{setting('chr', '∫')}{limits()} {part('e')}"
     if name == "d":
