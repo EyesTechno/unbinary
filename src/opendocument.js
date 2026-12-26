@@ -1,0 +1,266 @@
+import { Unreadable } from "./limits.js";
+import { child, isZip, withLabel } from "./office.js";
+import { readXml, readXmlTree } from "./xml.js";
+
+const names = ["office", "text", "table", "style"];
+const PREFIXES = {
+  ...Object.fromEntries(names.map((name) => [`urn:oasis:names:tc:opendocument:xmlns:${name}:1.0`, name])),
+  "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0": "draw",
+  "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0": "svg",
+  "http://www.w3.org/1999/xlink": "xlink",
+  "http://purl.org/dc/elements/1.1/": "dc",
+};
+
+// A repeated row or cell says how many times. More than this are shown once, with the number.
+const MOST_REPEATED = 1000;
+
+const SKIP = new Set([
+  "dc:creator",
+  "dc:date",
+  "office:binary-data",
+  "office:event-listeners",
+  "office:forms",
+  "svg:desc",
+  "svg:title",
+  "text:alphabetical-index-source",
+  "text:bibliography-source",
+  "text:illustration-index-source",
+  "text:note-citation",
+  "text:object-index-source",
+  "text:ruby-text",
+  "text:script",
+  "text:table-index-source",
+  "text:table-of-content-source",
+  "text:tracked-changes",
+  "text:user-index-source",
+]);
+const PARAGRAPHS = new Set(["text:p", "text:h"]);
+const EMBEDDED = new Set(["draw:image", "draw:object", "draw:object-ole", "draw:plugin"]);
+
+export const readTree = (zip, part) => readXmlTree(zip.read(part), PREFIXES);
+
+// If the document is of this kind, such as "office:text".
+export function hasBody(file, kind) {
+  if (!isZip(file)) return false;
+  const { zip } = file;
+  if (!zip.has("content.xml")) return false;
+  let inBody = false;
+  let first = true;
+  for (const { open } of readXml(zip.read("content.xml"), PREFIXES)) {
+    if (first && open !== "office:document-content" && open !== "office:document") return false;
+    first = false;
+    if (open && inBody) return open === kind;
+    if (open === "office:body") inBody = true;
+  }
+  return false;
+}
+
+// How many times a row or cell is there, and what to add to it if they are too many to show.
+export function repeated({ attributes }, what) {
+  const count = Math.floor(Number(attributes[`table:number-${what}-repeated`] ?? 1)) || 1;
+  return count > MOST_REPEATED ? { times: 1, note: ` (${count} times)` } : { times: Math.max(1, count), note: "" };
+}
+
+// The headers and footers of each kind of page.
+export function* pageLines(zip) {
+  if (!zip.has("styles.xml")) return;
+  for (const page of child(readTree(zip, "styles.xml"), "office:master-styles")?.children ?? []) {
+    if (page.name !== "style:master-page") continue;
+    for (const item of page.children) {
+      const [, kind, which = ""] = /^style:(header|footer)(-left|-first)?$/.exec(item.name) ?? [];
+      if (!kind || item.attributes["style:display"] === "false") continue;
+      const lines = [...new Reader(item).blocks(item)];
+      if (!lines.some((line) => line.trim())) continue;
+      yield "";
+      const title = kind === "header" ? "Header" : "Footer";
+      yield `== ${title} (${page.attributes["style:name"]}${which.replace("-", ", ")})`;
+      yield* lines;
+    }
+  }
+}
+
+// Reads the text inside an element, such as the body of a document or a cell.
+export class Reader {
+  #deleted = new Map();
+  #inserted = new Set();
+  #kinds = new Map();
+  // If a space here would be ignored, because it is at the start or after another one.
+  #ignoreSpace = true;
+
+  constructor(body) {
+    for (const region of child(body, "text:tracked-changes")?.children ?? []) {
+      if (region.name !== "text:changed-region") continue;
+      const id = region.attributes["xml:id"] ?? region.attributes["text:id"];
+      const change = region.children.find(({ name }) => name);
+      this.#kinds.set(id, change?.name);
+      if (change?.name === "text:deletion") this.#deleted.set(id, change);
+    }
+  }
+
+  // Paragraphs, lists and tables, in order.
+  *blocks(element, level = 0) {
+    for (const item of element.children) {
+      const { name } = item;
+      if (!name || SKIP.has(name)) continue;
+      if (name === "text:h") {
+        const depth = Math.min(9, Math.max(1, Number(item.attributes["text:outline-level"]) || 1));
+        yield* this.#paragraph(item, `${"#".repeat(depth)} `);
+      } else if (name === "text:p") yield* this.#paragraph(item);
+      else if (name === "text:list") yield* this.#list(item, level);
+      else if (name === "text:numbered-paragraph") {
+        const depth = Math.min(10, Number(item.attributes["text:level"]) || 1);
+        yield* withLabel(`${"  ".repeat(depth - 1)}- `, this.blocks(item));
+      } else if (name === "table:table") yield* this.#table(item);
+      else if (name.startsWith("draw:") || name.startsWith("text:change")) {
+        const boxes = [];
+        const text = this.#inline([item], boxes);
+        if (text) yield* text.split("\n");
+        yield* boxes;
+      } else yield* this.blocks(item, level);
+    }
+  }
+
+  *#list(list, level) {
+    for (const item of list.children) {
+      if (item.name !== "text:list-item" && item.name !== "text:list-header") continue;
+      let first = item.name === "text:list-item";
+      for (const block of item.children) {
+        if (!block.name || SKIP.has(block.name)) continue;
+        if (block.name === "text:list") yield* this.#list(block, level + 1);
+        // Some programs put the headings with a number inside lists.
+        else if (block.name === "text:h") yield* this.blocks({ children: [block] });
+        else {
+          const indent = "  ".repeat(level);
+          for (const line of this.blocks({ children: [block] }, level + 1)) {
+            yield `${indent}${first ? "- " : "  "}${line}`;
+            first = false;
+          }
+        }
+        first = false;
+      }
+    }
+  }
+
+  *#table(table) {
+    for (const row of tableItems(table, "table:table-row")) {
+      const cells = [];
+      for (const cell of tableItems(row, "table:table-cell", "table:covered-table-cell")) {
+        const { times, note } = repeated(cell, "columns");
+        const text = [...this.blocks(cell)].join("<br>") + note;
+        for (let index = 0; index < times; index++) cells.push(text);
+      }
+      const { times, note } = repeated(row, "rows");
+      for (let index = 0; index < times; index++) yield `| ${cells.join(" | ")} |${note}`;
+    }
+  }
+
+  *#paragraph(element, prefix = "") {
+    // Text boxes hold their own paragraphs, which go after this one.
+    const boxes = [];
+    yield* (prefix + this.#inside(() => this.#inline(element.children, boxes))).split("\n");
+    yield* boxes;
+  }
+
+  // For the spaces, a paragraph starts again even if it is inside another.
+  #inside(read) {
+    const before = this.#ignoreSpace;
+    this.#ignoreSpace = true;
+    const result = read();
+    this.#ignoreSpace = before;
+    return result;
+  }
+
+  #inline(items, boxes) {
+    const pieces = [];
+    const add = (text, inserted = this.#inserted.size > 0) => {
+      if (!text) return;
+      if (pieces.at(-1)?.inserted === inserted) pieces.at(-1).text += text;
+      else pieces.push({ text, inserted });
+    };
+    const read = (list) => {
+      for (const item of list) {
+        if (typeof item === "string") add(this.#text(item));
+        else if (!SKIP.has(item.name)) this.#piece(item, boxes, add, read);
+      }
+    };
+    read(items);
+    return pieces.map(({ text, inserted }) => (inserted ? `{+${text}+}` : text)).join("");
+  }
+
+  #piece(item, boxes, add, read) {
+    const addFixed = (text) => {
+      add(text);
+      this.#ignoreSpace = false;
+    };
+    const { name, attributes, children } = item;
+    const change = attributes["text:change-id"];
+    const symbol = { "text:tab": "\t", "text:line-break": "\n" }[name];
+    if (symbol) addFixed(symbol);
+    else if (name === "text:s") {
+      const count = Math.floor(Number(attributes["text:c"] ?? 1)) || 0;
+      if (count > 100_000) throw new Unreadable("it has too much text");
+      addFixed(" ".repeat(Math.max(0, count)));
+    } else if (name === "text:change-start") {
+      if (this.#kinds.get(change) === "text:insertion") this.#inserted.add(change);
+    } else if (name === "text:change-end") this.#inserted.delete(change);
+    else if (name === "text:change") add(this.#deletion(change), false);
+    else if (name === "text:note") {
+      const kind = attributes["text:note-class"] === "endnote" ? "endnote" : "footnote";
+      addFixed(`[${kind}: ${this.#joined(item)}]`);
+    } else if (name === "office:annotation") {
+      const author = child(item, "dc:creator")?.children.join("") ?? "";
+      addFixed(`[comment ${author}: ${this.#joined(item)}]`);
+    } else if (name === "text:a" || name === "draw:a") {
+      const url = attributes["xlink:href"] ?? "";
+      // The others go to a place in the same document.
+      if (url === "" || url.startsWith("#")) read(children);
+      else {
+        const text = this.#inline(children, boxes);
+        if (text) add(`[${text}](${url})`, false);
+      }
+    } else if (name === "draw:frame") {
+      // Each one is the same content, for programs that cannot show the one before.
+      const content = children.find((part) => part.name?.startsWith("draw:"));
+      if (content) read([content]);
+    } else if (PARAGRAPHS.has(name) || name === "text:list" || name === "table:table") {
+      const lines = this.#inside(() => [...this.blocks({ children: [item] })]);
+      // Every shape has a paragraph, even if nobody wrote in it.
+      if (lines.some((line) => line.trim())) boxes.push(...lines);
+    } else {
+      if (EMBEDDED.has(name) && attributes["xlink:href"]) addFixed(`[${attributes["xlink:href"].replace(/^\.\//, "")}]`);
+      // The rest of a drawing is only shapes and the text in them.
+      read(name.startsWith("draw:") ? children.filter((part) => part.name) : children);
+    }
+  }
+
+  #joined(element) {
+    return this.#inside(() => [...this.blocks(element)].join("<br>"));
+  }
+
+  // The text is not here, but at the start of the document.
+  #deletion(id) {
+    const change = this.#deleted.get(id);
+    if (!change) return "";
+    this.#deleted.delete(id);
+    const inserted = this.#inserted;
+    this.#inserted = new Set();
+    const lines = this.#inside(() => [...this.blocks(change)]);
+    this.#inserted = inserted;
+    return lines.map((line) => (line ? `[-${line}-]` : "")).join("\n");
+  }
+
+  #text(raw) {
+    let text = raw.replace(/[ \t\n\r]+/g, " ");
+    if (this.#ignoreSpace) text = text.replace(/^ /, "");
+    if (text) this.#ignoreSpace = text.endsWith(" ");
+    return text;
+  }
+}
+
+// Rows and cells can be in groups, but the ones of a table inside a cell are not of this one.
+export function* tableItems(element, ...wanted) {
+  for (const item of element.children) {
+    if (wanted.includes(item.name)) yield item;
+    else if (/^table:table-(header-)?(rows|columns|row-group|column-group)$/.test(item.name)) yield* tableItems(item, ...wanted);
+  }
+}
