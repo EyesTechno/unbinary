@@ -1,6 +1,9 @@
 // The formats that someone gave to a part of the text, apart from the text, so that a diff of the words stays as it is.
 // Every value is a text such as "bold" or "14 pt", and only what the style does not say already gets here.
 
+// Past this size of the XML of a document, the formats could take the time or the memory that the text needs.
+export const LARGEST_WITH_FORMATS = 50 * 1024 * 1024;
+export const TOO_LARGE = "(not shown: the document is too large)";
 // A style that is used less than this has no usual format: each part says its own.
 const ENOUGH = 10;
 const LONGEST = 40;
@@ -50,20 +53,32 @@ export class Formatting {
     return group.kinds;
   }
 
-  // Nothing goes on after this, such as at the end of the text and before the headers.
-  end() {
-    this.#paragraphs.push(undefined);
+  // Nothing goes on after this, such as at the end of the text and before the headers. The lines of the text before it can
+  // have a title.
+  end(title) {
+    this.#paragraphs.push({ title });
   }
 
-  *lines() {
+  // The lines of each part, as { title, lines }. The first one has what most of the text has.
+  sections() {
+    const sections = [{ lines: [] }];
     const usual = new Map();
     for (const [name, group] of [...this.#groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const values = group.size < ENOUGH ? {} : mostOf(group.kinds);
       usual.set(name, values);
       const shown = this.#all.flatMap((key) => values[key] ?? []);
-      if (shown.length > 0) yield `Most text${name && ` in ${name}`}: ${shown.join(", ")}`;
+      if (shown.length > 0) sections[0].lines.push(`Most text${name && ` in ${name}`}: ${shown.join(", ")}`);
     }
-    for (const { place, text } of this.#parts(usual)) yield `${place}: ${text}`;
+    const ends = this.#paragraphs.flatMap(({ pieces, title }, index) => (pieces ? [] : { index, title }));
+    let next = 0;
+    let lines = [];
+    const close = () => sections.push({ title: ends[next++].title, lines });
+    for (const { from, place, text } of this.#parts(usual)) {
+      for (; ends[next].index < from; lines = []) close();
+      lines.push(`${place}: ${text}`);
+    }
+    for (; next < ends.length; lines = []) close();
+    return sections;
   }
 
   // Each part of the text with formats of its own, in order. What starts and ends in the same place goes together.
@@ -80,7 +95,7 @@ export class Formatting {
       wholes.get(place).values[key] = value;
     };
     for (const [index, paragraph] of this.#paragraphs.entries()) {
-      if (!paragraph) {
+      if (!paragraph.pieces) {
         for (const key of [...open.keys()]) close(key);
         continue;
       }
@@ -126,7 +141,7 @@ export class Formatting {
     // The order of the ones in the same paragraph stays as it is.
     const isPart = ({ words }) => Number(words.length > 0);
     lines.sort((a, b) => a.from - b.from || isPart(a) - isPart(b) || b.to - a.to);
-    for (const { from, to, words, text } of lines) yield { place: this.#place(from, to, words), text };
+    for (const { from, to, words, text } of lines) yield { from, place: this.#place(from, to, words), text };
   }
 
   #join(values) {
@@ -200,6 +215,43 @@ function spansOf(pieces, key, usual) {
     else spans.push({ value, start: piece.start, end: piece.end });
   }
   return spans;
+}
+
+const EAST_ASIAN = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef\ud840-\ud8bf]/;
+// Word takes the font of signs and emojis from what is next to them, or from one that has them.
+const ANY_FONT = /[\s\u2000-\u2bff\ud83c-\ud83e\ufe00-\ufe0f]/;
+
+// A font that no letter uses is not shown.
+export const LATIN = new Set(["eastAsia"]);
+const ASIAN = new Set(["font"]);
+const NO_FONT = new Set(["font", "eastAsia"]);
+
+// The parts of a text that take different fonts. `isSame` if the font of "a" is the one of "é" too.
+export function cutByFont(text, isSame) {
+  if (!/[^\x00-\x7f]/.test(text)) return [{ text, kind: "latin", skip: LATIN }];
+  const pieces = [];
+  for (const letter of text.match(/[\ud800-\udbff][\udc00-\udfff]|[^]/g)) {
+    const isAny = ANY_FONT.test(letter[0]);
+    const kind = isAny ? "any" : EAST_ASIAN.test(letter[0]) ? "asian" : letter > "\x7f" && !isSame ? "other" : "latin";
+    if (pieces.length > 0 && (isAny || pieces.at(-1).kind === kind)) pieces.at(-1).text += letter;
+    else pieces.push({ text: letter, kind, skip: { any: NO_FONT, asian: ASIAN }[kind] ?? LATIN });
+  }
+  return pieces;
+}
+
+// The texts of the formats that are not the ones of the style. If the style says one thing for each part of a table, which are
+// in `varies`, it is not known, so it shows all.
+// `kinds` has what each kind of format depends on and its text, and `all` is `base` with `direct` over it.
+export function compare(kinds, base, all, direct, varies) {
+  const own = {};
+  const says = {};
+  for (const [key, [facts, show]] of Object.entries(kinds)) {
+    if (!show) continue;
+    says[key] = show(base);
+    const isKnown = !facts.some((fact) => fact in direct && varies?.has(fact));
+    if (facts.some((fact) => fact in direct) && (!isKnown || show(all) !== says[key])) own[key] = show(all);
+  }
+  return { own, says };
 }
 
 export function quote(text) {

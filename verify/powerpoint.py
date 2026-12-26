@@ -6,6 +6,7 @@ from graphics import graphic_lines
 from lxml import etree
 from pptx.oxml.ns import qn
 from properties import zip_parts
+from slide_formats import SlideFormats
 
 SKIP = {qn(f"a:{name}") for name in "pPr rPr endParaRPr tcPr tblPr".split()}
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
@@ -20,10 +21,14 @@ def reference(path):
     for rel in presentation.part.rels.values():
         if rel.reltype.split("/")[-1] in ("commentAuthors", "authors"):
             authors |= {item.get("id"): item.get("name", "") for item in etree.fromstring(rel.target_part.blob)}
+    formats = SlideFormats(presentation)
     for index, slide in enumerate(presentation.slides):
         if index:
             yield ""
-        yield from Reader(slide.part).slide(slide, authors)
+        lines = list(Reader(slide.part).slide(slide, authors))
+        formats.read(slide, "Formats of the slide" + lines[0].removeprefix("== Slide").removesuffix(" (hidden)"))
+        yield from lines
+    yield from formats.lines()
     yield from zip_parts(path)
 
 
