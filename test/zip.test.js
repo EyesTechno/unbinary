@@ -18,6 +18,12 @@ test("prefers the part with the exact name", () => {
   assert.equal(zip.read("A").toString(), "two");
 });
 
+test("reads the last one of two ZIP files in a row, like other programs", () => {
+  const zip = new Zip(Buffer.concat([makeZip({ a: "old" }), makeZip({ a: "new", b: "" })]));
+  assert.deepEqual(zip.names, ["a", "b"]);
+  assert.equal(zip.read("a").toString(), "new");
+});
+
 test("rejects damaged and encrypted files", () => {
   const good = makeZip({ a: "text" });
   assert.throws(() => new Zip(good.subarray(0, -10)), /directory is missing/);
