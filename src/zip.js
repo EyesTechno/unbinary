@@ -14,6 +14,8 @@ export class Zip {
   #entries = new Map();
   #lenient = new Map();
   #unpacked = 0;
+  // Where each part starts, in order, and at the end the list of parts.
+  #starts = [];
 
   constructor(bytes) {
     this.#bytes = bytes;
@@ -66,6 +68,7 @@ export class Zip {
 
     if (count > 0 && bytes.readUInt32LE(offset + moved) !== ENTRY) moved = 0;
     offset += moved;
+    this.#starts.push(offset);
 
     for (let index = 0; index < count; index++) {
       if (bytes.readUInt32LE(offset) !== ENTRY) throw new Unreadable("the ZIP directory is damaged");
@@ -73,6 +76,7 @@ export class Zip {
       const extraEnd = nameEnd + bytes.readUInt16LE(offset + 30);
       const entry = {
         name: bytes.toString("utf8", offset + 46, nameEnd),
+        rawName: bytes.subarray(offset + 46, nameEnd),
         encrypted: (bytes.readUInt16LE(offset + 8) & 1) === 1,
         method: bytes.readUInt16LE(offset + 10),
         crc: bytes.readUInt32LE(offset + 16),
@@ -82,10 +86,23 @@ export class Zip {
       };
       readZip64Sizes(entry, bytes.subarray(nameEnd, extraEnd));
       entry.start += moved;
+      this.#starts.push(entry.start);
       this.#entries.set(entry.name, entry);
       this.#lenient.set(key(entry.name), entry);
       offset = extraEnd + bytes.readUInt16LE(offset + 32);
     }
+    this.#starts.sort((a, b) => a - b);
+  }
+
+  // Where the part after the one that starts here does, by halves because there can be many.
+  #endOf(start) {
+    let [low, high] = [0, this.#starts.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.#starts[middle] > start) high = middle;
+      else low = middle + 1;
+    }
+    return this.#starts[low] ?? this.#bytes.length;
   }
 
   #unpack(entry) {
@@ -94,7 +111,13 @@ export class Zip {
     if (entry.start + 30 > bytes.length || bytes.readUInt32LE(entry.start) !== LOCAL) {
       throw new Unreadable(`${entry.name} is damaged`);
     }
-    const start = entry.start + 30 + bytes.readUInt16LE(entry.start + 26) + bytes.readUInt16LE(entry.start + 28);
+    const nameEnd = entry.start + 30 + bytes.readUInt16LE(entry.start + 26);
+    // Each part has its name twice. If they are not the same, other programs can see something else in this file.
+    if (!bytes.subarray(entry.start + 30, nameEnd).equals(entry.rawName)) {
+      throw new Unreadable(`${entry.name} has another name inside the ZIP`);
+    }
+    const start = nameEnd + bytes.readUInt16LE(entry.start + 28);
+    if (start + entry.packedSize > this.#endOf(entry.start)) throw new Unreadable(`${entry.name} overlaps with another part`);
     const packed = bytes.subarray(start, start + entry.packedSize);
     const left = LIMITS.unpackedBytes - this.#unpacked;
     let content;
