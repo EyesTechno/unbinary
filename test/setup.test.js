@@ -197,6 +197,14 @@ test("status says if it is on, and if it needs a new setup", async (t) => {
   assert.deepEqual(await run(folder, "status"), off);
 });
 
+test("reads files with a name that looks like an option", async (t) => {
+  const folder = makeRepository(t);
+  await run(folder, "setup");
+  renameSync(join(folder, "contract.docx"), join(folder, "-contract.docx"));
+  git(folder, "add", "--intent-to-add", ".");
+  assert.match(git(folder, "diff", "--", "./-contract.docx"), /^\+Payment is due in 14 days\.$/m);
+});
+
 test("git diff still works when a file is damaged", async (t) => {
   const folder = makeRepository(t);
   await run(folder, "setup");
