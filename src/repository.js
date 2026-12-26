@@ -9,11 +9,13 @@ const START = "# unbinary: start\n";
 const END = "# unbinary: end\n";
 const SECTION = "diff.unbinary";
 
+// The lines that git repeats after each "@@", here the name of the sheet, table or section.
+export const TITLE_PATTERN = "^== .*";
+
 // Found again on each run, so it still works if the repository moves, and in every worktree.
 const SETTINGS = {
   [`${SECTION}.textconv`]: 'sh "$(git rev-parse --git-common-dir)/unbinary/bin/textconv.sh"',
-  // The lines that git repeats after each "@@", here the name of the sheet, table or section.
-  [`${SECTION}.xfuncname`]: "^== .*",
+  [`${SECTION}.xfuncname`]: TITLE_PATTERN,
 };
 
 export class NotARepository extends Error {}

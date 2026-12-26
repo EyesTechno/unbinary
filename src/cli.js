@@ -1,21 +1,35 @@
 import { writeSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { compare } from "./compare.js";
 import { convert } from "./convert.js";
 import { loadFormats } from "./formats.js";
 import { NotARepository, openRepository } from "./repository.js";
 
 const HELP = `Readable git diff for Word, Excel, SQLite and property list files.
 
-  unbinary setup         Turn it on for the git repository in this folder
-  unbinary remove        Turn it off again
-  unbinary show <file>   Print a file the way git diff will see it
+  unbinary setup                 Turn it on for the git repository in this folder
+  unbinary remove                Turn it off again
+  unbinary show <file>           Print a file the way git diff will see it
+  unbinary compare <old> <new>   Show the diff of two files, in a repository or not
 
 Options:
-  --dry-run   With setup, only show what it would write
-  --help      Show this help
+  --dry-run     With setup, only show what it would write
+  --word-diff   With compare, mark just the words that changed
+  --help        Show this help
 `;
 
+// How many files each command takes, and its options.
+const COMMANDS = {
+  setup: { files: 0, options: ["dry-run"] },
+  remove: { files: 0, options: [] },
+  show: { files: 1, options: [] },
+  compare: { files: 2, options: ["word-diff"] },
+  // The one that git runs.
+  textconv: { files: 1, options: [] },
+};
+
 // Returns the exit code: 0 if all went well, 1 if the file could not be read and 2 for other problems.
+// For compare, 1 means that the files are different, as in diff.
 export async function main(args, stdout, stderr, folder = process.cwd()) {
   let values;
   let positionals;
@@ -23,7 +37,11 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
     ({ values, positionals } = parseArgs({
       args,
       allowPositionals: true,
-      options: { "dry-run": { type: "boolean" }, help: { type: "boolean", short: "h" } },
+      options: {
+        "dry-run": { type: "boolean" },
+        "word-diff": { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
     }));
   } catch (error) {
     stderr.write(`${error.message}\n`);
@@ -35,8 +53,8 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
     stdout.write(HELP);
     return 0;
   }
-  const expected = { setup: 0, remove: 0, show: 1, textconv: 1 }[command];
-  if (files.length !== expected || (values["dry-run"] && command !== "setup")) {
+  const expected = Object.hasOwn(COMMANDS, command) && COMMANDS[command];
+  if (files.length !== expected.files || Object.keys(values).some((name) => !expected.options.includes(name))) {
     stderr.write(HELP);
     return 2;
   }
@@ -44,6 +62,7 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
   try {
     if (command === "setup") return await setUp(folder, values["dry-run"], stdout);
     if (command === "remove") return remove(folder, stdout);
+    if (command === "compare") return (await compare(files, { wordDiff: values["word-diff"] }, stdout)) ? 1 : 0;
     const { text, problem } = await convert(files[0]);
     if (command === "textconv") {
       writeAll(1, text);
