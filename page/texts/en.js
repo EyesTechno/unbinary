@@ -90,7 +90,7 @@ export default {
         "PDF files that have text. In a scanned PDF, the pages are pictures: you only see which ones are different.",
         "OpenDocument (.odt, .ods, .odp), EPUB books, and plain text such as .txt and .csv.",
         "Also ZIP and tar files, PNG and JPEG images, certificates, fonts and property lists.",
-        "The two files can be of different kinds, for example a Word file and its PDF.",
+        "The two files can be of different kinds, for example a Word file and its PDF. Then only their text is compared.",
       ],
     ],
     [
@@ -98,6 +98,7 @@ export default {
       [
         "The text, line by line, and also what is easy to miss: footnotes, headers, comments, tracked changes, styles, formulas, formats of cells, hidden sheets and notes of slides.",
         "It does not show how the pages look, or fonts and colors that are not in a style.",
+        "In a PDF, it compares the words. If they only moved to another line or page, that is not a change.",
         "In Excel, each row is a line with its number and the letters of its columns. If you add or remove rows, the ones below and the formulas that follow them do not count as changes.",
         "Text that moved shows as removed in one place and new in another.",
       ],

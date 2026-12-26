@@ -2,6 +2,7 @@ import { File } from "../src/file.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 import { toText } from "../src/text.js";
 import { findChanges, isTitle, markWords, pairLines, writeDiff } from "./diff.js";
+import { compareFlow } from "./flow.js";
 import { withMemory } from "./memory.js";
 import { Moves, SHEETS, cellsOf, readSheets, sheetKeys, valuesOf } from "./sheets.js";
 
@@ -67,15 +68,20 @@ export class Comparison {
   // The numbers of the rows in both, and where they moved, if the two files are spreadsheets.
   #sheets;
   #moves;
+  // The number of each page or slide, by the line of its title.
+  #titles;
   // All the lines of the two files in the order of the result: { from, newFrom, count } for lines that are the same, and
-  // [index, new index] for a line that changed. One of them is undefined if the line is new or was removed.
+  // [index, new index] for a line that changed. One of them is undefined if the line is new or was removed. If one is a
+  // PDF, { old, now } has the lines that changed, as compareFlow gives them.
   #steps = [];
   #rows;
 
   constructor(before, after) {
     this.#before = before.lines;
     this.#after = after.lines;
-    if (SHEETS.has(before.id) && SHEETS.has(after.id)) this.#compareSheets();
+    this.#titles = [before.lines, after.lines].map(numberTitles);
+    if (before.id === "pdf" || after.id === "pdf") this.#steps = compareFlow(before.lines, after.lines, before.id !== after.id);
+    else if (SHEETS.has(before.id) && SHEETS.has(after.id)) this.#compareSheets();
     else this.#compareLines();
     this.parts = compareParts(before.parts, after.parts);
     this.#rows = this.#makeRows();
@@ -126,10 +132,8 @@ export class Comparison {
     const count = (isCounted) => {
       const counts = { changed: 0, added: 0, removed: 0 };
       const sections = new Map();
-      const [titles, newTitles] = [titlesOf(this.#before), titlesOf(this.#after)];
-      for (const step of this.#steps) {
-        if (step.count) continue;
-        const [index, newIndex] = step;
+      const [titles, newTitles] = [titlesOf(this.#before, this.#titles[0]), titlesOf(this.#after, this.#titles[1])];
+      for (const [index, newIndex] of this.#changedLines()) {
         const [line, newLine] = [this.#before[index], this.#after[newIndex]];
         if (!isCounted(line, newLine)) continue;
         counts[line === undefined ? "added" : newLine === undefined ? "removed" : "changed"]++;
@@ -141,6 +145,15 @@ export class Comparison {
     const summary = count((line, newLine) => line || newLine);
     // Empty lines only count if there is nothing else.
     return summary.sections.length > 0 ? summary : count(() => true);
+  }
+
+  *#changedLines() {
+    for (const step of this.#steps) {
+      if (step.old) {
+        const now = step.now.filter(({ pieces }) => pieces);
+        for (let at = 0; at < Math.max(step.old.length, now.length); at++) yield [step.old[at]?.index, now[at]?.index];
+      } else if (!step.count) yield step;
+    }
   }
 
   // The next rows, at least this many if there are.
@@ -168,7 +181,10 @@ export class Comparison {
     if (last === 0 && this.#steps[0].count) return;
     for (const [at, step] of this.#steps.entries()) {
       if (!step.count) {
-        yield* this.#changedRows(...step);
+        if (step.old) {
+          for (const { pieces } of step.old) yield { kind: "removed", ...cutPieces(pieces) };
+          for (const { index, pieces } of step.now) yield pieces ? { kind: isTitle(this.#after[index]) ? "title" : "added", ...cutPieces(pieces) } : this.#sameRow(index);
+        } else yield* this.#changedRows(...step);
         continue;
       }
       const end = step.newFrom + step.count;
@@ -215,7 +231,7 @@ export class Comparison {
   #numberOf = (side, index) => this.#sheets?.[side].numbers[index] || undefined;
 
   #sameRow(index) {
-    const line = this.#after[index];
+    const line = this.#titles[1].get(index) ?? this.#after[index];
     return { kind: isTitle(line) ? "title" : "same", number: this.#numberOf(1, index), ...cutPieces([[line, false]]) };
   }
 }
@@ -261,12 +277,20 @@ function cutPieces(all) {
   return { pieces, hidden };
 }
 
+// "== Page" and "== Slide: Plans" as "== Page 3" and "== Slide 3: Plans". The command line does not say the number, because
+// then one new page would change all the ones after it.
+function numberTitles(lines) {
+  const titles = new Map();
+  for (const [index, line] of lines.entries()) if (/^== (Page$|Slide(:|$))/.test(line)) titles.set(index, line.replace(/^== \w+/, `$& ${titles.size + 1}`));
+  return titles;
+}
+
 // Returns a function that gives the title of the section of each line, for lines in order.
-function titlesOf(lines) {
+function titlesOf(lines, titles) {
   let at = -1;
   let title = "";
   return (index) => {
-    while (at < index) if (isTitle(lines[++at])) title = lines[at];
+    while (at < index) if (isTitle(lines[++at])) title = titles.get(at) ?? lines[at];
     return title;
   };
 }

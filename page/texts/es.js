@@ -132,7 +132,7 @@ export default {
         "Archivos PDF que tienen texto. En un PDF escaneado las páginas son imágenes: solo se ve cuáles son distintas.",
         "OpenDocument (.odt, .ods, .odp), libros EPUB y texto, como .txt y .csv.",
         "También archivos ZIP y tar, imágenes PNG y JPEG, certificados, fuentes y listas de propiedades.",
-        "Los dos archivos pueden ser de tipos distintos, por ejemplo un Word y su PDF.",
+        "Los dos archivos pueden ser de tipos distintos, por ejemplo un Word y su PDF. Entonces solo se compara su texto.",
       ],
     ],
     [
@@ -140,6 +140,7 @@ export default {
       [
         "El texto, línea a línea, y también lo que es fácil pasar por alto: notas al pie, encabezados, comentarios, control de cambios, estilos, fórmulas, formatos de celdas, hojas ocultas y notas de diapositivas.",
         "No muestra el aspecto de las páginas, ni fuentes y colores que no están en un estilo.",
+        "En un PDF se comparan las palabras. Si solo pasaron a otra línea o a otra página, no es un cambio.",
         "En Excel, cada fila es una línea con su número y las letras de sus columnas. Si añades o quitas filas, las de debajo y las fórmulas que las siguen no cuentan como cambios.",
         "Un texto que se movió sale como quitado en un sitio y nuevo en otro.",
         "Las descripciones de estilos y formatos están en inglés, como en la línea de comandos.",
