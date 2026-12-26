@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { summarize } from "../src/summary.js";
 import { makeWord, temporaryFolder } from "./helpers.js";
 
@@ -79,6 +80,20 @@ test("stays below the size that GitHub takes", async (t) => {
   assert.match(markdown, /\n``` *\n\n<p>This is only the start\./);
   assert.match(markdown, /There was no room for 2 more/);
   assert.ok(Buffer.byteLength(markdown) < 1500);
+});
+
+test("the files of the first commit are new, unless the history is not complete", async (t) => {
+  const folder = makeRepository(t, { "a.docx": word("1") }, (write) => write("a.docx", word("2")));
+  const clone = join(temporaryFolder(t), "clone");
+  git(folder, "clone", "-q", "--depth=1", pathToFileURL(folder).href, clone);
+  await assert.rejects(summarize(clone, "HEAD^1"), /fetch-depth: 2/);
+
+  git(folder, "reset", "-q", "--soft", "HEAD^1");
+  const { files, markdown } = await summarize(folder, "HEAD^1");
+  assert.equal(files, 1);
+  assert.match(markdown, /^--- \/dev\/null\n\+\+\+ b\/a\.docx$/m);
+  assert.match(markdown, /^\+1$/m);
+  await assert.rejects(summarize(folder, "HEAD~5"), /There is no commit HEAD~5/);
 });
 
 test("the action writes the summary and the count, and explains a missing commit", (t) => {
