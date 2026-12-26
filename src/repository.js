@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,9 +105,7 @@ function openPlace({ git, scope, program, attributes, config, script, setsWindow
     // The attributes go last, because they are what makes git use the rest.
     setUp(extensions, only) {
       const { before, after } = readAttributes(attributes);
-      rmSync(program, { recursive: true, force: true });
-      for (const name of COPIED) cpSync(join(PROGRAM, name), join(program, name), { recursive: true });
-      writeFileSync(join(program, "bin", "node-path"), `${process.execPath.replaceAll("\\", "/")}\n`);
+      replaceProgram(program);
       for (const [name, value] of Object.entries(settings)) git("config", scope, "--replace-all", name, value);
 
       const separator = before && !before.endsWith("\n") ? "\n" : "";
@@ -142,6 +141,19 @@ function openPlace({ git, scope, program, attributes, config, script, setsWindow
 
     program,
   };
+}
+
+// Git may be using the old copy, and it can be the one that runs now. So it stays until the new one is complete.
+function replaceProgram(program) {
+  const next = `${program}-${randomUUID()}`;
+  try {
+    for (const name of COPIED) cpSync(join(PROGRAM, name), join(next, name), { recursive: true });
+    writeFileSync(join(next, "bin", "node-path"), `${process.execPath.replaceAll("\\", "/")}\n`);
+    rmSync(program, { recursive: true, force: true });
+    renameSync(next, program);
+  } finally {
+    rmSync(next, { recursive: true, force: true });
+  }
 }
 
 // The comment is for `status`, because a short list can also be the one of an older version.

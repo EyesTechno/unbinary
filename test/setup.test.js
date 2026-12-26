@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { main } from "../src/cli.js";
@@ -60,6 +60,20 @@ test("setup makes git diff readable, and remove leaves everything as it was", as
   assert.equal(existsSync(join(folder, ".git", "unbinary")), false);
   assert.match(git(folder, "diff"), /Binary files/);
   assert.match((await run(folder, "remove")).out, /nothing to remove/);
+});
+
+test("setup works from its own copy, and keeps the old one if it fails", async (t) => {
+  const folder = makeRepository(t);
+  await run(folder, "setup");
+  const program = join(folder, ".git", "unbinary");
+  const setUpAgain = () => spawnSync(process.execPath, [join(program, "bin", "unbinary.js"), "setup"], { cwd: folder, encoding: "utf8" });
+  assert.equal(setUpAgain().status, 0);
+  assert.match(git(folder, "diff"), CHANGE);
+
+  rmSync(join(program, "LICENSE"));
+  assert.equal(setUpAgain().status, 2);
+  assert.match(git(folder, "diff"), CHANGE);
+  assert.deepEqual(readdirSync(join(folder, ".git")).filter((name) => name.startsWith("unbinary")), ["unbinary"]);
 });
 
 test("it works in the history, from a subfolder, in a worktree and after moving the repository", async (t) => {
