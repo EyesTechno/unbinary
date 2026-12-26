@@ -42,6 +42,8 @@ export class PageReader {
   #fonts = new Map();
   // Drawings that are being read, because one could be inside itself.
   #open = new Set();
+  // The instructions of drawings that are in several places, such as a logo on every page. Undefined after the first one.
+  #repeated = new Map();
   #text;
   #end;
   #images;
@@ -69,7 +71,7 @@ export class PageReader {
       }
     }
     const content = Buffer.concat(parts);
-    this.#draw(content, resources, { matrix: STILL, size: 1, char: 0, word: 0, scale: 1, rise: 0, leading: 0 }, 0);
+    this.#draw(instructionsOf(content), resources, { matrix: STILL, size: 1, char: 0, word: 0, scale: 1, rise: 0, leading: 0 }, 0);
     const lines = this.#text.split("\n").map((line) => line.trimEnd());
     return {
       lines: lines.filter(Boolean),
@@ -86,9 +88,8 @@ export class PageReader {
     return this.#fonts.get(dict);
   }
 
-  #draw(content, resources, start, depth) {
+  #draw(instructions, resources, start, depth) {
     const pdf = this.#pdf;
-    const lexer = new Lexer(content);
     let state = { ...start };
     const saved = [];
     // Where the next letter goes, and where its line starts.
@@ -180,31 +181,26 @@ export class PageReader {
         this.#open.add(item);
         const own = pdf.list(item, "Matrix");
         const matrix = own.length === 6 ? combine(own, state.matrix) : state.matrix;
-        this.#draw(this.#unpack(item), pdf.find(item, "Resources") ?? resources, { ...state, matrix }, depth + 1);
+        this.#draw(this.#instructionsOfForm(item), pdf.find(item, "Resources") ?? resources, { ...state, matrix }, depth + 1);
         this.#open.delete(item);
       },
-      BI: () => skipImage(lexer),
     };
-
-    let values = [];
-    for (let item = lexer.read(); item !== undefined; item = lexer.read()) {
-      if (!(item instanceof Word)) {
-        values.push(item);
-        continue;
-      }
-      const isRight = Object.hasOwn(actions, item.word) && (!SIZES[item.word] || values.filter(Number.isFinite).length === SIZES[item.word]);
-      if (isRight) actions[item.word](...values);
-      values = [];
-    }
+    for (const { word, values } of instructions) actions[word](...values);
   }
 
-  #unpack(stream) {
+  #instructionsOfForm(stream) {
+    const known = this.#repeated.get(stream);
+    if (known) return known;
+    let content = Buffer.alloc(0);
     try {
-      return this.#pdf.unpack(stream) ?? Buffer.alloc(0);
+      content = this.#pdf.unpack(stream) ?? content;
     } catch (error) {
       if (!isDamage(error)) throw error;
-      return Buffer.alloc(0);
     }
+    const isFirst = !this.#repeated.has(stream);
+    const instructions = isFirst ? instructionsOf(content) : [...instructionsOf(content)];
+    this.#repeated.set(stream, isFirst ? undefined : instructions);
+    return instructions;
   }
 
   // Letters go in the order of the file. Where they are says if there is a space or a new line before them.
@@ -236,6 +232,23 @@ export class PageReader {
 
 // How many numbers these instructions need. Damaged ones can have others.
 const SIZES = { cm: 6, Tm: 6, Td: 2, TD: 2, Tf: 1, Tc: 1, Tw: 1, Tz: 1, TL: 1, Ts: 1 };
+// The rest that matter for text and images. Most of the ones in a drawing are lines and colors.
+const OTHERS = new Set(["q", "Q", "BT", "gs", "T*", "Tj", "TJ", "'", '"', "BMC", "BDC", "EMC", "Do"]);
+
+function* instructionsOf(content) {
+  const lexer = new Lexer(content);
+  let values = [];
+  for (let item = lexer.read(); item !== undefined; item = lexer.read()) {
+    if (!(item instanceof Word)) {
+      values.push(item);
+      continue;
+    }
+    const { word } = item;
+    if (word === "BI") skipImage(lexer);
+    else if (OTHERS.has(word) || (Object.hasOwn(SIZES, word) && values.filter(Number.isFinite).length === SIZES[word])) yield { word, values };
+    values = [];
+  }
+}
 
 // The data of a small image is among the instructions, and nothing says where it ends.
 function skipImage(lexer) {
