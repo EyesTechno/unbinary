@@ -3,6 +3,7 @@
 For `.rtf` files, from Word, LibreOffice, TextEdit and others.
 
 ```diff
+ # Terms
  The contract starts on 1 May.
 -Payment is due in 30 days.
 +Payment is due in 14 days.[footnote: Not counting holidays.]
@@ -13,7 +14,7 @@ RTF is text, so git compares it on its own, but among hundreds of codes such as 
 
 ## What it shows
 
-- One line for each paragraph, with `-` for lists, and one for each table row, with `<br>` between the paragraphs of a cell.
+- One line for each paragraph, with `#` for headings and `-` for lists, and one for each table row, with `<br>` between the paragraphs of a cell.
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`, and a new one, which cuts a paragraph in two, is `{+¶+}`.
 - Links, footnotes, endnotes and comments in the place where they are, and text boxes after their paragraph.
 - The type, size and checksum of each image.
@@ -22,7 +23,7 @@ RTF is text, so git compares it on its own, but among hundreds of codes such as 
 
 ## What it does not show
 
-- Headings, fonts, colors, styles and the rest of the formats. Only the checksum of the file changes.
+- Fonts, colors, styles and the rest of the formats, except which paragraphs are headings. Only the checksum of the file changes.
 - The numbers of lists, and embedded files other than their picture.
 - The structure of formulas: only their text.
 - Symbols of fonts such as Wingdings, which show as the letter with the same number.

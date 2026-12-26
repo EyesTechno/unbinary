@@ -1,6 +1,7 @@
 import { checksum } from "./checksum.js";
 import { Decoder } from "./encoding.js";
 import { LIMITS, Unreadable } from "./limits.js";
+import { Styles } from "./rtf-styles.js";
 import { Text } from "./rtf-text.js";
 
 // What `\ansicpg` and `\fcharset` say about the bytes of the text.
@@ -90,6 +91,7 @@ export class Reader {
   #codePage = 1252;
   #defaultFont;
   #fonts = new Map();
+  #styles = new Styles();
   // Bytes of text that are not decoded yet, because a character can have two.
   #pending = [];
   #isHalf = false;
@@ -228,6 +230,13 @@ export class Reader {
       reader.#toSkip = state.unicodeSkip;
     },
     bin: (reader, value, state, data) => state.image?.binary.push(data),
+    s: (reader, value, state) => {
+      if (state.isStylesheet) reader.#startStyle(value, state);
+      else if (!state.skipped) state.text.heading = reader.#styles.headingOf(value);
+    },
+    sbasedon: (reader, value, state) => {
+      if (state.style) state.style.parent = value;
+    },
   };
 
   static #words = {
@@ -244,6 +253,9 @@ export class Reader {
     pard: (reader, value, state) => {
       reader.#inTable = false;
       state.text.level = 0;
+      state.text.heading = 0;
+      // LibreOffice writes the break of a page before the paragraph that starts it.
+      state.text.isContinued = false;
     },
     ilvl: (reader, value = 0, state) => {
       state.text.level = Math.min(Math.max(value, 0), 8);
@@ -277,6 +289,7 @@ export class Reader {
   #startGroup(word, state, isOptional) {
     if (state.skipped && !(state.isInfo || word === "ud")) return false;
     if (word === "fonttbl") state.isFontTable = true;
+    if (word === "stylesheet") state.isStylesheet = true;
     if (word === "info") state.isInfo = true;
     const hasProperties = state.isInfo || word === "company" || word === "category";
     if (hasProperties && Object.hasOwn(PROPERTIES, word)) {
@@ -316,6 +329,13 @@ export class Reader {
     else if (isOptional && !KEPT.has(word)) state.skipped = true;
     else return false;
     return true;
+  }
+
+  // In the list of styles, where the text of each one is its name.
+  #startStyle(number, state) {
+    state.skipped = false;
+    state.key = "style";
+    state.style = this.#styles.add(number);
   }
 
   // The number or the bullet of a list. LibreOffice writes an empty one before each heading, which is not in a list.
@@ -415,11 +435,10 @@ export class Reader {
     if (state.skipped || text === "\0") return;
     if (state.key === "instruction") state.field.instruction += text;
     else if (state.key === "label") state.label.text += text;
+    else if (state.key === "style") state.style.name += text;
     else if (state.key) this.properties[state.key] += text;
     else if (text === "\n") {
-      const { isItem } = state.text;
       state.text.breakLine(state.text.cells.length > 0 || (this.#inTable && state.text === this.body));
-      if (isItem) state.text.line = "  ";
     } else state.text.line += text.trim() === "" ? text : mark(text, state.change);
   }
 }

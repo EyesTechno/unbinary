@@ -44,6 +44,32 @@ test("a paragraph with an empty label, such as the headings of LibreOffice, is n
   assert.deepEqual(await linesOf(t, body), ["Terms", "- One", "- Two"]);
 });
 
+test("shows headings, by the name of their style or of the one that it is based on", async (t) => {
+  const styles = `{\\stylesheet{\\s0 Normal;}{\\s1\\sbasedon0\\snext0\\b heading 1,Chapter;}{\\*\\cs3\\additive heading 9;}
+    {\\s2{\\*\\keycode \\shift\\ctrl n}\\sbasedon0 Heading 2;}{\\s4\\sbasedon2 Clause;}{\\s5\\sbasedon5 Loop;}{\\s6 heading 10;}}`;
+  const body = `\\pard\\s1 Terms\\line and more\\par\\pard\\s0 Text\\par\\pard\\s2{\\listtext 1.1\\tab}Price\\par{\\listtext 1.2\\tab}Date\\line end\\par
+    \\pard\\s4 Clause\\par\\pard\\s5 Loop\\par\\pard\\s6 Ten\\par\\pard\\s7 None\\par\\pard\\cs3 Word\\par
+    \\trowd\\pard\\intbl\\s1 Cell{\\footnote\\pard\\s0 Note}\\cell\\row\\pard End\\par\\page\\pard\\s1 Next page`;
+  const bytes = Buffer.from(`{\\rtf1\\ansi${styles}${body}}`.replace(/\n */g, "\n"), "latin1");
+  assert.deepEqual(await contentOf(t, bytes), [
+    "# Terms",
+    "and more",
+    "Text",
+    "## Price",
+    "## Date",
+    "end",
+    "## Clause",
+    "Loop",
+    "Ten",
+    "None",
+    "Word",
+    "| # Cell[footnote: Note] |",
+    "End",
+    "",
+    "# Next page",
+  ]);
+});
+
 test("shows notes, comments, changes, text boxes and headers", async (t) => {
   const body =
     `{\\header Page\\par}{\\headerf Page\\par}{\\footerl End}Text{\\footnote  One\\par Two}{\\footnote\\ftnalt End}
