@@ -1,0 +1,316 @@
+import { readFile } from "node:fs/promises";
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { makeWord, makeZip, wordParts } from "../../test/helpers.js";
+import { samples } from "../sample.js";
+
+const paragraph = (text) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+const word = (...texts) => makeWord(texts.map(paragraph).join(""));
+const text = (...lines) => Buffer.from(`${lines.join("\n")}\n`);
+const numbers = (count) => Array.from({ length: count }, (_, index) => `line ${index + 1}`);
+
+const status = (page) => page.locator("#status");
+const rows = (page, kind) => page.locator(`.diff .${kind}`);
+
+const choose = async (page, before, after, names = ["old.docx", "new.docx"]) => {
+  await page.getByLabel("Old version").setInputFiles({ name: names[0], mimeType: "", buffer: before });
+  await page.getByLabel("New version").setInputFiles({ name: names[1], mimeType: "", buffer: after });
+};
+
+// Drops or pastes files, or text, somewhere on the page.
+const send = (page, selector, type, { files = [], content = "" }) =>
+  page.locator(selector).evaluate(
+    (target, { type, files, content }) => {
+      const data = new DataTransfer();
+      for (const { name, bytes, lastModified } of files) data.items.add(new File([Uint8Array.from(bytes)], name, { lastModified }));
+      if (content) data.setData("text/plain", content);
+      const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true });
+      // Firefox leaves out what a script puts in a ClipboardEvent.
+      Object.defineProperty(event, "clipboardData", { value: data });
+      target.dispatchEvent(event);
+    },
+    { type, content, files: files.map(([name, bytes, lastModified]) => ({ name, bytes: [...bytes], lastModified })) },
+  );
+
+test("shows the example of Word with one click", async ({ page }) => {
+  await page.goto("");
+  await page.getByRole("button", { name: "Word" }).click();
+  await expect(status(page)).toHaveText("5 lines changed, 1 new.");
+  await expect(status(page)).toBeFocused();
+  await expect(page.getByText("Where: main text (3), Footnotes (1), Header (1), Styles (1)")).toBeVisible();
+  await expect(rows(page, "removed").locator("del")).toHaveText(["80", "30", "no", "1", "1F3864"]);
+  await expect(rows(page, "added").last()).toContainText("color C00000");
+  await expect(page.getByRole("heading", { name: "Footnotes" })).toBeVisible();
+  await page.getByText("4 parts inside the file are different").click();
+  await expect(page.getByText("word/styles.xml: styles")).toBeVisible();
+});
+
+test("works in Spanish, and changes language with files open", async ({ page }) => {
+  await page.goto("");
+  await page.getByRole("button", { name: "Excel" }).click();
+  await expect(status(page)).toHaveText("5 lines changed, 2 new.");
+  await page.getByLabel("Language").selectOption("es");
+  await expect(page).toHaveTitle(/^Compara dos archivos/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mira qué cambió entre dos archivos");
+  await expect(rows(page, "title").first()).toHaveText("Hoja: Gastos");
+  await expect(status(page)).toHaveText("5 líneas cambiadas, 2 nuevas.");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.getByLabel("Versión antigua").setInputFiles({ name: "a.docx", mimeType: "", buffer: Buffer.from("PK\x03\x04 cut") });
+  await page.getByLabel("Versión nueva").setInputFiles({ name: "b.docx", mimeType: "", buffer: word("a") });
+  await expect(status(page)).toHaveText(/^No se pudo leer a\.docx: /);
+  await expect(status(page)).not.toHaveText(/ZIP directory|damaged/);
+});
+
+test("cannot connect to anything, and works without a connection", async ({ page, context, browserName }) => {
+  const addresses = [];
+  page.on("request", (request) => addresses.push(request.url()));
+  const [worker] = await Promise.all([page.waitForEvent("worker"), page.goto("")]);
+  const connect = async () => {
+    const tries = [
+      () => fetch("https://example.com/"),
+      () => fetch(`${self.location.protocol === "blob:" ? "" : location.origin}/unbinary/style.css`),
+      () =>
+        new Promise((resolve, reject) => {
+          const socket = new WebSocket("wss://example.com/");
+          socket.onopen = resolve;
+          socket.onerror = reject;
+        }),
+    ];
+    const results = await Promise.allSettled(tries.map((run) => run()));
+    return results.map((result) => result.status);
+  };
+  await expect.poll(() => addresses.some((address) => address.endsWith("/formats/zip.js"))).toBe(true);
+  // Firefox does not let the tests run code in a worker, so there the next test is the only one.
+  if (browserName !== "firefox") expect(await worker.evaluate(connect)).toEqual(["rejected", "rejected", "rejected"]);
+  expect(await page.evaluate(connect)).toEqual(["rejected", "rejected", "rejected"]);
+
+  await context.setOffline(true);
+  addresses.length = 0;
+  await choose(page, word("one"), word("two"));
+  await expect(status(page)).toHaveText("1 line changed.");
+  // Some browsers count reading a file as a request.
+  expect(addresses.filter((address) => !address.startsWith("blob:"))).toEqual([]);
+});
+
+test("gives the worker the rules of the page", async ({ page }) => {
+  // The same rules, with a script that is only for this test.
+  await page.route("**/page/worker.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: 'postMessage({ ready: true }); addEventListener("message", ({ data: { id } }) => fetch("https://example.com/").then(() => postMessage({ id, result: { kind: "identical" } }), (error) => postMessage({ id, error: String(error) })));',
+    }),
+  );
+  const reached = [];
+  await page.route("https://example.com/**", (route) => {
+    reached.push(route.request().url());
+    return route.fulfill({ body: "", headers: { "access-control-allow-origin": "*" } });
+  });
+  await page.goto("");
+  await choose(page, word("one"), word("two"));
+  await expect(status(page)).toHaveText(/more memory/);
+  expect(reached).toEqual([]);
+});
+
+test("takes two files at once, the oldest first", async ({ page }) => {
+  await page.goto("");
+  const files = [["report 10.docx", word("ten")], ["report 9.docx", word("nine")]];
+  await page.getByLabel("New version").setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer })));
+  await expect(rows(page, "removed")).toHaveText("Removed: nine");
+  await page.getByRole("button", { name: "Swap the two files" }).click();
+  await expect(rows(page, "removed")).toHaveText("Removed: ten");
+  await send(page, "h1", "drop", { files: [["a.docx", word("late"), 1.7e12], ["b.docx", word("early"), 1.6e12]] });
+  await expect(rows(page, "removed")).toHaveText("Removed: early");
+});
+
+test("takes files that are dropped or pasted, and pasted text", async ({ page }) => {
+  await page.goto("");
+  await send(page, "h1", "drop", { files: [["one.docx", word("first")]] });
+  await expect(status(page)).toHaveText("Now choose the new version.");
+  await send(page, "body", "paste", { files: [["two.docx", word("second")]] });
+  await expect(rows(page, "added")).toHaveText("New: second");
+  await send(page, "#before", "drop", { files: [["three.docx", word("third")]] });
+  await expect(rows(page, "removed")).toHaveText("Removed: third");
+  await page.getByLabel("New version").focus();
+  await send(page, "#after", "paste", { content: "third\nand more\n" });
+  await expect(page.locator(".slot").last()).toContainText("pasted text");
+  await expect(rows(page, "added")).toHaveText("New: and more");
+  await send(page, "h1", "drop", { files: [1, 2, 3].map((name) => [String(name), text("a")]) });
+  await expect(status(page)).toHaveText("Choose two files at most.");
+});
+
+test("takes text that is pasted with the keyboard", async ({ page, browserName }) => {
+  // The others use the clipboard of the computer, and the test would replace what is there.
+  test.skip(browserName !== "firefox");
+  await page.goto("");
+  await choose(page, text("first"), text("second"), ["a.txt", "b.txt"]);
+  await page.evaluate(() => {
+    const field = document.createElement("textarea");
+    field.value = "third";
+    document.body.append(field);
+    field.select();
+  });
+  await page.keyboard.press("ControlOrMeta+C");
+  await page.evaluate(() => document.querySelector("textarea").remove());
+  await page.getByLabel("New version").focus();
+  await page.keyboard.press("ControlOrMeta+V");
+  await expect(page.locator(".slot").last()).toContainText("pasted text");
+  await expect(rows(page, "added")).toHaveText("New: third");
+});
+
+test("shows the text of the files as text, with what is hidden in it", async ({ page }) => {
+  let dialogs = 0;
+  page.on("dialog", (dialog) => {
+    dialogs++;
+    return dialog.dismiss();
+  });
+  await page.goto("");
+  const code = "<img src=x onerror=alert(1)><script>alert(2)</script>";
+  const escaped = code.replaceAll("<", "&lt;");
+  await choose(page, word("pay\u00a0now", "same"), word("pay now", "same", escaped, "abc\u202edcba"), [`${code}.docx`, "in\u202evoice.docx"]);
+  await expect(rows(page, "added").nth(1)).toHaveText(`New: ${code}`);
+  await expect(rows(page, "added").last()).toHaveText("New: abc\\u{202e}dcba");
+  await expect(rows(page, "removed").locator("del").first()).toContainText("\\u{a0}");
+  await expect(page.locator(".slot").first()).toContainText(code);
+  await expect(page.locator(".slot").last()).toContainText("in\\u{202e}voice.docx");
+  await expect(page.locator("main img, main script")).toHaveCount(0);
+  expect(dialogs).toBe(0);
+});
+
+test("says why a file cannot be read", async ({ page }) => {
+  await page.goto("");
+  const good = word("text");
+  const encrypted = makeZip(wordParts(paragraph("a")), (name, entry) => (entry.flags = 1));
+  const database = Buffer.concat([Buffer.from("SQLite format 3\0"), Buffer.alloc(600)]);
+  const reasons = [
+    ["locked.docx", encrypted, /^locked\.docx could not be read: it needs a password\./],
+    ["app.db", database, /does not read SQLite databases/],
+    ["file.bin", Buffer.from([0, 1, 2, 3, 200]), /not one of the kinds of file that the page knows/],
+    ["cut.docx", good.subarray(0, 300), /^cut\.docx could not be read: the ZIP directory is missing\.$/],
+  ];
+  for (const [name, bytes, reason] of reasons) {
+    await choose(page, good, bytes, ["good.docx", name]);
+    await expect(status(page)).toHaveText(reason);
+    await expect(page.locator("#result")).toBeEmpty();
+  }
+});
+
+test("tells apart identical files and files where only a part is different", async ({ page }) => {
+  await page.goto("");
+  await choose(page, word("a"), word("a"));
+  await expect(status(page)).toHaveText("The two files are identical.");
+  const withPicture = (content) => makeWord(paragraph("a"), {}, { "word/media/image1.png": content });
+  await choose(page, withPicture("one"), withPicture("two"));
+  await expect(status(page)).toHaveText("The text is the same, but the files are not.");
+  await expect(page.getByText("word/media/image1.png: picture")).toBeVisible();
+});
+
+test("shows the title of a section that is new", async ({ page }) => {
+  await page.goto("");
+  await choose(page, text("== Sheet: A", "one"), text("== Sheet: A", "one", "", "== Sheet: B", "two"), ["a.txt", "b.txt"]);
+  await expect(rows(page, "section")).toHaveText("New: Sheet: B");
+});
+
+test("folds what did not change, and shows long results in parts", async ({ page }) => {
+  await page.goto("");
+  const lines = numbers(1000);
+  await choose(page, text(...lines), text(...lines.with(499, "other")), ["a.txt", "b.txt"]);
+  const gaps = page.getByRole("button", { name: /lines without changes/ });
+  await expect(gaps).toHaveText(["Show 496 lines without changes", "Show 497 lines without changes"]);
+  await gaps.first().click();
+  await expect(page.locator(".diff > div").first()).toBeFocused();
+  await expect(gaps.first()).toHaveText("Show 196 lines without changes");
+  await gaps.first().click();
+  await expect(gaps).toHaveCount(1);
+  expect(await rows(page, "same").evaluateAll((all) => all.slice(0, 499).map((row) => row.textContent))).toEqual(lines.slice(0, 499));
+
+  await choose(page, text("start"), text("start", ...lines), ["a.txt", "b.txt"]);
+  await expect(status(page)).toHaveText("1,000 new lines.");
+  await expect(rows(page, "added")).toHaveCount(299);
+  for (let count = 0; count < 3; count++) {
+    await page.getByRole("button", { name: "Show more changes" }).click();
+    await expect(rows(page, "added")).toHaveCount(Math.min(1000, 299 + 300 * (count + 1)));
+  }
+  await expect(page.getByRole("button", { name: "Show more changes" })).toHaveCount(0);
+});
+
+test("copies and downloads the changes", async ({ page, context, browserName }) => {
+  await page.goto("");
+  await choose(page, word("one", "two"), word("one", "three"), ["old.docx", "new.docx"]);
+  const expected = "--- old.docx\n+++ new.docx\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n";
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download" }).click()]);
+  expect(download.suggestedFilename()).toBe("new.diff");
+  expect(await readFile(await download.path(), "utf8")).toBe(expected);
+  if (browserName !== "chromium") return;
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy the changes" }).click();
+  await expect(page.getByText("Copied.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+});
+
+test("stops a file that takes too long, with the button or after a time", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("");
+  // It is small, and has 20 million empty paragraphs inside.
+  const slow = makeWord("<w:p/>".repeat(20_000_000));
+  await choose(page, slow, word("a"));
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(status(page)).toHaveText("Cancelled.");
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeHidden();
+  await choose(page, slow, word("a"));
+  await expect(status(page)).toHaveText("Reading old.docx…");
+  // The page keeps working in the meantime.
+  await page.getByText("What it reads").click();
+  await expect(page.getByText("EPUB books")).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(status(page)).toHaveText("It took more than 30 seconds, so the page stopped it.");
+  await choose(page, word("one"), word("two"));
+  await expect(status(page)).toHaveText("1 line changed.");
+});
+
+test("works with the keyboard", async ({ page, browserName }) => {
+  // In Safari, Tab only goes to buttons if the person sets it.
+  test.skip(browserName === "webkit");
+  await page.goto("");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Old version")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("New version")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(status(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Copy the changes" })).toBeFocused();
+});
+
+test("has no known problems of accessibility and fits the screen", async ({ page }) => {
+  await page.goto("");
+  const check = async () => {
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  };
+  await check();
+  for (const summary of await page.locator("summary").all()) await summary.click();
+  await page.getByRole("button", { name: "Excel" }).click();
+  await expect(rows(page, "added").first()).toBeVisible();
+  await page.locator("#result summary").click();
+  await check();
+  await choose(page, text("a".repeat(3000)), text("b".repeat(12_000)), ["a.txt", `${"long".repeat(50)}.txt`]);
+  await expect(page.getByText("2,000 more characters")).toBeVisible();
+  await check();
+});
+
+test("gives the same text as the command line", async ({ page }) => {
+  await page.goto("");
+  const [first] = samples();
+  const { convert } = await import("../../src/convert.js");
+  const { writeFile } = await import("node:fs/promises");
+  const path = test.info().outputPath("file.docx");
+  await writeFile(path, first.bytes);
+  const { text: expected } = await convert(path);
+  await choose(page, text("another"), first.bytes, ["a.txt", "b.docx"]);
+  await expect(rows(page, "added").first()).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download" }).click()]);
+  const added = (await readFile(await download.path(), "utf8")).split("\n").filter((line) => /^\+(?!\+\+)/.test(line));
+  expect(added.map((line) => line.slice(1)).join("\n")).toBe(expected.slice(0, expected.indexOf("\n\n== Parts")));
+});

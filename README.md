@@ -28,6 +28,8 @@ $ git diff
 +word/document.xml 1760 bytes 89459477ea7d0a16
 ```
 
+No git? [Compare two files on a page](https://eyestechno.github.io/unbinary/). It reads them in your browser and does not upload them.
+
 It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, macOS and Windows. With Git LFS, it reads the versions that are already on your computer and never downloads others: see [below](#git-lfs). It needs Node.js 22.13 or later and git.
 
 [docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program. If something is not in version 0.1.0, it says from which one.
