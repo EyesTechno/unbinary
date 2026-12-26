@@ -45,6 +45,25 @@ test("shows the example of Word with one click", async ({ page }) => {
   await expect(page.getByText("word/styles.xml: styles")).toBeVisible();
 });
 
+test("leaves the focus where the person put it in the meantime", async ({ page }) => {
+  await page.goto("");
+  await page.evaluate(() => {
+    document.querySelector("#word").click();
+    document.querySelector("nav a").focus();
+  });
+  await expect(rows(page, "added").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "GitHub" })).toBeFocused();
+});
+
+test("shows the example of PDF, where one new sentence moves the words after it", async ({ page }) => {
+  await page.goto("");
+  await page.getByRole("button", { name: "PDF" }).click();
+  await expect(status(page)).toHaveText("4 lines changed, 1 new.");
+  await expect(page.getByText("Where: Page 1 (3), Page 2 (2)")).toBeVisible();
+  await expect(rows(page, "removed").locator("del")).toHaveText(["110", "0.24", "30"]);
+  await expect(page.getByRole("heading", { name: "Page 2" })).toBeVisible();
+});
+
 test("works in Spanish, and changes language with files open", async ({ page }) => {
   await page.goto("");
   await page.getByRole("button", { name: "Excel" }).click();

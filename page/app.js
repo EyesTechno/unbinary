@@ -9,7 +9,7 @@ const MOST_PARTS = 200;
 const TOGETHER = 2000;
 const SIDES = ["before", "after"];
 // The names of the examples in each language.
-const EXAMPLES = { en: { word: "agreement-v#.docx", excel: "budget-v#.xlsx" }, es: { word: "contrato-v#.docx", excel: "presupuesto-v#.xlsx" } };
+const EXAMPLES = { en: { word: "agreement-v#.docx", excel: "budget-v#.xlsx", pdf: "travel-rules-v#.pdf" }, es: { word: "contrato-v#.docx", excel: "presupuesto-v#.xlsx", pdf: "normas-de-viaje-v#.pdf" } };
 
 const $ = (id) => document.getElementById(id);
 const files = { before: undefined, after: undefined };
@@ -83,7 +83,8 @@ async function compare() {
       say(step === "read" ? t.reading(names[index]) : t.comparing),
     );
     show(result, names);
-    $("status").focus({ preventScroll: true });
+    // The person can already be somewhere else, for example in another field.
+    if (document.activeElement.matches("body, #files *, #examples *, #progress *")) $("status").focus({ preventScroll: true });
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
     if (error.message === "replaced") return;
@@ -276,6 +277,7 @@ $("swap").onclick = () => {
 };
 $("word").onclick = () => showExample("word");
 $("excel").onclick = () => showExample("excel");
+$("pdf").onclick = () => showExample("pdf");
 $("cancel").onclick = () => stop("cancelled");
 
 const slotOf = (target) => target.closest?.(".slot");
