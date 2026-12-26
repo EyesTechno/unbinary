@@ -1,6 +1,12 @@
 # Contributing
 
-Thanks for helping. You need Node.js 22.13 or later and git. There is nothing to install: run `npm test`.
+Thanks for helping. You need Node.js 22.13 or later and git. The code has no dependencies, so `npm test` works without installing anything.
+
+## Style
+
+- A function does one thing, and its name says what. No line has several statements, a condition inside another one or an assignment hidden in an expression.
+- A comment says why, or shows an example of what the code reads.
+- Prettier writes the code in one way, and CI checks it. It is the only thing to install: run `npm ci` once, and `npm run format` before a commit. To skip the commits that only change the format in `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
 ## Add a format
 

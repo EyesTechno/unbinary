@@ -1,0 +1,10 @@
+# Texts and workflows are written by hand.
+*.md
+*.yml
+package-lock.json
+
+# Made from the names of the fonts of Adobe.
+src/pdf-glyphs.js
+
+# Made by page/build.js.
+_site/

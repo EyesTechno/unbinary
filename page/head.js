@@ -13,7 +13,7 @@ export function makePage(template, lang) {
   const root = "../".repeat(folderOf(lang).split("/").length - 1);
   return template
     .replace('<html lang="en">', () => `<html lang="${lang}">`)
-    .replace(/<title><\/title>\n<!--.*-->/, () => headLines(lang).join("\n"))
+    .replace(/( *)<title><\/title>\s*<!--.*-->/, (_, indent) => headLines(lang).map((line) => indent + line).join("\n"))
     .replace(/(<\w+[^>]* data-text="(\w+)"[^>]*>)[^<]*/g, (_, tag, name) => tag + escapeHtml(texts[name]))
     .replace('<section id="about">', (tag) => tag + texts.about.map(details).join(""))
     .replaceAll(/(href|src)="((?:style|page)[./][^"]*)"/g, (_, name, file) => `${name}="${root}${file}"`);
