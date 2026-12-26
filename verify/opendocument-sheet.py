@@ -4,10 +4,11 @@ import re
 
 import common
 from excel import show_text
-from odf.namespaces import OFFICENS, STYLENS, TABLENS
 from odf.element import Element
+from odf.namespaces import OFFICENS, STYLENS, TABLENS
 from opendocument import Text, attribute, elements, find, items, load, name, times
 from openpyxl.utils import get_column_letter
+from properties import zip_parts
 
 CALCNS = "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"
 
@@ -39,7 +40,7 @@ def reference(path):
             names += name_lines(item, "")
     if names:
         yield from ["", "== Names", *names]
-    yield from common.zip_parts(path)
+    yield from zip_parts(path)
 
 
 def name_lines(node, sheet):

@@ -4,8 +4,9 @@ import posixpath
 
 import common
 import docx
-from word_styles import style_lines
 from docx.oxml.ns import qn
+from properties import zip_parts
+from word_styles import style_lines
 
 SKIP = {qn(f"w:{name}") for name in "pPr rPr tblPr tcPr sectPr sdtPr instrText delInstrText".split()}
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
@@ -31,7 +32,7 @@ def reference(path):
             yield from ["", f"== {SECTIONS[kind]} ({str(target.partname)[1:]})", *lines]
     if styles := has_styles and style_lines(document.styles):
         yield from ["", "== Styles", *styles]
-    yield from common.zip_parts(path)
+    yield from zip_parts(path)
 
 
 class Reader:

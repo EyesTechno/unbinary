@@ -4,6 +4,7 @@ import {
   findMainPart,
   linkedParts,
   listParts,
+  propertyLines,
   readOfficeTree,
   relationships,
   withLabel,
@@ -42,6 +43,7 @@ export default {
         yield "(its content is missing)";
       }
     }
+    yield* propertyLines(zip);
     yield* listParts(zip);
   },
 };

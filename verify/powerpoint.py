@@ -4,6 +4,7 @@ import common
 import pptx
 from lxml import etree
 from pptx.oxml.ns import qn
+from properties import zip_parts
 
 SKIP = {qn(f"a:{name}") for name in "pPr rPr endParaRPr tcPr tblPr".split()}
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
@@ -22,7 +23,7 @@ def reference(path):
         if index:
             yield ""
         yield from Reader(slide.part).slide(slide, authors)
-    yield from common.zip_parts(path)
+    yield from zip_parts(path)
 
 
 def label(text, lines):

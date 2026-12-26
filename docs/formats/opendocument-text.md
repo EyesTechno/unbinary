@@ -18,6 +18,7 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - Footnotes, endnotes and comments in the place where they are, without their number, so a new one does not change the rest.
 - Links to other places, and the names of images and embedded files.
 - Headers and footers of each kind of page, in their own section.
+- Title, author, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. If only the styles change, `styles.xml` is what you see.
 
 ## What it does not show
@@ -26,6 +27,7 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - The numbers of lists, and fields such as page numbers beyond their last result.
 - Text inside formulas and charts, forms, and the alternative text of images.
 - The author and date of tracked changes, and changes of format.
+- The properties that change on every save: dates, the last user, and counts of words or versions.
 - Files with a password: only the list of parts. `.fodt` files are text already, so git compares them on its own.
 
 LibreOffice writes `meta.xml`, `settings.xml` and the thumbnail again on every save, so their checksums change even if you only save the file.
@@ -36,14 +38,14 @@ Compared line by line with odfpy 1.4.1, on the 2073 `.odt` and `.ott` files in t
 
 | Result | Files |
 | --- | --- |
-| Equal | 1992 |
-| Different | 3 |
+| Equal | 1990 |
+| Different | 5 |
 | Only odfpy could read it | 1 |
 | Only unbinary could read it | 74 |
 | Neither could | 3 |
 
 - odfpy gives the elements of the file. The script decides on its own how to show them, following the [specification](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html) for spaces and tracked changes.
-- 2 of the different ones have an extra ZIP field that gives one part the name of another. Python follows it and unbinary does not. The other one has a character that the script uses for its own marks.
+- 2 of the different ones have an extra ZIP field that gives one part the name of another. Python follows it and unbinary does not. Another has a character that the script uses for its own marks. In the other 2, `meta.xml` has text after its end or a prefix without a declaration. unbinary leaves out the text and accepts the prefix.
 - The one that only odfpy could read has a `content.xml` that is cut in half.
 - Of the 74, 34 have a DOCTYPE in their manifest, which odfpy refuses, and most of the others lack a part or have another small fault. Those have not been compared.
 

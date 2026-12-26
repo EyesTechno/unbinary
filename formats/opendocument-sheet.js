@@ -1,5 +1,5 @@
-import { child, listParts, withLabel } from "../src/office.js";
-import { hasBody, readParts, Reader, repeated, tableItems } from "../src/opendocument.js";
+import { child, listParts, section, withLabel } from "../src/office.js";
+import { hasBody, propertyLines, Reader, readParts, repeated, tableItems } from "../src/opendocument.js";
 import { columnName, emptyRows, quoteText } from "../src/sheet.js";
 
 const NAMES = new Set(["table:named-range", "table:named-expression"]);
@@ -43,11 +43,8 @@ export default {
         if (properties?.attributes["table:display"] === "false") hidden.add(element.attributes["style:name"]);
       } else if (NAMES.has(element?.name)) names.push(nameLine(element.attributes, sheet));
     }
-    if (names.length > 0) {
-      yield "";
-      yield "== Names";
-      yield* names;
-    }
+    yield* section("Names", names);
+    yield* propertyLines(zip);
     yield* listParts(zip);
   },
 };
