@@ -30,6 +30,8 @@ const PREFIXES = {
   "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments": "tc",
   [`${OFFICE}/drawingml/2006/main`]: "a",
   [`${STRICT}/drawingml/main`]: "a",
+  [`${OFFICE}/drawingml/2006/spreadsheetDrawing`]: "xdr",
+  [`${STRICT}/drawingml/spreadsheetDrawing`]: "xdr",
   [`${OFFICE}/drawingml/2006/chart`]: "c",
   [`${STRICT}/drawingml/chart`]: "c",
   [`${OFFICE}/drawingml/2006/diagram`]: "dgm",
@@ -111,20 +113,25 @@ export function propertyLines(zip) {
 
 // One line for each property that is not empty. `titles` has the known ones, in the order to show them.
 export function* showProperties(titles, readItems) {
-  let lines;
-  try {
+  const lines = linesOrReason(() => {
     const items = [...readItems()].filter((item) => item.name && textOf(item));
     const known = Object.entries(titles).flatMap(([name, title]) =>
       items.filter((item) => item.name === name).map((item) => `${title}: ${oneLine(item)}`),
     );
     const custom = items.filter((item) => item.custom !== undefined);
-    lines = [...known, ...custom.map((item) => `${item.custom} (custom): ${oneLine(item)}`)];
-  } catch (error) {
-    // The rest of the document can still be read.
-    if (!(error instanceof Unreadable)) throw error;
-    lines = [`(not shown: ${error.message})`];
-  }
+    return [...known, ...custom.map((item) => `${item.custom} (custom): ${oneLine(item)}`)];
+  });
   yield* section("Properties", lines);
+}
+
+// The lines that `read` gives or, if that part of the file is damaged, one that says it. The rest can still be read.
+export function linesOrReason(read) {
+  try {
+    return [...read()];
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+    return [`(not shown: ${error.message})`];
+  }
 }
 
 const oneLine = (item) => textOf(item).replace(/\s*[\r\n]\s*/g, "<br>");

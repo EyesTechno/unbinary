@@ -273,6 +273,7 @@ export default {
   "[picture]": "[imagen]",
   "[protected] {1}": "[protegido] {1}",
   "[protected] {1}, allows to {2}": "[protegido] {1}, permite {2}",
+  "[shape] {1}": "[forma] {1}",
   "[table {1} {2}] {3}": "[tabla {1} {2}] {3}",
   "[text box]": "[cuadro de texto]",
   "[validation {1}] {2}": "[validación {1}] {2}",

@@ -319,3 +319,31 @@ test("does not show what is only split, or a protection that is off", async (t) 
   const workbook = '<workbookProtection/><sheets><sheet name="Budget" r:id="rId1"/></sheets>';
   assert.deepEqual(await contentOf(t, makeExcel("", { before, after, workbook })), ["== Sheet: Budget"]);
 });
+
+test("shows the text of shapes, also in groups", async (t) => {
+  const shape = (...lines) => {
+    const paragraphs = lines.map((line) => `<a:p><a:r><a:t>${line}</a:t></a:r></a:p>`).join("");
+    return `<xdr:sp><xdr:spPr/><xdr:txBody><a:bodyPr/>${paragraphs}</xdr:txBody></xdr:sp>`;
+  };
+  const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006";
+  const drawing = `<xdr:wsDr xmlns:xdr="${DRAWING}/spreadsheetDrawing" xmlns:a="${DRAWING}/main">
+    <xdr:twoCellAnchor>${shape("Do not", "edit")}</xdr:twoCellAnchor><xdr:twoCellAnchor>${shape("")}</xdr:twoCellAnchor>
+    <xdr:oneCellAnchor><xdr:grpSp>${shape("Draft")}</xdr:grpSp></xdr:oneCellAnchor></xdr:wsDr>`;
+  const makeWith = (content) =>
+    makeExcel(`<row>${number("A1", 1)}</row>`, {
+      parts: {
+        "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["drawing", "../drawings/drawing1.xml"] }),
+        "xl/drawings/drawing1.xml": content,
+      },
+    });
+  assert.deepEqual(await contentOf(t, makeWith(drawing)), [
+    "== Sheet: Budget",
+    "A: 1",
+    "[shape] Do not<br>edit",
+    "[shape] Draft",
+  ]);
+  // The rest of the sheet can still be read.
+  const damaged = await contentOf(t, makeWith("<xdr:wsDr"));
+  assert.deepEqual(damaged.slice(0, 2), ["== Sheet: Budget", "A: 1"]);
+  assert.match(damaged[2], /^\[shape\] \(not shown: .+\)$/);
+});

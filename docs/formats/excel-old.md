@@ -25,7 +25,7 @@ The lines are like the ones of [`.xlsx` files](excel.md):
 
 ## What it does not show
 
-- Formats of cells, conditional formats, validation rules, filters, charts, pivot tables and pictures. If only one of these changes, you only see the new checksum of `Workbook`.
+- Formats of cells, conditional formats, validation rules, filters, charts, pivot tables, pictures and the text of shapes. If only one of these changes, you only see the new checksum of `Workbook`.
 - The code of macros. You see that its part changed.
 - The spaces that someone wrote in a formula. A formula that it does not understand is `=?`, with its value.
 - The passwords of protected sheets, or if one changed.
