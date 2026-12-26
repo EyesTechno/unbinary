@@ -2,6 +2,18 @@ import { sha256 } from "../src/checksum.js";
 import { Unreadable } from "../src/limits.js";
 
 const SHORT_BLOB = 32;
+const MAX_LEVELS = 40;
+const VIRTUAL = /^CREATE VIRTUAL TABLE .*?\bUSING\s+["'`[]?(\w+)["'`\]]?\s*(?:\((.*)\))?/is;
+// The tables where each type of index keeps data that only makes sense to SQLite.
+const TREE = ["node", "parent", "rowid"];
+const INTERNAL = {
+  fts3: ["segments", "segdir", "docsize", "stat"],
+  fts4: ["segments", "segdir", "docsize", "stat"],
+  fts5: ["data", "idx", "docsize"],
+  rtree: TREE,
+  rtree_i32: TREE,
+  geopoly: TREE,
+};
 const ENCODINGS = { "UTF-8": "utf-8", "UTF-16le": "utf-16le", "UTF-16be": "utf-16be" };
 
 export default {
@@ -50,23 +62,95 @@ function* databaseLines(database) {
     if (sql) yield* `${sql};`.split(/\r?\n/);
   }
 
+  const indexes = findIndexes(schema);
   const tables = database.prepare("PRAGMA table_list").all();
   tables.sort((a, b) => (a.name < b.name ? -1 : 1));
   for (const { schema: owner, name, type } of tables) {
+    if (owner !== "main") continue;
+    const index = indexes.find((item) => item.name === name);
+    if (index) yield* indexLines(database, index, decoder);
+    if (indexes.some(({ parts }) => parts.includes(name))) continue;
     // Virtual tables run code of their own, and views only repeat data.
-    if (owner !== "main" || name === "sqlite_schema" || (type !== "table" && type !== "shadow")) continue;
+    if (name === "sqlite_schema" || (type !== "table" && type !== "shadow")) continue;
     yield "";
     yield `== Table: ${name}`;
-    yield* tableLines(database, name, decoder);
+    yield* tableLines(database, name, decoder, indexes.some(({ extra }) => extra === name) ? "nodeno" : undefined);
   }
 }
 
-function* tableLines(database, table, decoder) {
+// The tables for searching, with the names of the ones that hold their data.
+function findIndexes(schema) {
+  const tables = new Set(schema.map(({ name }) => name));
+  return schema.flatMap(({ name, sql }) => {
+    const [, word = "", options = ""] = VIRTUAL.exec(sql ?? "") ?? [];
+    const module = word.toLowerCase();
+    if (!Object.hasOwn(INTERNAL, module)) return [];
+    // An R-tree can have more columns of its own, in the table with its rows.
+    const hasExtra = module === "geopoly" || (INTERNAL[module] === TREE && /,\s*\+/.test(options));
+    const extra = hasExtra ? `${name}_rowid` : undefined;
+    const parts = INTERNAL[module].map((part) => `${name}_${part}`).filter((part) => tables.has(part) && part !== extra);
+    return [{ name, module, options, parts, extra }];
+  });
+}
+
+// A small edit changes most of the internal data of an index, so instead there is a line that says it. The text that
+// was indexed is in another table, such as "docs_content".
+function* indexLines(database, { name, module, options, parts }, decoder) {
+  yield "";
+  yield `== Index: ${name}`;
+  if (parts.length > 0) yield `Not shown, because small edits change all of it: ${parts.join(", ")}`;
+  if (!parts.includes(`${name}_node`)) return;
+
+  const columns = options.split(",").map((column) => column.trim());
+  const names = module === "geopoly" ? ["minX", "maxX", "minY", "maxY"] : columns.slice(1).filter((column) => column[0] !== "+");
+  const rows = readTree(database, `${name}_node`, names.length, module === "rtree_i32");
+  if (!rows) {
+    yield "Its rows cannot be read";
+    return;
+  }
+  rows.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [id, ...values] of rows) {
+    yield [`id: ${id}`, ...values.map((value, index) => `${names[index]}: ${showValue(value, false, decoder)}`)].join(" | ");
+  }
+}
+
+// The rows of an R-tree, from the blocks of its lowest level. Each one is a number of 8 bytes and its limits, of 4.
+function readTree(database, table, width, areIntegers) {
+  const find = database.prepare(`SELECT data FROM main.${quote(table)} WHERE nodeno = ?`);
+  const size = 8 + width * 4;
+  const seen = new Set();
+  const rows = [];
+  const visit = (number, level) => {
+    const data = find.get(number)?.data;
+    if (seen.has(number) || !(data instanceof Uint8Array) || data.length < 4) return false;
+    seen.add(number);
+    const block = Buffer.from(data.buffer, data.byteOffset, data.length);
+    const below = level ?? block.readUInt16BE(0);
+    const count = block.readUInt16BE(2);
+    if (below > MAX_LEVELS || 4 + count * size > block.length) return false;
+    for (let at = 4; at < 4 + count * size; at += size) {
+      const id = block.readBigInt64BE(at);
+      if (below > 0) {
+        if (!visit(id, below - 1)) return false;
+        continue;
+      }
+      const values = Array.from({ length: width }, (_, index) => {
+        const from = at + 8 + index * 4;
+        return areIntegers ? BigInt(block.readInt32BE(from)) : block.readFloatBE(from);
+      });
+      rows.push([id, ...values]);
+    }
+    return true;
+  };
+  return visit(1n) ? rows : undefined;
+}
+
+function* tableLines(database, table, decoder, except) {
   // Generated columns (hidden) are left out, because reading them runs their expressions.
   const columns = database
     .prepare(`PRAGMA table_xinfo(${quote(table)})`)
     .all()
-    .filter(({ hidden }) => hidden === 0);
+    .filter(({ name, hidden }) => hidden === 0 && name !== except);
 
   // As bytes, because text can have a zero in the middle, where Node would cut it.
   const values = columns.map(({ name }, index) => {
@@ -99,6 +183,9 @@ function showValue(value, isText, decoder) {
 }
 
 // With ".0", to tell a real number from an integer.
-const showWholeReal = (value) => (/e/.test(String(value)) ? String(value) : `${value}.0`);
+function showWholeReal(value) {
+  if (Object.is(value, -0)) return "-0.0";
+  return /e/.test(String(value)) ? String(value) : `${value}.0`;
+}
 
 const quote = (name) => `"${name.replaceAll('"', '""')}"`;
