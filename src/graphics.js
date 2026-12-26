@@ -1,5 +1,6 @@
-import { child, descendants, drawingLinks, linesOrReason, readOfficeTree, textOf } from "./office.js";
-import { showNumber } from "./sheet.js";
+import { child, drawingLinks, linesOrReason, paragraphText, readOfficeTree } from "./office.js";
+import { chartLines } from "./office-charts.js";
+import { say } from "./phrase.js";
 
 // The text of the charts and SmartArt that a drawing links to, which is in other parts.
 export function* graphicLines(zip, drawing, links) {
@@ -7,67 +8,8 @@ export function* graphicLines(zip, drawing, links) {
     const read = { chart: chartLines, chartEx: chartLines, diagramData: diagramLines }[type];
     if (!read || !part || !zip.has(part)) continue;
     const lines = linesOrReason(() => read(readOfficeTree(zip, part)));
-    yield* lines.map((line) => `  ${line}`);
+    yield* lines.map((line) => say`  ${line}`);
   }
-}
-
-// Titles and labels, and one line for each series: "Sales (bar): North = 4.3 | South = 2.5".
-function* chartLines(element, kind = "") {
-  for (const item of element.children) {
-    if (typeof item === "string") continue;
-    if (item.name === "a:p") {
-      const text = paragraphText(item);
-      if (text) yield text;
-    } else if (item.name === "c:ser") {
-      const name = [...pointsOf(child(item, "c:tx")).values()].join(" ") || "(no name)";
-      yield `${name} (${kind}): ${seriesValues(item).join(" | ")}`;
-      for (const label of item.children.filter((part) => part.name === "c:dLbls")) yield* chartLines(label);
-    } else if (item.name === "c:strRef") yield* pointsOf({ children: [item] }).values();
-    else yield* chartLines(item, /^c:(\w+)Chart$/.exec(item.name)?.[1] ?? kind);
-  }
-}
-
-function seriesValues(series) {
-  const names = pointsOf(child(series, "c:cat") ?? child(series, "c:xVal"));
-  const values = pointsOf(child(series, "c:val") ?? child(series, "c:yVal"));
-  const sizes = pointsOf(child(series, "c:bubbleSize"));
-  return [...values].map(([index, value]) => {
-    const size = sizes.has(index) ? ` (size ${sizes.get(index)})` : "";
-    return `${names.has(index) ? `${names.get(index)} = ` : ""}${value}${size}`;
-  });
-}
-
-// The values that the program saved, by their position. The ones in the workbook inside can be newer.
-function pointsOf(element) {
-  const points = new Map();
-  if (!element) return points;
-  const levels = [...descendants(element)].filter(({ name }) => name === "c:lvl");
-  if (levels.length > 0) {
-    // The first level has all the names, and the others only have one where a group starts.
-    const [names, ...groups] = levels.map(readPoints);
-    for (const [index, name] of names) {
-      const outer = groups.map((group) => [...group].filter(([start]) => start <= index).at(-1)?.[1]);
-      points.set(index, [...outer.reverse(), name].filter(Boolean).join(" / "));
-    }
-    return points;
-  }
-  if (child(element, "c:v")) points.set(0, textOf(child(element, "c:v")));
-  for (const item of descendants(element)) {
-    if (/^c:(str|num)(Cache|Lit)$/.test(item.name))
-      for (const [index, value] of readPoints(item)) points.set(index, value);
-  }
-  return points;
-}
-
-function readPoints(element) {
-  const isNumber = element.name.startsWith("c:num");
-  const points = element.children.filter(({ name }) => name === "c:pt");
-  return new Map(
-    points.map((point) => {
-      const value = textOf(child(point, "c:v") ?? { children: [] });
-      return [Number(point.attributes.idx), isNumber ? showNumber(value) : value];
-    }),
-  );
 }
 
 // The points of SmartArt as a list, with the ones that hang from others inside them.
@@ -101,13 +43,4 @@ function* diagramLines(root) {
     for (const item of (below.get(id) ?? []).sort((a, b) => a.order - b.order)) yield* show(item.id, next);
   }
   for (const id of points.keys()) if (!inside.has(id)) yield* show(id, 0);
-}
-
-export function paragraphText(element) {
-  let text = "";
-  for (const { name, children } of descendants(element)) {
-    if (name === "a:t") text += children.filter((item) => typeof item === "string").join("");
-    else if (name === "a:br") text += "<br>";
-  }
-  return text.trim();
 }

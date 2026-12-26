@@ -166,3 +166,14 @@ test("a format did not change if it only lost the cells of a row that is gone", 
     sections: [["== Sheet: A", 2]],
   });
 });
+
+test("a chart did not change if its cells only moved", () => {
+  const sheet = (rows, ...charts) => ["== Sheet: A", ...rows.map((name) => `A: ${name} of the list`), ...charts];
+  const before = sheet(["one", "two", "three", "four"], "[chart] Costs", "[series B2:B4 by A2:A4] Costs (bar)");
+  const moved = sheet(["new", "one", "two", "three", "four"], "[chart] Costs", "[series B3:B5 by A3:A5] Costs (bar)");
+  assert.deepEqual(show(compare(before, moved)), ["+1 A: new of the list"]);
+  const shorter = sheet(["one", "three", "four"], "[chart] Costs", "[series B2:B3 by A2:A3] Costs (bar)");
+  assert.deepEqual(show(compare(before, shorter)), ["-2 A: two of the list"]);
+  const other = sheet(["one", "two", "three", "four"], "[chart] Costs", "[series C2:C4 by A2:A4] Costs (bar)");
+  assert.equal(show(compare(before, other)).length, 2);
+});

@@ -18,13 +18,14 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 - Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above, as in [Word](word.md).
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
 - Links, and the names of images, charts, SmartArt, videos and embedded files.
-- The titles, labels and values of charts, and the text of SmartArt as a list, under their name:
+- The titles, labels, values, kinds and axes of charts, and the text of SmartArt as a list, under their name:
 
   ```diff
    [ppt/charts/chart1.xml]
      Sales by region
   -  2024 (bar): North = 120 | South = 80
   +  2024 (bar): North = 125 | South = 80
+     [y axis] Euros, from 0 to 200
   ```
 
 - The notes and comments of each slide, with the replies.
@@ -49,7 +50,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 - Positions, sizes and lines of shapes, animations and transitions. You only see that a part changed, not how.
 - In the formats, what PowerPoint writes on its own: the language, spelling marks, how the text is cut in pieces, the smaller size of text that does not fit, and a format that is equal to the one of the layout.
 - The formats of notes and comments, of the master slides and layouts, and of presentations with more than 50 MB of slides once unpacked or 200,000 lines of formats. What the style of a table says is not known, so the formats of its text are always shown.
-- The formats and shapes added to charts, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
+- The formats and shapes added to charts, the cells that their values come from, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - Text of the master slides and layouts, the names of sections and the alternative text of images.
 - If a comment is resolved, and what part of the slide it is about.
 - The properties that change on every save: dates, the last user, and counts of words or versions.

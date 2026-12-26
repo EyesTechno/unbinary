@@ -20,8 +20,8 @@ const REFERENCE = new RegExp(
 );
 // "== Sheet: Costs (hidden)".
 const SHEET = /^== Sheet: (.*?)(?: \((?:(?:chart|dialog|macros|hidden|veryHidden)(?:, )?)+\))?$/s;
-// The kind and the places of "[format A1:B2 D4] bold".
-const PLACES = /^(\[\w+)((?: \$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)+)/;
+// The kind and the places of "[format A1:B2 D4] bold" or "[series B2:B9 by A2:A9] Costs (bar)".
+const PLACES = /^(\[\w+)((?: (?:by )?\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)+)/;
 
 // The sheet and the number of each line that is a row. The other lines have the number 0.
 export function readSheets(lines) {
@@ -95,7 +95,7 @@ export class Moves {
     if (this.#before.numbers[index] > 0) return inRow(line, change);
     if (own === NAMES) return inName(line, change);
     // A format, a filter and the like lose the cells of a row that is gone.
-    const withoutGone = (places) => places.replace(/ [^ ]+/g, (place) => this.#withoutGone(own, place));
+    const withoutGone = (places) => places.replace(/ (?:by )?[^ ]+/g, (place) => this.#withoutGone(own, place));
     return inPlaces(
       line.replace(PLACES, (_, kind, places) => kind + withoutGone(places)),
       change,

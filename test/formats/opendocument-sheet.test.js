@@ -2,20 +2,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contentOf, makeZip } from "../helpers.js";
 
-const NAMESPACES = ["office", "text", "table", "style"]
+const NAMESPACES = ["office", "text", "table", "style", "chart"]
   .map((name) => `xmlns:${name}="urn:oasis:names:tc:opendocument:xmlns:${name}:1.0"`)
   .concat('xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"')
+  .concat(
+    'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"',
+  )
   .concat('xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"')
   .join(" ");
 const STYLES =
   '<style:style style:name="ta2" style:family="table"><style:table-properties table:display="false"/></style:style>';
-const makeSheets = (content) =>
+const makeSheets = (content, parts = {}) =>
   makeZip({
     mimetype: "application/vnd.oasis.opendocument.spreadsheet",
     "content.xml": `<office:document-content ${NAMESPACES}><office:automatic-styles>${STYLES}</office:automatic-styles>
       <office:body><office:spreadsheet>${content}</office:spreadsheet></office:body></office:document-content>`,
+    ...parts,
   });
-const makeSheet = (rows) => makeSheets(`<table:table table:name="Budget">${rows}</table:table>`);
+const makeSheet = (rows, parts) => makeSheets(`<table:table table:name="Budget">${rows}</table:table>`, parts);
 
 const row = (cells, attributes = "") => `<table:table-row ${attributes}>${cells}</table:table-row>`;
 const cell = (attributes, content = "") => `<table:table-cell ${attributes}>${content}</table:table-cell>`;
@@ -126,5 +130,87 @@ test("shows hidden sheets, names and comments, and the text of shapes", async (t
     "== Names",
     "Area (B): $B.$A$1:$B$2",
     "Tax: =A1*2",
+  ]);
+});
+
+const chartStyle = (name, properties) =>
+  `<style:style style:name="${name}"><style:chart-properties ${properties}/></style:style>`;
+const chartXml = (kind, styles, content) =>
+  `<office:document-content ${NAMESPACES}><office:automatic-styles>${styles}</office:automatic-styles>
+    <office:body><office:chart><chart:chart chart:class="chart:${kind}">${content}</chart:chart></office:chart></office:body></office:document-content>`;
+const plotArea = (content, style = "") => `<chart:plot-area chart:style-name="${style}">${content}</chart:plot-area>`;
+const chartAxis = (letter, content = "", attributes = "") =>
+  `<chart:axis chart:dimension="${letter}" ${attributes}>${content}</chart:axis>`;
+const chartTitle = (value) => `<chart:title><text:p>${value}</text:p></chart:title>`;
+const chartSeries = (values, attributes = "", content = "") =>
+  `<chart:series chart:values-cell-range-address="${values}" ${attributes}>${content}</chart:series>`;
+const object = (name) =>
+  `<draw:frame><draw:object xlink:href="./${name}"/><draw:image xlink:href="./Pictures/${name}"/></draw:frame>`;
+
+test("shows the title, the series and the axes of charts, with the same words as in Excel", async (t) => {
+  const styles =
+    chartStyle("plot", 'chart:vertical="true" chart:stacked="true"') +
+    chartStyle("y", 'chart:minimum="0" chart:maximum="100" chart:logarithmic="true" chart:reverse-direction="true"');
+  const names = '<chart:categories table:cell-range-address="Budget.A2:Budget.A9"/>';
+  const copy = `<table:table>${row(cell("", "<text:p>Cost</text:p><draw:g><svg:desc>Budget.B1:Budget.B1</svg:desc></draw:g>"))}</table:table>`;
+  const chart = chartXml(
+    "bar",
+    styles,
+    chartTitle("Costs") +
+      plotArea(
+        chartAxis("x", chartTitle("Team") + names) +
+          chartAxis("y", chartTitle("Euros"), 'chart:style-name="y"') +
+          chartSeries("Budget.B2:Budget.B9", 'chart:label-cell-address="Budget.B1:Budget.B1"') +
+          chartSeries("$'My data'.$C$2:.$C$9", 'chart:class="chart:line" chart:attached-axis="secondary-y"'),
+        "plot",
+      ) +
+      copy,
+  );
+  const shapes = `<table:shapes>${object("Object 1")}${object("Formula")}${object("Object 1")}</table:shapes>`;
+  const parts = { "Object 1/content.xml": chart, "Formula/content.xml": "<math/>" };
+  assert.deepEqual(await contentOf(t, makeSheet(shapes + row(number("1")), parts)), [
+    "== Sheet: Budget",
+    "A: 1",
+    "[chart] Costs",
+    "[series B2:B9 by A2:A9] Cost (bar, horizontal, stacked)",
+    "[series 'My data'.C2:C9 by A2:A9] (no name) (line, horizontal, stacked, second y axis)",
+    "[x axis] Team",
+    "[y axis] Euros, from 0 to 100, logarithmic, reversed",
+  ]);
+});
+
+test("shows the values of a chart that has its own, and the ranges of the x axis and the sizes", async (t) => {
+  const own = `<table:table table:name="local-table">
+    ${row(cell("") + text("Share"))}${row(text("Rent") + number("5"))}${row(text("Water") + number("6"))}</table:table>`;
+  const categories = '<chart:categories table:cell-range-address="local-table.$A$2:.$A$3"/>';
+  const label = 'chart:label-cell-address="local-table.$B$1"';
+  const pie = chartXml(
+    "circle",
+    "",
+    plotArea(chartAxis("x", categories + chartTitle("x")) + chartSeries("local-table.$B$2:.$B$3", label)) + own,
+  );
+  const domain = (range) => `<chart:domain table:cell-range-address="${range}"/>`;
+  const bubbles = chartXml(
+    "bubble",
+    "",
+    plotArea(
+      chartSeries("Budget.C2:Budget.C9", "", domain("Budget.B2:Budget.B9") + domain("Budget.A2:Budget.A9")) +
+        chartSeries("Budget.E2:Budget.E9", "", domain("Budget.D2:Budget.D9")),
+    ),
+  );
+  const cells = row(cell("", object("Object 1") + object("Object 2") + object("Object 3")));
+  const parts = {
+    "Object 1/content.xml": pie,
+    "Object 2/content.xml": bubbles,
+    "Object 3/content.xml": "<broken",
+  };
+  assert.deepEqual(await contentOf(t, makeSheet(cells, parts)), [
+    "== Sheet: Budget",
+    "[chart]",
+    "[series] Share (pie): Rent = 5 | Water = 6",
+    "[chart]",
+    "[series B2:B9 by A2:A9, sizes C2:C9] (no name) (bubble)",
+    "[series D2:D9 by A2:A9, sizes E2:E9] (no name) (bubble)",
+    "[chart] (not shown: its XML is damaged)",
   ]);
 });

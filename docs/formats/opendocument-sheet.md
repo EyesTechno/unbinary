@@ -27,13 +27,22 @@ For `.ods` and `.ots` files, from LibreOffice and others.
 
 - Comments, names, hidden sheets, and the copies of sheets of other files that LibreOffice keeps for its links.
 - The text of shapes and text boxes, such as `[shape] Do not edit`, after the comments of each sheet.
+- Charts after them, with the same lines as in [Excel](excel.md): the title, the cells, the name and the kind of each series, and the axes. A chart with its own values shows them:
+
+  ```diff
+   [chart] Costs by team
+  -[series B2:B5 by A2:A5] Cost (bar)
+  +[series B2:B9 by A2:A9] Cost (bar, stacked)
+   [y axis] Euros, from 0 to 1000
+  ```
+
 - A row or a cell that is repeated more than 1000 times only once, with the number.
 - Title, author, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. If only the colors change, `content.xml` is what you see.
 
 ## What it does not show
 
-- Formats, column widths, validation rules, filters, shapes without text, charts and pivot tables. You only see that a part changed, not how.
+- Formats, column widths, validation rules, filters, shapes without text, the formats of charts, and pivot tables. You only see that a part changed, not how.
 - How the program would show a number: it is `0.21`, not `21 %`, and has no currency.
 - Tracked changes, headers and footers.
 - The code of macros.

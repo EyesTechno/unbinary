@@ -268,8 +268,9 @@ test("shows the text and the values of a chart after its paragraph", async (t) =
   const groups = `<x:cat><x:multiLvlStrRef><x:multiLvlStrCache><x:lvl>${points("a", "b")}</x:lvl><x:lvl>${points("G")}</x:lvl>
     </x:multiLvlStrCache></x:multiLvlStrRef></x:cat>`;
   const chart = `<x:chart><x:title><x:tx><x:rich>${words("Sales")}</x:rich></x:tx></x:title><x:plotArea>
-    <x:barChart>${series("2023", ["1.50", "2"])}${series("2024", ["", "0.30000000000000004"], `<x:dLbls>${words("Best")}</x:dLbls>`)}</x:barChart>
+    <x:barChart><x:grouping val="percentStacked"/>${series("2023", ["1.50", "2"])}${series("2024", ["", "0.30000000000000004"], `<x:dLbls>${words("Best")}</x:dLbls>`)}</x:barChart>
     <x:scatterChart><x:ser><x:tx><x:v>Dots</x:v></x:tx>${groups}<x:yVal><x:numLit>${points("5", "6")}</x:numLit></x:yVal></x:ser></x:scatterChart>
+    <x:catAx/><x:valAx><x:title>${words("Euros")}</x:title><x:scaling><x:max val="10"/></x:scaling></x:valAx>
     </x:plotArea></x:chart>`;
   const parts = {
     "word/charts/chart1.xml": drawingXml("chart", "chartSpace", chart),
@@ -279,10 +280,11 @@ test("shows the text and the values of a chart after its paragraph", async (t) =
   assert.deepEqual(await contentOf(t, makeWord(drawing("rId1") + drawing("rId2"), links, parts)), [
     "[word/charts/chart1.xml] after",
     "  Sales",
-    "  2023 (bar): North = 1.5 | South = 2",
-    "  2024 (bar): South = 0.3",
+    "  2023 (bar, 100% stacked): North = 1.5 | South = 2",
+    "  2024 (bar, 100% stacked): South = 0.3",
     "  Best",
     "  Dots (scatter): G / a = 5 | G / b = 6",
+    "  [y axis] Euros, up to 10",
     "[word/charts/chart2.xml] after",
     "  (not shown: its XML is damaged)",
   ]);

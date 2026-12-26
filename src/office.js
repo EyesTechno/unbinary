@@ -171,6 +171,16 @@ export function* descendants(element) {
   }
 }
 
+// The text of a paragraph of a drawing.
+export function paragraphText(element) {
+  let text = "";
+  for (const { name, children } of descendants(element)) {
+    if (name === "a:t") text += children.filter((item) => typeof item === "string").join("");
+    else if (name === "a:br") text += "<br>";
+  }
+  return text.trim();
+}
+
 // The elements inside another, without the ones in `skip`.
 export function* contents(element, skip) {
   for (const item of element.children) {

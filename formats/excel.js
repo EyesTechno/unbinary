@@ -1,3 +1,4 @@
+import { chartLines } from "../src/excel-charts.js";
 import { commentLines, readPeople } from "../src/excel-comments.js";
 import { tableLines } from "../src/excel-rules.js";
 import { workbookLocks } from "../src/excel-settings.js";
@@ -59,6 +60,7 @@ export default {
       yield* tableLines(zip, link.part);
       yield* commentLines(zip, link.part, people);
       yield* shapeLines(zip, link.part);
+      yield* chartLines(zip, link.part, name);
     }
     yield* section("Names", names);
     yield* section("Protection", locks);
