@@ -45,9 +45,9 @@ Compared line by line with openpyxl 3.1.5, on the 372 files of the [test collect
 
 | Result | Files |
 | --- | --- |
-| Equal | 874 |
+| Equal | 876 |
 | Different | 10 |
-| Only openpyxl could read it | 3 |
+| Only openpyxl could read it | 1 |
 | Only unbinary could read it | 25 |
 | Neither could | 27 |
 

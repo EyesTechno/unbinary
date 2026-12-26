@@ -24,6 +24,11 @@ test("reads the last one of two ZIP files in a row, like other programs", () => 
   assert.equal(zip.read("a").toString(), "new");
 });
 
+test("reads empty parts that say they are compressed", () => {
+  const zip = new Zip(makeZip({ a: "" }, (_, entry) => (entry.packedSize = 0)));
+  assert.equal(zip.read("a").length, 0);
+});
+
 test("rejects damaged and encrypted files", () => {
   const good = makeZip({ a: "text" });
   assert.throws(() => new Zip(good.subarray(0, -10)), /directory is missing/);
