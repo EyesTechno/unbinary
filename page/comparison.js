@@ -120,16 +120,27 @@ export class Comparison {
     const [before, after] = [this.#before, this.#after];
     this.#sheets = [readSheets(before), readSheets(after)];
     const keys = [before, after].map((lines, side) => sheetKeys(lines, this.#sheets[side]));
-    this.#addSteps(findChanges(...keys), keys, [before, after].map((lines, side) => lines.map((line, index) => (this.#sheets[side].numbers[index] > 0 ? valuesOf(line) : line))));
-    // With the rows that have a partner, a formula is the same if its references only followed them.
-    const steps = this.#steps.flatMap((step) => (!step.count ? [step] : Array.from({ length: step.count }, (_, at) => [step.from + at, step.newFrom + at])));
-    this.#moves = new Moves(...this.#sheets, steps.filter((step) => Array.isArray(step) && !step.includes(undefined)));
+    let steps = this.#pairRows(keys);
+    // Now the lines about places, such as [format A1:B9] bold, can also find their partner, if the rows took them along.
+    const followed = keys[0].map((key, index) => (this.#sheets[0].numbers[index] > 0 ? key : this.#moves.follow(before[index], index)));
+    if (followed.some((key, index) => key !== keys[0][index])) steps = this.#pairRows([followed, keys[1]]);
     this.#steps = [];
     for (const step of steps) {
       const [index, newIndex] = Array.isArray(step) ? step : [];
       if (index !== undefined && newIndex !== undefined && this.#moves.follow(before[index], index) === after[newIndex]) this.#addSame(index, newIndex, 1);
       else this.#steps.push(step);
     }
+  }
+
+  // Finds the partner of each line and, with the rows that have one, where the rows moved. With that, a formula is the same
+  // if its references only followed them.
+  #pairRows(keys) {
+    const [before, after] = [this.#before, this.#after];
+    this.#steps = [];
+    this.#addSteps(findChanges(...keys), keys, [before, after].map((lines, side) => lines.map((line, index) => (this.#sheets[side].numbers[index] > 0 ? valuesOf(line) : line))));
+    const steps = this.#steps.flatMap((step) => (!step.count ? [step] : Array.from({ length: step.count }, (_, at) => [step.from + at, step.newFrom + at])));
+    this.#moves = new Moves(...this.#sheets, steps.filter((step) => Array.isArray(step) && !step.includes(undefined)));
+    return steps;
   }
 
   // The keys are equal for lines that are the same, and the texts are the ones to find the line that each one became.

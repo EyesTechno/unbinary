@@ -54,40 +54,72 @@ export class Moves {
     for (const [index, other] of pairs) {
       if (before.numbers[index] === 0 || after.numbers[other] === 0) continue;
       const [sheet, name] = [before.sheets[index], after.sheets[other]];
-      if (!this.#sheets.has(sheet)) this.#sheets.set(sheet, { name, from: [], to: [] });
+      if (!this.#sheets.has(sheet)) this.#sheets.set(sheet, { name, from: [], to: [], all: new Set() });
       const rows = this.#sheets.get(sheet);
       if (rows.name !== name) continue;
       rows.from.push(before.numbers[index]);
       rows.to.push(after.numbers[other]);
     }
+    for (const [index, row] of before.numbers.entries()) if (row > 0) this.#sheets.get(before.sheets[index])?.all.add(row);
   }
 
   // An old line with its references as they have to be in the new file. If nothing else changed, this is the new line.
   follow(line, index) {
     const own = this.#before.sheets[index];
     if (own === undefined) return line;
+    // A format, a filter and the like lose the cells of a row that is gone.
+    if (this.#before.numbers[index] === 0 && own !== NAMES) line = line.replace(/^(\[\w+)((?: \$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)+)/, (_, name, places) => name + places.replace(/ [^ ]+/g, (place) => this.#withoutGone(own, place)));
     return changeReferences(line, this.#before.numbers[index] > 0, (sheet, place) => {
       const name = sheet?.replace(/^'(.*)'$/s, "$1").replaceAll("''", "'") ?? own;
       return place.replace(/\d+/g, (row) => this.#follow(name, Number(row)));
     }, own === NAMES);
   }
 
+  // A place without the rows at its start and its end that are gone, or nothing if all are.
+  #withoutGone(sheet, place) {
+    const [first, last = first] = place.match(/\d+/g).map(Number);
+    let [from, to] = [first, last];
+    while (from <= to && this.#isGone(sheet, from)) from++;
+    while (to > from && this.#isGone(sheet, to)) to--;
+    if (from > to) return "";
+    let isStart = true;
+    return place.replace(/\d+/g, () => {
+      const row = isStart ? from : to;
+      isStart = false;
+      return row;
+    });
+  }
+
+  // If a row had something, has no partner, and the ones below came up to its place.
+  #isGone(sheet, row) {
+    const { all, from, to } = this.#sheets.get(sheet) ?? {};
+    if (!all?.has(row)) return false;
+    const next = countUntil(from, row);
+    if (next > 0 && from[next - 1] === row) return false;
+    return next > 0 && next < from.length && to[next] - from[next] < to[next - 1] - from[next - 1];
+  }
+
   #follow(sheet, row) {
     const { from, to } = this.#sheets.get(sheet) ?? { from: [] };
     if (from.length === 0) return row;
-    // How many of the known rows are not below this one.
-    let [low, high] = [0, from.length];
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (from[middle] <= row) low = middle + 1;
-      else high = middle;
-    }
+    const low = countUntil(from, row);
     const shiftOf = (at) => to[at] - from[at];
     if (low > 0 && from[low - 1] === row) return to[low - 1];
     // It is empty or gone. It only moved for sure if the rows around it moved together.
     if (low === 0) return Math.max(1, row + shiftOf(0));
     return low === from.length || shiftOf(low) === shiftOf(low - 1) ? row + shiftOf(low - 1) : row;
   }
+}
+
+// How many of these rows, which are in order, are not below this one.
+function countUntil(rows, row) {
+  let [low, high] = [0, rows.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (rows[middle] <= row) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 // Changes the places in the formulas of a row, and in the other lines the ones that say where something is, such as in
