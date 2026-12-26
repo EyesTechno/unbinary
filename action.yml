@@ -1,5 +1,5 @@
 name: unbinary
-description: Shows what changed in Word, Excel, SQLite and other binary files, in the summary of the job
+description: Shows what changed in Word, Excel, PDF, SQLite and other binary files, in the summary of the job
 branding:
   icon: file-text
   color: blue

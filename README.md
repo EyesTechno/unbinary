@@ -1,9 +1,9 @@
 # unbinary
 
-Readable `git diff` for Office files, databases and other files that git calls binary. [All the formats](docs/formats).
+Readable `git diff` for Office files, PDFs, databases and other files that git calls binary. [All the formats](docs/formats).
 
 ```bash
-npx github:EyesTechno/unbinary#v0.1.0 setup
+npx github:EyesTechno/unbinary#v0.2.0 setup
 ```
 
 Before:
@@ -36,7 +36,7 @@ Every file ends with its size and checksum, and Office files also list their par
 
 ## Commands
 
-All of them go after `npx github:EyesTechno/unbinary#v0.1.0`.
+All of them go after `npx github:EyesTechno/unbinary#v0.2.0`.
 
 | Command | What it does |
 | --- | --- |
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - uses: EyesTechno/unbinary@v0.1.0
+      - uses: EyesTechno/unbinary@v0.2.0
 ```
 
 The summary has up to 100 kB for each file and 900 kB in total. To compare with another commit, set `base`, and `fetch-depth: 0` in the checkout.
@@ -94,7 +94,7 @@ The summary has up to 100 kB for each file and 900 kB in total. To compare with 
 - **It does not change GitHub.** The page with the changes, and the ones of other services, still say that the file is binary.
 - It does not merge these files. In a conflict you still have to choose one.
 - The diff is to be read, not applied. To make a patch, use `git diff --no-textconv --binary` or `git format-patch`.
-- It does not read files over 100 MB, or with more than 300 MB once unpacked. These, and damaged or encrypted ones, show one line with the reason, the size and the checksum.
+- It does not read files over 100 MB, or with more than 300 MB once unpacked. These, and the ones that are damaged or need a password, show one line with the reason, the size and the checksum.
 
 ## Files you do not trust
 
@@ -104,7 +104,8 @@ It does not run macros, formulas or SQL from the files, expand XML entities, loa
 
 - [pandiff](https://github.com/davidar/pandiff) for prose: it uses Pandoc and knows many document formats.
 - [git-xl](https://github.com/xltrail/git-xl) for the VBA code in Excel files.
-- [git-unveil](https://github.com/wisher567/git-unveil) for Parquet, `.xls` and `.xlsb`. It also reads Excel and SQLite, and can comment on pull requests. It is a single program without Node.js.
+- [git-unveil](https://github.com/wisher567/git-unveil) for Parquet and `.xlsb`. It also reads `.xlsx`, `.xls` and SQLite, and can comment on pull requests. It is a single program without Node.js.
+- [diff-pdf](https://github.com/vslavik/diff-pdf) for how the pages of a PDF look.
 - [nbdime](https://github.com/jupyter/nbdime) for Jupyter notebooks. It can also merge them.
 - [sqldiff](https://www.sqlite.org/sqldiff.html) for the SQL that turns one SQLite database into another.
 - [diffoscope](https://diffoscope.org) for almost any file, in much more depth. It is slower and uses many other programs.
