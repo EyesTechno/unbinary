@@ -42,6 +42,7 @@ All of them go after `npx github:EyesTechno/unbinary`.
 | --- | --- |
 | `setup` | Turns it on for the repository in this folder, and shows what it writes |
 | `setup --only docx,xlsx` | The same, but only for files with these extensions |
+| `setup --global` | Turns it on for all your repositories |
 | `setup --dry-run` | Only shows what it would write |
 | `remove` | Turns it off and deletes all that setup wrote |
 | `status` | Says if it is on, for which files, with which Node.js, and if it needs an update |
@@ -49,6 +50,8 @@ All of them go after `npx github:EyesTechno/unbinary`.
 | `compare <old> <new>` | Shows the diff of two files, which do not have to be in a repository. `--word-diff` marks just the words |
 
 Setup only writes inside `.git`: a copy of the program, two settings in `config` and the list of files in `info/attributes`. It is not part of the commits, so each person sets up their own copy. To update, run it again, with the same `--only` if you used it.
+
+`setup --global` writes to your own git configuration and attributes file, and copies the program to `~/.local/share/unbinary`. If a repository has rules for these files in its `.gitattributes`, such as `*.docx binary`, git follows those. There, use `setup` without `--global`. `remove --global` undoes it, and `status --global` shows it.
 
 For long paragraphs, `git diff --word-diff` marks just the words that changed. `git diff --no-textconv` skips unbinary once.
 

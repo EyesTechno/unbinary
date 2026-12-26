@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,30 +14,66 @@ const SECTION = "diff.unbinary";
 // The lines that git repeats after each "@@", here the name of the sheet, table or section.
 export const TITLE_PATTERN = "^== .*";
 
-// Found again on each run, so it still works if the repository moves, and in every worktree.
-const SETTINGS = {
-  [`${SECTION}.textconv`]: 'sh "$(git rev-parse --git-common-dir)/unbinary/bin/textconv.sh"',
-  [`${SECTION}.xfuncname`]: TITLE_PATTERN,
-};
-
 export class NotARepository extends Error {}
 
-// `git` runs in `folder`. Everything it writes is inside the .git of that repository.
+// Everything it writes is inside the .git of the repository of this folder.
 export function openRepository(folder) {
-  const git = (...args) => execFileSync("git", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git = runGitIn(folder);
   let common;
   try {
-    common = resolve(folder, git("rev-parse", "--git-common-dir").replace(/\r?\n$/, ""));
+    common = resolve(folder, git("rev-parse", "--git-common-dir"));
   } catch (error) {
     throw new NotARepository(error.code === "ENOENT" ? "Git is not installed." : "This folder is not in a git repository.");
   }
-  const program = join(common, "unbinary");
-  const attributes = join(common, "info", "attributes");
-  const config = join(common, "config");
+  return openPlace({
+    git,
+    scope: "--local",
+    program: join(common, "unbinary"),
+    attributes: join(common, "info", "attributes"),
+    config: join(common, "config"),
+    // Found again on each run, so it still works if the repository moves, and in every worktree.
+    script: '"$(git rev-parse --git-common-dir)/unbinary/bin/textconv.sh"',
+  });
+}
+
+// For all the repositories of the user.
+export function openGlobal(folder) {
+  const git = runGitIn(folder);
+  // Git knows better than Node.js where the home folder is, above all on Windows.
+  const findPath = (name, usual) => resolve(homedir(), git("config", "--global", "--type=path", "--default", usual, "--get", name));
+  let program;
+  let attributes;
+  try {
+    const { XDG_CONFIG_HOME, XDG_DATA_HOME } = process.env;
+    program = join(findPath("unbinary.none", XDG_DATA_HOME || "~/.local/share"), "unbinary");
+    attributes = findPath("core.attributesFile", `${XDG_CONFIG_HOME || "~/.config"}/git/attributes`);
+  } catch (error) {
+    throw error.code === "ENOENT" ? new NotARepository("Git is not installed.") : error;
+  }
+  const path = join(program, "bin", "textconv.sh").replaceAll("\\", "/");
+  return openPlace({
+    git,
+    scope: "--global",
+    program,
+    attributes,
+    config: "git config --global",
+    script: `'${path.replaceAll("'", "'\\''")}'`,
+  });
+}
+
+const runGitIn = (folder) => (...args) =>
+  execFileSync("git", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).replace(/\r?\n$/, "");
+
+// Where setup writes: the copy of the program, the settings and the list of files.
+function openPlace({ git, scope, program, attributes, config, script }) {
+  const settings = {
+    [`${SECTION}.textconv`]: `sh ${script}`,
+    [`${SECTION}.xfuncname`]: TITLE_PATTERN,
+  };
 
   const isSetUp = () => {
     try {
-      git("config", "--local", "--get-regexp", "^diff\\.unbinary\\.");
+      git("config", scope, "--get-regexp", "^diff\\.unbinary\\.");
       return true;
     } catch {
       return false;
@@ -46,9 +83,9 @@ export function openRepository(folder) {
   return {
     // What setup writes, to show it.
     describe(extensions, only) {
-      const settings = Object.entries(SETTINGS).map(([name, value]) => `  ${name} = ${value}`);
+      const values = Object.entries(settings).map(([name, value]) => `  ${name} = ${value}`);
       const lines = attributeLines(extensions, only).map((line) => `  ${line}`);
-      return [`${program}`, "  a copy of this program", config, ...settings, attributes, ...lines];
+      return [`${program}`, "  a copy of this program", config, ...values, attributes, ...lines];
     },
 
     // The attributes go last, because they are what makes git use the rest.
@@ -57,7 +94,7 @@ export function openRepository(folder) {
       rmSync(program, { recursive: true, force: true });
       for (const name of COPIED) cpSync(join(PROGRAM, name), join(program, name), { recursive: true });
       writeFileSync(join(program, "bin", "node-path"), `${process.execPath.replaceAll("\\", "/")}\n`);
-      for (const [name, value] of Object.entries(SETTINGS)) git("config", "--local", "--replace-all", name, value);
+      for (const [name, value] of Object.entries(settings)) git("config", scope, "--replace-all", name, value);
 
       const separator = before && !before.endsWith("\n") ? "\n" : "";
       mkdirSync(dirname(attributes), { recursive: true });
@@ -84,14 +121,12 @@ export function openRepository(folder) {
       if (!found && !wasSetUp && !existsSync(program)) return false;
       if (found && before + after === "") rmSync(attributes);
       else if (found) writeFileSync(attributes, before + after);
-      if (wasSetUp) git("config", "--local", "--remove-section", SECTION);
+      if (wasSetUp) git("config", scope, "--remove-section", SECTION);
       rmSync(program, { recursive: true, force: true });
       return true;
     },
 
     program,
-    config,
-    attributes,
   };
 }
 

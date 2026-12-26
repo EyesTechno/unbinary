@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { compare } from "./compare.js";
 import { convert } from "./convert.js";
 import { loadFormats } from "./formats.js";
-import { NotARepository, openRepository } from "./repository.js";
+import { NotARepository, openGlobal, openRepository } from "./repository.js";
 
 const HELP = `Readable git diff for Word, Excel, SQLite and property list files.
 
@@ -15,6 +15,7 @@ const HELP = `Readable git diff for Word, Excel, SQLite and property list files.
   unbinary compare <old> <new>   Show the diff of two files, in a repository or not
 
 Options:
+  --global           With setup, remove and status: for all your repositories
   --only docx,xlsx   With setup, only for files with these extensions
   --dry-run          With setup, only show what it would write
   --word-diff        With compare, mark just the words that changed
@@ -23,9 +24,9 @@ Options:
 
 // How many files each command takes, and its options.
 const COMMANDS = {
-  setup: { files: 0, options: ["dry-run", "only"] },
-  remove: { files: 0, options: [] },
-  status: { files: 0, options: [] },
+  setup: { files: 0, options: ["dry-run", "global", "only"] },
+  remove: { files: 0, options: ["global"] },
+  status: { files: 0, options: ["global"] },
   show: { files: 1, options: [] },
   compare: { files: 2, options: ["word-diff"] },
   // The one that git runs.
@@ -43,6 +44,7 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
       allowPositionals: true,
       options: {
         "dry-run": { type: "boolean" },
+        global: { type: "boolean" },
         only: { type: "string" },
         "word-diff": { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -66,8 +68,8 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
 
   try {
     if (command === "setup") return await setUp(folder, values, stdout);
-    if (command === "remove") return remove(folder, stdout);
-    if (command === "status") return showStatus(folder, stdout);
+    if (command === "remove") return remove(folder, values, stdout);
+    if (command === "status") return showStatus(folder, values, stdout);
     if (command === "compare") return (await compare(files, { wordDiff: values["word-diff"] }, stdout)) ? 1 : 0;
     const { text, problem } = await convert(files[0]);
     if (command === "textconv") {
@@ -82,17 +84,22 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
   }
 }
 
-async function setUp(folder, { "dry-run": dryRun, only }, stdout) {
+async function setUp(folder, { "dry-run": dryRun, global, only }, stdout) {
   const all = (await loadFormats()).flatMap((format) => format.extensions);
   const extensions = only === undefined ? all : chooseExtensions(only, all);
   const isPartial = only !== undefined;
-  const repository = openRepository(folder);
-  if (!dryRun) repository.setUp(extensions, isPartial);
-  const lines = repository.describe(extensions, isPartial);
+  const place = global ? openGlobal(folder) : openRepository(folder);
+  if (!dryRun) place.setUp(extensions, isPartial);
+  const lines = place.describe(extensions, isPartial);
   stdout.write(`${dryRun ? "It would write" : "Written"}:\n\n${lines.join("\n")}\n\n`);
-  if (!dryRun) stdout.write('git diff now reads these files in this repository.\nTo undo it, use "remove" in place of "setup".\n');
+  if (!dryRun) {
+    stdout.write(`git diff now reads these files in ${nameOf(global)}.\n`);
+    stdout.write(`To undo it, use "remove${global ? " --global" : ""}" in place of "setup".\n`);
+  }
   return 0;
 }
+
+const nameOf = (global) => (global ? "all your repositories" : "this repository");
 
 class WrongUse extends Error {}
 
@@ -110,18 +117,24 @@ function chooseExtensions(list, all) {
   return all.filter((name) => chosen.includes(name));
 }
 
-function remove(folder, stdout) {
-  const repository = openRepository(folder);
-  const removed = repository.remove();
+function remove(folder, { global }, stdout) {
+  const removed = (global ? openGlobal(folder) : openRepository(folder)).remove();
   stdout.write(removed ? "Removed. git diff is as it was before.\n" : "There was nothing to remove.\n");
   return 0;
 }
 
-function showStatus(folder, stdout) {
-  const repository = openRepository(folder);
-  const status = repository.status();
+function showStatus(folder, values, stdout) {
+  let { global } = values;
+  let place = global ? openGlobal(folder) : openRepository(folder);
+  let status = place.status();
+  if (!status && !global) {
+    global = true;
+    place = openGlobal(folder);
+    status = place.status();
+  }
   if (!status) {
-    stdout.write('It is off in this repository. To turn it on, use "setup".\n');
+    const setup = values.global ? "setup --global" : "setup";
+    stdout.write(`It is off in ${nameOf(values.global)}. To turn it on, use "${setup}".\n`);
     return 1;
   }
   const { extensions, only, node, isCurrent } = status;
@@ -132,11 +145,11 @@ function showStatus(folder, stdout) {
     ? `${node} ${version}`
     : `${node || "the one of setup"} is not there. ${other ? `It uses "node" instead, ${other}` : "There is no other"}`;
   const works = isSupported(version ?? other);
-  const setup = only ? `setup --only ${extensions.join(",")}` : "setup";
+  const setup = `setup${global ? " --global" : ""}${only ? ` --only ${extensions.join(",")}` : ""}`;
   stdout.write(
     [
-      `It is on in this repository, for ${extensions.map((extension) => `*.${extension}`).join(" ")}`,
-      `Program: ${repository.program}, ${isCurrent ? "the same as this one" : "not the same version as this one"}`,
+      `It is on in ${nameOf(global)}, for ${extensions.map((extension) => `*.${extension}`).join(" ")}`,
+      `Program: ${place.program}, ${isCurrent ? "the same as this one" : "not the same version as this one"}`,
       `Node.js: ${nodeLine}${works ? "" : ". It needs 22.13 or later"}`,
       ...(isCurrent && works ? [] : [`To update it, use "${setup}" again.`]),
       "",
