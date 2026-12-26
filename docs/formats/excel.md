@@ -17,7 +17,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 - Formulas, with the last value that Excel saved after `->`.
 - Dates and times instead of the numbers that Excel stores.
 - Text in quotes if it looks like something else, such as `"12"`.
-- Comments, names, and which sheets are hidden, charts or have macros of Excel 4.
+- Comments with their replies, notes, names, and which sheets are hidden, charts or have macros of Excel 4.
 - Formats after the rows of each sheet, with the cells that have them, merged cells, and hidden rows and columns. The format of the cells that have nothing special is at the end:
 
   ```diff

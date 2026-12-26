@@ -16,6 +16,8 @@ from openpyxl.worksheet._reader import WorksheetReader
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 from properties import zip_parts
 
+THREADS = "{http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments}"
+
 warnings.filterwarnings("ignore")
 # openpyxl drops what merged cells hide, but it is in the file.
 WorksheetReader.bind_merged_cells = lambda self: setattr(self.ws, "merged", self.parser.merged_cells and self.parser.merged_cells.mergeCell)
@@ -88,9 +90,27 @@ def sheet_lines(path, sheet, values):
     yield from other_lines(sheet)
     yield from setting_lines(path, sheet)
     yield from rule_lines(path, sheet)
+    threads = list(read_threads(path, sheet))
+    cells = {cell for cell, _, _ in threads}
     comments = [cell for row in sheet.iter_rows() for cell in row if cell.comment]
     for cell in comments:
-        yield f"[comment {cell.coordinate}] {cell.comment.author or ''}: {cell.comment.text}"
+        author = cell.comment.author or ""
+        if not (author.startswith("tc=") and cell.coordinate in cells):
+            yield f"[comment {cell.coordinate}] {author}: {cell.comment.text}"
+    for cell, author, text in threads:
+        yield f"[comment {cell}] {author}: {text}"
+
+
+def read_threads(path, sheet):
+    """From the XML, because openpyxl only reads the copy of the comments with replies for old versions."""
+    parts = [rel.Target.lstrip("/") for rel in sheet._rels if rel.Type.endswith("/threadedComment")]
+    if not parts:
+        return
+    people = {item.get("id"): item.get("displayName") for item in workbook_xml(path, "persons/person.xml").iter(f"{THREADS}person")}
+    with zipfile.ZipFile(path) as file:
+        for part in parts:
+            for item in ElementTree.fromstring(file.read(part)).iter(f"{THREADS}threadedComment"):
+                yield item.get("ref"), people.get(item.get("personId"), ""), item.findtext(f"{THREADS}text", "")
 
 
 def show_cell(formula, cell):
