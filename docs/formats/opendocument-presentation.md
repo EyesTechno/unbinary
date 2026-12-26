@@ -1,0 +1,52 @@
+# OpenDocument presentation and drawing
+
+For `.odp`, `.otp`, `.odg` and `.otg` files, from LibreOffice and others. From version 0.2.0.
+
+```diff
+ == Slide: Results of 2024
+ - Sales by region
+-  - North: 120
++  - North: 125
+ [Pictures/10000201000002930000010C41725253.png]
++[notes] Say that the south is late.
+```
+
+## What it shows
+
+- Each slide in the order of the presentation, with its title and if it is hidden. It has no numbers, so a new slide does not change the ones after it.
+- Each page of a drawing, with its name if someone gave it one, and the text of its shapes and lines.
+- One line for each paragraph, with `-` for lists, and one for each table row.
+- Links in the text, and the names of images and embedded files.
+- The footer, notes and comments of each slide.
+- `[slide number]`, `[date]` and `[time]` for the ones that LibreOffice fills in on its own. A text box with nothing else is left out.
+- Title, author, keywords and the rest of the properties of the document, with the ones that its author added.
+- Every part of the file with its size and checksum. If only a color or a position changes, `content.xml` is what you see.
+
+## What it does not show
+
+- Shapes without text, fonts, colors, positions, animations and transitions. You only see that a part changed, not how.
+- Text of the master slides, of charts and of formulas, and the alternative text of images.
+- What happens with a click on a shape, and the date that is the same in all the slides.
+- The properties that change on every save: dates, the last user, and counts of words or versions.
+- Files with a password: only the list of parts. `.fodp` and `.fodg` files are text already, so git compares them on its own.
+
+The text is in the order of the file, which is from the back of the slide to the front. It can be different from the order on the screen.
+
+LibreOffice writes `meta.xml`, `settings.xml` and the thumbnail again on every save, so their checksums change even if you only save the file.
+
+## How it was checked
+
+Compared line by line with odfpy 1.4.1, on the 363 presentations and 69 drawings in the tests of [LibreOffice](https://github.com/LibreOffice/core/tree/65046a9e87ae00dcb603f5cec3d496456166e172), [ODF Toolkit](https://github.com/tdf/odftoolkit/tree/9fb07960d9a841cdb7a440d9f02f3da315f800a6) and [Apache Tika](https://github.com/apache/tika/tree/67c71c1e8724d951ff2190a8f5e9940fcb825a0b), which include damaged files on purpose:
+
+| Result | Files |
+| --- | --- |
+| Equal | 415 |
+| Different | 0 |
+| Only odfpy could read it | 0 |
+| Only unbinary could read it | 15 |
+| Neither could | 2 |
+
+- odfpy gives the elements of the file. The script decides on its own how to show them, with the same rules as for [text](opendocument-text.md).
+- Of the 15, 3 are empty files, 5 have a DOCTYPE in their manifest, which odfpy refuses, and the others lack a part or have another small fault. Those have not been compared.
+
+To repeat it, see [verify](../../verify/README.md).
