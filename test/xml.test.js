@@ -34,6 +34,8 @@ test("names elements by their namespace, not by the prefix of the file", () => {
 test("reads UTF-16 and other encodings", () => {
   assert.equal(readXmlTree(Buffer.from("\ufeff<a>ñ</a>", "utf16le")).children[0], "ñ");
   assert.equal(readXmlTree(Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?><a>ñ</a>', "latin1")).children[0], "ñ");
+  const quotes = Buffer.from('<?xml version="1.0" encoding="windows-1252"?><a>\x93\x80\x94</a>', "latin1");
+  assert.equal(readXmlTree(quotes).children[0], "“€”");
 });
 
 test("does not accept a DOCTYPE or unknown entities", () => {

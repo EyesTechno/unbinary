@@ -1,3 +1,4 @@
+import { Decoder } from "./encoding.js";
 import { LIMITS, Unreadable } from "./limits.js";
 
 const NAME = /[^\s/>]+/y;
@@ -113,7 +114,7 @@ function decode(bytes) {
   }
   let text;
   try {
-    text = new TextDecoder(encoding).decode(bytes);
+    text = new Decoder(encoding).decode(bytes);
   } catch {
     throw new Unreadable("its XML has an unknown encoding");
   }

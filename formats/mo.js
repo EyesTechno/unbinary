@@ -1,3 +1,4 @@
+import { Decoder } from "../src/encoding.js";
 import { Unreadable } from "../src/limits.js";
 
 const MAGIC = 0x950412de;
@@ -84,9 +85,9 @@ function readMessages(bytes) {
 
 function decoderFor(name) {
   try {
-    return new TextDecoder(name, { ignoreBOM: true });
+    return new Decoder(name, { ignoreBOM: true });
   } catch {
-    return new TextDecoder("latin1");
+    return new Decoder("latin1");
   }
 }
 
