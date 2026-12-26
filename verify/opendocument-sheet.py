@@ -52,7 +52,9 @@ def name_lines(node, sheet):
 
 
 def sheet_lines(sheet):
-    empty, number, comments = 0, 1, []
+    empty, number, comments, merged = 0, 1, [], []
+    hidden = hidden_ranges(items(sheet, "table:table-column"), "columns", get_column_letter)
+    hidden += hidden_ranges(items(sheet, "table:table-row"), "rows", str)
     for row in items(sheet, "table:table-row"):
         cells, column = [], 1
         for cell in items(row, "table:table-cell", "table:covered-table-cell"):
@@ -65,6 +67,10 @@ def sheet_lines(sheet):
                 author = "".join(node.data for node in author.childNodes) if author else ""
                 text = "\n".join(Text().blocks(comment)).lstrip()
                 comments.append(f"[comment {get_column_letter(column)}{number}] {author}: {common.without_author(text, author)}")
+            wide, high = (int(attribute(cell, TABLENS, f"number-{what}-spanned", 1)) for what in ("columns", "rows"))
+            if wide > 1 or high > 1:
+                end = f"{get_column_letter(column + wide - 1)}{number + high - 1}"
+                merged.append(f"{get_column_letter(column)}{number}:{end}")
             column += int(attribute(cell, TABLENS, "number-columns-repeated", 1))
         total = int(attribute(row, TABLENS, "number-rows-repeated", 1))
         number += total
@@ -76,7 +82,25 @@ def sheet_lines(sheet):
         empty = 0
         count, note = times(row, "rows")
         yield from [" | ".join(cells) + note] * count
+    if merged:
+        yield f"[merged] {' '.join(merged)}"
+    if hidden:
+        more = f" and {len(hidden) - 50} more" if len(hidden) > 50 else ""
+        yield f"[hidden] {' '.join(hidden[:50])}{more}"
     yield from comments
+
+
+def hidden_ranges(found, what, show):
+    ranges, start = [], 1
+    for item in found:
+        end = start + int(attribute(item, TABLENS, f"number-{what}-repeated", 1))
+        if attribute(item, TABLENS, "visibility") in ("collapse", "filter"):
+            if ranges and ranges[-1][1] == start:
+                ranges[-1][1] = end
+            else:
+                ranges.append([start, end])
+        start = end
+    return [f"{show(first)}:{show(last - 1)}" for first, last in ranges]
 
 
 def show_cell(cell):
