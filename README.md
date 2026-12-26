@@ -28,7 +28,7 @@ $ git diff
 +word/document.xml 1760 bytes 89459477ea7d0a16
 ```
 
-It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, macOS and Windows. With Git LFS, it reads the versions that are already on your computer and never downloads others. It needs Node.js 22.13 or later and git.
+It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, macOS and Windows. With Git LFS, it reads the versions that are already on your computer and never downloads others: see [below](#git-lfs). It needs Node.js 22.13 or later and git.
 
 [docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program.
 
@@ -54,6 +54,19 @@ Setup only writes inside `.git`: a copy of the program, two settings in `config`
 `setup --global` writes to your own git configuration and attributes file, and copies the program to `~/.local/share/unbinary`. If a repository has rules for these files in its `.gitattributes`, such as `*.docx binary`, git follows those. There, use `setup` without `--global`. The exception is `diff=astextplain`, which many repositories have and only works on Windows: `--global` makes it use unbinary on other systems. `remove --global` undoes it, and `status --global` shows it.
 
 For long paragraphs, `git diff --word-diff` marks just the words that changed. `git diff --no-textconv` skips unbinary once.
+
+### Git LFS
+
+Git LFS only downloads the version of a file that you have checked out. If the other side of a diff is not on your computer, it shows the three lines that git stores in its place, and all the text on this side looks new:
+
+```diff
+-version https://git-lfs.github.com/spec/v1
+-oid sha256:c446bfc9dc71805969166dc331403a7e40a95a4991b84e82fee1c63af5deb55d
+-size 753
++Payment is due in 14 days.
+```
+
+To compare them, get the missing one with `git lfs fetch origin <commit>`, or all of them with `git lfs fetch --all`.
 
 ## In pull requests
 

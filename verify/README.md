@@ -1,6 +1,14 @@
 # Compare with other readers
 
-Each script reads files with unbinary and with another program, and compares every line. They need Python, and the ones for Office need a package: `pip install python-docx openpyxl python-pptx odfpy`.
+Each script reads files with unbinary and with another program, and compares every line. They need Python and these packages:
+
+```bash
+pip install python-docx openpyxl python-pptx odfpy cryptography fonttools brotli pillow exifread pypng
+```
+
+Some use other programs: `mo.py` needs `msgunfmt` from gettext, `wasm.py` needs `wasm-objdump` from [wabt](https://github.com/WebAssembly/wabt), and `plist.py` and `rtf.py` only work on macOS.
+
+To compare all the files of a type:
 
 ```bash
 find ~/documents -name '*.docx' | python verify/word.py
