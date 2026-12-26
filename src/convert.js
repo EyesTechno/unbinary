@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeFile } from "./checksum.js";
+import { followPointer } from "./lfs.js";
 import { LIMITS } from "./limits.js";
 
 const CHILD = fileURLToPath(new URL("child.js", import.meta.url));
 
 // Returns { text }, or { text, problem } if the file could not be read. Then the text is one line that says why.
-export async function convert(path, limits = {}) {
+export async function convert(name, limits = {}) {
+  const path = followPointer(name);
   const folder = join(tmpdir(), `unbinary-${randomUUID()}`);
   const { text, problem } = await runChild({ path, folder, limits }, { ...LIMITS, ...limits });
   rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
