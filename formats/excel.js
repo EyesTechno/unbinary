@@ -3,6 +3,7 @@ import { decode, RULES, ruleLines, tableLines } from "../src/excel-rules.js";
 import { SETTINGS, settingLines, workbookLocks } from "../src/excel-settings.js";
 import { Styles } from "../src/excel-styles.js";
 import { findMainPart, listParts, propertyLines, readOfficeParts, readOfficeXml, relationships, section } from "../src/office.js";
+import { say } from "../src/phrase.js";
 import { columnName, columnNumber, emptyRows, quoteText, Ranges, sortRanges } from "../src/sheet.js";
 
 const WHOLE = new Set([...RULES, ...SETTINGS]);
@@ -150,7 +151,7 @@ function* sheetLines({ zip, strings, styles, date1904 }, part) {
     } else if (close === "s:row" && cells.length > 0) {
       const empty = row - lastShown - 1;
       if (empty > 0) yield emptyRows(empty);
-      else if (empty < 0) yield `(row ${row})`;
+      else if (empty < 0) yield say`(row ${row})`;
       yield cells.join(" | ");
       lastShown = row;
     } else if (open === "s:col") {
@@ -159,9 +160,9 @@ function* sheetLines({ zip, strings, styles, date1904 }, part) {
       if (isTrue(attributes.hidden)) hidden.addWhole("hidden", "column", from, to);
     } else if (open === "s:mergeCell") merged.push(attributes.ref);
   }
-  for (const [ranges, text] of formats.all()) yield `[format ${ranges}] ${text}`;
-  if (merged.length > 0) yield `[merged] ${sortRanges(merged).join(" ")}`;
-  for (const [ranges] of hidden.all()) yield `[hidden] ${ranges}`;
+  for (const [ranges, text] of formats.all()) yield say`[format ${ranges}] ${text}`;
+  if (merged.length > 0) yield say`[merged] ${sortRanges(merged).join(" ")}`;
+  for (const [ranges] of hidden.all()) yield say`[hidden] ${ranges}`;
   yield* settingLines(others, zip, part);
   yield* ruleLines(others, styles);
 
@@ -235,7 +236,7 @@ function* commentLines(zip, sheet) {
       else if (open === "s:comment") {
         comment = { cell: attributes.ref, author: authors[Number(attributes.authorId)] ?? "", content: new RichText() };
       } else if (close === "s:comment") {
-        yield `[comment ${comment.cell}] ${comment.author}: ${comment.content.text}`;
+        yield say`[comment ${comment.cell}] ${comment.author}: ${comment.content.text}`;
         comment = undefined;
       } else comment?.content.add(event);
     }

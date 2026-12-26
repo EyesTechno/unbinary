@@ -2,51 +2,52 @@ import { compare, Formatting, LARGEST_WITH_FORMATS, TOO_LARGE } from "./formatti
 import { child } from "./office.js";
 import { readTree } from "./opendocument.js";
 import { paper } from "./paper.js";
+import { isSame, list, say, word } from "./phrase.js";
 
-const onOff = (name) => [[name], (all) => (all[name] ? name : `not ${name}`)];
+const onOff = (name, on, off) => [[name], (all) => (all[name] ? on : off)];
 const PARAGRAPH = {
   table: [],
   cell: [],
   shape: [],
   style: [],
-  align: [["align"], ({ align, rtl }) => `align ${{ start: rtl ? "right" : "left", end: rtl ? "left" : "right" }[align] ?? align}`],
-  rtl: [["rtl"], ({ rtl }) => (rtl ? "right to left" : "left to right")],
-  left: [["left"], ({ left }) => `indent left ${left}`],
-  right: [["right"], ({ right }) => `indent right ${right}`],
-  first: [["first"], ({ first }) => (first.startsWith("-") ? `hanging ${first.slice(1)}` : `first line ${first}`)],
-  before: [["before"], ({ before }) => `space before ${before}`],
-  after: [["after"], ({ after }) => `space after ${after}`],
-  line: [["line"], ({ line }) => `line ${line}`],
+  align: [["align"], ({ align, rtl }) => say`align ${word({ start: rtl ? "right" : "left", end: rtl ? "left" : "right" }[align] ?? align)}`],
+  rtl: [["rtl"], ({ rtl }) => (rtl ? say`right to left` : say`left to right`)],
+  left: [["left"], ({ left }) => say`indent left ${left}`],
+  right: [["right"], ({ right }) => say`indent right ${right}`],
+  first: [["first"], ({ first }) => (first.startsWith("-") ? say`hanging ${first.slice(1)}` : say`first line ${first}`)],
+  before: [["before"], ({ before }) => say`space before ${before}`],
+  after: [["after"], ({ after }) => say`space after ${after}`],
+  line: [["line"], ({ line }) => say`line ${line}`],
   borders: [["top", "bottom", "borderLeft", "borderRight"], (all) => bordersText(all)],
-  fill: [["fill"], ({ fill }) => (fill === "none" ? "no fill" : `fill ${fill}`)],
+  fill: [["fill"], ({ fill }) => (fill === "none" ? say`no fill` : say`fill ${fill}`)],
   tabs: [["tabs"], ({ tabs }) => tabs],
-  next: [["next"], ({ next }) => `${next ? "" : "not "}keep with next`],
-  together: [["together"], ({ together }) => `${together ? "" : "not "}keep lines together`],
-  breakBefore: [["breakBefore"], ({ breakBefore }) => `${breakBefore} break before`],
-  breakAfter: [["breakAfter"], ({ breakAfter }) => `${breakAfter} break after`],
+  next: [["next"], ({ next }) => (next ? say`keep with next` : say`not keep with next`)],
+  together: [["together"], ({ together }) => (together ? say`keep lines together` : say`not keep lines together`)],
+  breakBefore: [["breakBefore"], ({ breakBefore }) => (breakBefore === "no" ? say`no break before` : say`${word(breakBefore)} break before`)],
+  breakAfter: [["breakAfter"], ({ breakAfter }) => (breakAfter === "no" ? say`no break after` : say`${word(breakAfter)} break after`)],
 };
 const TEXT = {
   character: [],
-  font: [["font"], ({ font }) => `font ${font}`],
+  font: [["font"], ({ font }) => say`font ${font}`],
   size: [["size"], ({ size }) => size],
-  bold: onOff("bold"),
-  italic: onOff("italic"),
-  underline: [["underline"], ({ underline }) => (underline === "none" ? "not underlined" : `underline ${underline}`)],
+  bold: onOff("bold", say`bold`, say`not bold`),
+  italic: onOff("italic", say`italic`, say`not italic`),
+  underline: [["underline"], ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${underline}`)],
   strike: [["strike", "strikeType"], ({ strike, strikeType }) => strikeText(strike, strikeType)],
-  script: [["script"], ({ script }) => (script === "none" ? "not superscript or subscript" : script)],
-  color: [["color"], ({ color }) => `color ${color}`],
-  highlight: [["highlight"], ({ highlight }) => (highlight === "none" ? "no highlight" : `highlight ${highlight}`)],
-  caps: [["caps"], ({ caps }) => (caps === "none" ? "not all caps" : caps)],
-  small: onOff("small caps"),
-  hidden: onOff("hidden"),
-  spacing: [["spacing"], ({ spacing }) => `letter spacing ${spacing}`],
-  scale: [["scale"], ({ scale }) => `width ${scale}`],
-  outlined: onOff("outline"),
-  shadow: onOff("shadow"),
+  script: [["script"], ({ script }) => (script === "none" ? say`not superscript or subscript` : script)],
+  color: [["color"], ({ color }) => say`color ${color}`],
+  highlight: [["highlight"], ({ highlight }) => (highlight === "none" ? say`no highlight` : say`highlight ${highlight}`)],
+  caps: [["caps"], ({ caps }) => (caps === "none" ? say`not all caps` : caps)],
+  small: onOff("small caps", say`small caps`, say`not small caps`),
+  hidden: onOff("hidden", say`hidden`, say`not hidden`),
+  spacing: [["spacing"], ({ spacing }) => say`letter spacing ${spacing}`],
+  scale: [["scale"], ({ scale }) => say`width ${scale}`],
+  outlined: onOff("outline", say`outline`, say`not outline`),
+  shadow: onOff("shadow", say`shadow`, say`not shadow`),
 };
 const DEFAULTS = {
   align: "start", rtl: false, left: "0 cm", right: "0 cm", first: "0 cm", before: "0 cm", after: "0 cm", line: "1", top: "none", bottom: "none",
-  borderLeft: "none", borderRight: "none", fill: "none", tabs: "no tabs", next: false, together: false, breakBefore: "no", breakAfter: "no",
+  borderLeft: "none", borderRight: "none", fill: "none", tabs: say`no tabs`, next: false, together: false, breakBefore: "no", breakAfter: "no",
   font: "Liberation Serif", size: "12 pt", bold: false, italic: false, underline: "none", strike: "none", strikeType: "single", script: "none",
   color: "000000", highlight: "none", caps: "none", "small caps": false, hidden: false, spacing: "0 pt", scale: "100%", outline: false, shadow: false,
 };
@@ -145,7 +146,7 @@ export class OpenDocumentFormats {
       const text = pageText(this.#layouts.get(master.attributes["style:page-layout-name"]));
       return text ? { name: nameOf(master.attributes), text } : [];
     });
-    const shown = pages.map(({ name, text }) => (pages.length === 1 ? `Page: ${text}` : `Page (${name}): ${text}`));
+    const shown = pages.map(({ name, text }) => (pages.length === 1 ? say`Page: ${text}` : say`Page (${name}): ${text}`));
     return [...shown, ...this.#found.sections().flatMap(({ lines }) => lines)];
   }
 
@@ -155,7 +156,7 @@ export class OpenDocumentFormats {
     this.#pages.add(page.attributes["draw:master-page-name"]);
     this.#shapes(page);
     const fill = fillText(this.#find("drawing-page", page.attributes["draw:style-name"]));
-    this.#found.end({ title, background: fill ? [`Background: ${fill}`] : [] });
+    this.#found.end({ title, background: fill ? [say`Background: ${fill}`] : [] });
   }
 
   // The sections of a presentation or a drawing, as { title, lines }. `what` is "slides" or "pages".
@@ -167,7 +168,7 @@ export class OpenDocumentFormats {
       const { "fo:page-width": width, "fo:page-height": height } = sizeOf(this.#layouts.get(this.#masters.get(name)?.attributes["style:page-layout-name"]));
       if (width && height) sizes.add(`${centimeters(width)} × ${centimeters(height)} cm`);
     }
-    const size = sizes.size > 0 ? [`Size of the ${what}: ${[...sizes].join(", ")}`] : [];
+    const size = sizes.size > 0 ? [what === "slides" ? say`Size of the slides: ${list([...sizes])}` : say`Size of the pages: ${list([...sizes])}`] : [];
     return [
       { title: "Formats", lines: [...size, ...usual.lines] },
       ...pages.map(({ title: { title, background }, lines }) => ({ title, lines: [...background, ...lines] })),
@@ -204,7 +205,7 @@ export class OpenDocumentFormats {
     const text = attributes["draw:text-style-name"];
     this.#blocks({ children: [shape] }, {
       shape: { styles, text: text === undefined ? [] : this.#find("paragraph", text) },
-      group: { title: "titles", outline: "the text of slides", subtitle: "the text of slides" }[attributes["presentation:class"]] ?? "text boxes",
+      group: { title: say`titles`, outline: say`the text of slides`, subtitle: say`the text of slides` }[attributes["presentation:class"]] ?? say`text boxes`,
     });
   }
 
@@ -265,19 +266,19 @@ export class OpenDocumentFormats {
 
     const { own, says } = compare(PARAGRAPH, base.named.paragraph, base.all.paragraph, base.all.paragraph);
     const name = base.style?.title ?? "Standard";
-    if (context.cell && context.cell !== "none") own.cell = `cell fill ${context.cell}`;
+    if (context.cell && context.cell !== "none") own.cell = say`cell fill ${context.cell}`;
     if (context.shape) {
       const { styles } = context.shape;
       const fill = fillText(styles);
-      if (fill && fill !== fillText(styles.filter(({ isNamed }) => isNamed))) own.shape = `shape ${fill}`;
+      if (fill && !isSame(fill, fillText(styles.filter(({ isNamed }) => isNamed)))) own.shape = say`shape ${fill}`;
     } else {
-      if (!NORMAL.test(name)) own.style = `style ${name}`;
-      says.style = `style ${name}`;
+      if (!NORMAL.test(name)) own.style = say`style ${name}`;
+      says.style = say`style ${name}`;
     }
     const isAutomatic = context.shape || AUTOMATIC.test(name) || element.name === "text:h";
     const group = context.group ?? name;
     this.#found.add({
-      group: context.isTable ? `${context.group ? "tables" : `${name} (tables)`}` : group,
+      group: !context.isTable ? group : context.group ? say`tables` : say`${name} (tables)`,
       own,
       style: (key) => says[key],
       skip: isAutomatic ? new Set(["style"]) : undefined,
@@ -324,7 +325,7 @@ export class OpenDocumentFormats {
 
   #format({ named, all, character }, script) {
     const { own, says } = compare(TEXT, named.text[script], all.text[script], all.text[script]);
-    if (character) own.character = `style ${character}`;
+    if (character) own.character = say`style ${character}`;
     const content = JSON.stringify([own, says]);
     if (!this.#formats.has(content)) this.#formats.set(content, { own, style: (key) => says[key] });
     return this.#formats.get(content);
@@ -397,17 +398,17 @@ const color = (text) => (text === "transparent" ? "none" : text.replace(/^#/, ""
 // "0.06pt solid #000000", which can also be in centimeters.
 function border(text) {
   if (text === "none" || text === "hidden") return "none";
-  return text.trim().split(/\s+/).map((part) => (part.startsWith("#") ? color(part) : points(part))).join(" ");
+  return list(text.trim().split(/\s+/).map((part) => (part.startsWith("#") ? color(part) : /^[a-z]+$/.test(part) ? word(part) : points(part))), " ");
 }
 
 function bordersText({ top, bottom, borderLeft: left, borderRight: right }) {
   const sides = Object.entries({ top, bottom, left, right }).filter(([, text]) => text !== "none");
-  if (sides.length === 0) return "no border";
-  if (sides.length === 4 && sides.every(([, text]) => text === top)) return `border ${top}`;
-  return sides.map(([side, text]) => `border ${side} ${text}`).join(", ");
+  if (sides.length === 0) return say`no border`;
+  if (sides.length === 4 && sides.every(([, text]) => isSame(text, top))) return say`border ${top}`;
+  return list(sides.map(([side, text]) => say`border ${word(side)} ${text}`));
 }
 
-const strikeText = (strike, type) => (strike === "none" ? "not strikethrough" : type === "double" ? "double strikethrough" : "strikethrough");
+const strikeText = (strike, type) => (strike === "none" ? say`not strikethrough` : type === "double" ? say`double strikethrough` : say`strikethrough`);
 
 function readCell(properties) {
   const fill = properties?.attributes["fo:background-color"];
@@ -422,7 +423,7 @@ function readShape(properties) {
 // What a shape or a slide has behind its text. Programs also write the color if they do not use it.
 function fillText(styles) {
   const { kind = "none", color: fill = "729FCF" } = Object.assign({}, ...styles.map(({ shape }) => shape));
-  return { none: undefined, solid: `fill ${fill}`, bitmap: "fill image" }[kind] ?? (kind === "none" ? undefined : `fill ${kind}`);
+  return { none: undefined, solid: say`fill ${fill}`, bitmap: say`fill image` }[kind] ?? (kind === "none" ? undefined : say`fill ${word(kind)}`);
 }
 
 function readParagraph(element) {
@@ -440,9 +441,9 @@ function readParagraph(element) {
     set(name, `fo:margin-${side}`, length);
   }
   set("first", "fo:text-indent", length);
-  set("line", "fo:line-height", (value) => (value === "normal" ? "1" : value.endsWith("%") ? `${round(Number.parseFloat(value) / 100, 2)}` : `exactly ${length(value)}`));
-  set("line", "style:line-height-at-least", (value) => `at least ${length(value)}`);
-  set("line", "style:line-spacing", (value) => `spacing ${length(value)}`);
+  set("line", "fo:line-height", (value) => (value === "normal" ? "1" : value.endsWith("%") ? `${round(Number.parseFloat(value) / 100, 2)}` : say`exactly ${length(value)}`));
+  set("line", "style:line-height-at-least", (value) => say`at least ${length(value)}`);
+  set("line", "style:line-spacing", (value) => say`spacing ${length(value)}`);
   for (const [name, side] of [["top", "top"], ["bottom", "bottom"], ["borderLeft", "left"], ["borderRight", "right"]]) {
     set(name, "fo:border", border);
     set(name, `fo:border-${side}`, border);
@@ -456,9 +457,9 @@ function readParagraph(element) {
   if (tabs) {
     const texts = tabs.map((tab) => {
       const { "style:type": type = "left", "style:position": at = "" } = tab.attributes;
-      return `${type === "left" ? "" : `${type} `}tab at ${length(at)}`;
+      return type === "left" ? say`tab at ${length(at)}` : say`${word(type)} tab at ${length(at)}`;
     });
-    facts.tabs = texts.join(", ") || "no tabs";
+    facts.tabs = list(texts) || say`no tabs`;
   }
   return facts;
 }
@@ -480,20 +481,20 @@ function readText(element, fonts, ending) {
   const { "style:text-underline-type": type, "style:text-underline-width": width } = attributes;
   set("underline", "style:text-underline-style", (value) => {
     if (value === "none") return value;
-    const line = [width === "bold" ? "thick" : "", type === "double" ? "double" : "", value === "solid" ? "" : value].filter(Boolean).join(" ");
-    return line || "single";
+    const kinds = [width === "bold" ? "thick" : "", type === "double" ? "double" : "", value === "solid" ? "" : value].filter(Boolean);
+    return list(kinds.map(word), " ") || word("single");
   });
   set("strike", "style:text-line-through-style", (value) => (value === "none" ? "none" : "line"));
   set("strikeType", "style:text-line-through-type", (value) => (value === "double" ? "double" : "single"));
   set("script", "style:text-position", (value) => {
     const height = Number.parseFloat(value);
-    return value.startsWith("super") || height > 0 ? "superscript" : value.startsWith("sub") || height < 0 ? "subscript" : "none";
+    return value.startsWith("super") || height > 0 ? say`superscript` : value.startsWith("sub") || height < 0 ? say`subscript` : "none";
   });
   set("color", "fo:color", color);
   // Black, unless the background is dark.
   if (attributes["style:use-window-font-color"] === "true") facts.color = "000000";
   set("highlight", "fo:background-color", color);
-  set("caps", "fo:text-transform", (value) => ({ uppercase: "all caps", capitalize: "capitalized" })[value] ?? value);
+  set("caps", "fo:text-transform", (value) => (value === "none" ? value : ({ uppercase: say`all caps`, capitalize: say`capitalized` }[value] ?? word(value))));
   set("small caps", "fo:font-variant", (value) => value === "small-caps");
   set("hidden", "text:display", (value) => value === "none");
   set("spacing", "fo:letter-spacing", (value) => (value === "normal" ? "0 pt" : points(value)));
@@ -525,14 +526,14 @@ function pageText(layout) {
   const { "fo:page-width": width, "fo:page-height": height, "fo:margin": all = "0cm", "fo:background-color": back, "style:first-page-number": first } = attributes;
   if (width && height) texts.push(paper(centimeters(width), centimeters(height)));
   const sides = ["top", "bottom", "left", "right"].map((side) => [side, centimeters(attributes[`fo:margin-${side}`] ?? all)]);
-  const isSame = sides.every(([, size]) => size === sides[0][1]);
-  texts.push(isSame ? `margins ${sides[0][1]} cm` : `margins ${sides.map(([side, size]) => `${side} ${size} cm`).join(", ")}`);
+  const isEqual = sides.every(([, size]) => size === sides[0][1]);
+  texts.push(isEqual ? say`margins ${sides[0][1]} cm` : say`margins ${list(sides.map(([side, size]) => say`${word(side)} ${size} cm`))}`);
   const columns = Number(child(properties, "style:columns")?.attributes["fo:column-count"]);
-  if (columns > 1) texts.push(`${columns} columns`);
-  if (Number(first) > 0) texts.push(`numbers from ${first}`);
-  if (back && back !== "transparent") texts.push(`fill ${color(back)}`);
+  if (columns > 1) texts.push(say`${columns} columns`);
+  if (Number(first) > 0) texts.push(say`numbers from ${first}`);
+  if (back && back !== "transparent") texts.push(say`fill ${color(back)}`);
   const border = readParagraph(properties);
   const frame = bordersText({ top: "none", bottom: "none", borderLeft: "none", borderRight: "none", ...border });
-  if (frame !== "no border") texts.push(frame);
-  return texts.join(", ");
+  if (!isSame(frame, "no border")) texts.push(frame);
+  return list(texts);
 }

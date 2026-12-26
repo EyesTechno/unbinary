@@ -12,7 +12,7 @@ const MOST_ROWS = 20_000;
 let comparison;
 
 const actions = {
-  async compare({ files }, tell) {
+  async compare({ files, phrases }, tell) {
     comparison = undefined;
     const contents = [];
     for (const file of files) {
@@ -34,7 +34,7 @@ const actions = {
     }
     if (sides.some(({ problem }) => problem)) return { kind: "unreadable", problems: sides.map(({ problem }) => problem) };
     tell({ step: "compare" });
-    comparison = new Comparison(...sides);
+    comparison = new Comparison(...sides, phrases);
     return { kind: "compared", ...comparison.summary(), hasNumbers: comparison.hasNumbers, parts: comparison.parts, looks: comparison.looks, tracked: comparison.tracked, ...comparison.next(ROWS) };
   },
   more: () => comparison.next(ROWS),

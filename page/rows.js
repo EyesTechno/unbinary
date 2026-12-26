@@ -1,14 +1,14 @@
 // The lines of the result.
 import { escapeUnsafe } from "../src/escape.js";
 import { make } from "./elements.js";
-import { t, translateLabel, translateTitle } from "./i18n.js";
+import { t, translateTitle } from "./i18n.js";
 
 // If one of these changes, nobody could see what is different.
 const showCodes = (text) => text.replace(/[\u00a0\u00ad\u200b-\u200f\u2060]/g, (letter) => `\\u{${letter.charCodeAt(0).toString(16)}}`);
 const hidden = (textContent) => make("span", { className: "hidden", textContent });
 const asWord = (isUp) => (isUp ? "up" : "down");
 
-export function makeRow({ kind, number, count, isUp, mark, pieces = [], hidden: rest, isTracked, isPlain }) {
+export function makeRow({ kind, number, count, isUp, mark, pieces = [], hidden: rest, isTracked }) {
   if (kind === "arrived") return make("div", { className: `row place ${asWord(isUp)}`, textContent: t.arrived(isUp) });
   if (kind === "left") {
     return make("div", { className: `row place ${asWord(isUp)}` }, `${t.left(count, isUp)}: `, make("q", { dir: "auto", textContent: escapeUnsafe(pieces.map(([text]) => text).join("")) }));
@@ -32,7 +32,7 @@ export function makeRow({ kind, number, count, isUp, mark, pieces = [], hidden: 
     else row.style.setProperty("--depth", mark.depth + 1);
     const sign = mark.isChanged ? `${mark.heading ? t.heading(mark.heading) : t.item}: ` : mark.heading ? "" : "• ";
     if (sign) row.append(mark.isChanged ? make(kind === "removed" ? "del" : "ins", { textContent: sign }) : sign);
-  } else if (pieces.length > 0 && !isPlain) pieces = [[translateLabel(pieces[0][0]), pieces[0][1]], ...pieces.slice(1)];
+  }
   const tracked = isTracked ? trackedParts(pieces) : undefined;
   for (const [text, isChanged, change] of tracked ?? pieces) {
     const shown = isChanged ? make(kind === "removed" ? "del" : "ins", { textContent: showCodes(escapeUnsafe(text)) }) : escapeUnsafe(text);

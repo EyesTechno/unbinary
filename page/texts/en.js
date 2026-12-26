@@ -96,7 +96,8 @@ export default {
   hasTracked: ([before, after]) => `${before && after ? "Both versions have" : before ? "The old version has" : "The new version has"} tracked changes. What they add is underlined and what they delete is crossed out.`,
   heading: (level) => `Heading ${level}`,
   item: "List",
-  labels: [[/^\[merged\]/, "[merged cells]"]],
+  // The phrases that the page says in another way than the command line, as in es-phrases.js.
+  phrases: { "[merged] {1}": "[merged cells] {1}" },
 
   // In front of the reason, which is the one of the command line if it is not below.
   unreadable: (name, reason) => `${name} could not be read: ${reason}.`,

@@ -1,5 +1,6 @@
 import { child, listParts, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readParts, repeated, tableItems } from "../src/opendocument.js";
+import { say } from "../src/phrase.js";
 import { columnName, emptyRows, quoteText } from "../src/sheet.js";
 
 const NAMES = new Set(["table:named-range", "table:named-expression"]);
@@ -93,7 +94,7 @@ class Sheet {
     const author = child(comment, "dc:creator")?.children.join("") ?? "";
     // One line, like the comments of Excel.
     const text = [...this.#reader.blocks(comment)].join("\n");
-    this.comments.push(...withLabel(`[comment ${cell}] ${author}: `, [text]));
+    this.comments.push(...withLabel(say`[comment ${cell}] ${author}: `, [text]));
   }
 
   #showCell(cell) {

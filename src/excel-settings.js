@@ -1,5 +1,6 @@
 import { quoted } from "./excel-rules.js";
 import { child, relationships } from "./office.js";
+import { list, say } from "./phrase.js";
 import { sortRanges } from "./sheet.js";
 
 // The parts of a sheet with where its links go, what does not move and what is locked.
@@ -7,28 +8,36 @@ export const SETTINGS = new Set(["s:sheetViews", "s:sheetProtection", "s:protect
 
 // What people can still do in a protected sheet, and if they can when the file does not say it.
 const PERMISSIONS = {
-  selectLockedCells: ["select locked cells", true],
-  selectUnlockedCells: ["select unlocked cells", true],
-  formatCells: ["format cells", false],
-  formatColumns: ["format columns", false],
-  formatRows: ["format rows", false],
-  insertColumns: ["insert columns", false],
-  insertRows: ["insert rows", false],
-  insertHyperlinks: ["insert links", false],
-  deleteColumns: ["delete columns", false],
-  deleteRows: ["delete rows", false],
-  sort: ["sort", false],
-  autoFilter: ["filter", false],
-  pivotTables: ["use pivot tables", false],
-  objects: ["edit objects", true],
-  scenarios: ["edit scenarios", true],
+  selectLockedCells: [say`select locked cells`, true],
+  selectUnlockedCells: [say`select unlocked cells`, true],
+  formatCells: [say`format cells`, false],
+  formatColumns: [say`format columns`, false],
+  formatRows: [say`format rows`, false],
+  insertColumns: [say`insert columns`, false],
+  insertRows: [say`insert rows`, false],
+  insertHyperlinks: [say`insert links`, false],
+  deleteColumns: [say`delete columns`, false],
+  deleteRows: [say`delete rows`, false],
+  sort: [say`sort`, false],
+  autoFilter: [say`filter`, false],
+  pivotTables: [say`use pivot tables`, false],
+  objects: [say`edit objects`, true],
+  scenarios: [say`edit scenarios`, true],
 };
-const LOCKS = { lockStructure: "the list of sheets", lockWindows: "the windows", lockRevision: "the history of changes" };
+const LOCKS = { lockStructure: say`the list of sheets`, lockWindows: say`the windows`, lockRevision: say`the history of changes` };
 
 const isOn = (value) => value === "1" || value === "true";
 const hasPassword = ({ password, hashValue, workbookPassword, workbookHashValue }) =>
   Boolean(password || hashValue || workbookPassword || workbookHashValue);
-const count = (number, what) => `${number} ${what}${number === 1 ? "" : "s"}`;
+
+// `rows` and `columns` do not move, or undefined if there are none.
+export function frozenLine(rows, columns) {
+  const parts = [
+    rows && (rows === 1 ? say`${rows} row` : say`${rows} rows`),
+    columns && (columns === 1 ? say`${columns} column` : say`${columns} columns`),
+  ].filter(Boolean);
+  return parts.length > 0 ? say`[frozen] ${list(parts, say` and `)}` : undefined;
+}
 
 export function* settingLines(elements, zip, sheet) {
   const itemsOf = (name) => elements.filter((item) => item.name === name).flatMap(({ children }) => children.filter((item) => item.name));
@@ -36,9 +45,8 @@ export function* settingLines(elements, zip, sheet) {
   const { xSplit, ySplit, state } = child(itemsOf("s:sheetViews")[0], "s:pane")?.attributes ?? {};
   // The others are only split, and each half still moves.
   if (state === "frozen" || state === "frozenSplit") {
-    const [rows, columns] = [Number(ySplit) || 0, Number(xSplit) || 0];
-    const parts = [rows && count(rows, "row"), columns && count(columns, "column")];
-    if (rows || columns) yield `[frozen] ${parts.filter(Boolean).join(" and ")}`;
+    const line = frozenLine(Number(ySplit) || 0, Number(xSplit) || 0);
+    if (line) yield line;
   }
 
   for (const { name, attributes } of elements) {
@@ -46,11 +54,11 @@ export function* settingLines(elements, zip, sheet) {
     const allowed = Object.entries(PERMISSIONS)
       .filter(([key, [, normal]]) => (attributes[key] === undefined ? normal : !isOn(attributes[key])))
       .map(([, [label]]) => label);
-    yield `[protected] ${passwordNote(attributes)}, allows to ${allowed.join(", ") || "do nothing"}`;
+    yield say`[protected] ${passwordNote(attributes)}, allows to ${list(allowed) || say`do nothing`}`;
   }
   for (const { name, attributes } of itemsOf("s:protectedRanges")) {
     if (name !== "s:protectedRange") continue;
-    yield `[can edit ${sortRanges((attributes.sqref ?? "").split(/\s+/)).join(" ")}] ${attributes.name ?? "(no name)"}, ${passwordNote(attributes)}`;
+    yield say`[can edit ${sortRanges((attributes.sqref ?? "").split(/\s+/)).join(" ")}] ${attributes.name ?? say`(no name)`}, ${passwordNote(attributes)}`;
   }
 
   yield* linkLines(itemsOf("s:hyperlinks"), relationships(zip, sheet));
@@ -68,7 +76,8 @@ function linkLines(items, links) {
     // A place in this file, or in the one that it links to.
     const place = location ? (target ? `#${location}` : location) : "";
     if (!lines.has(ref)) lines.set(ref, []);
-    lines.get(ref).push(`[link ${ref}] ${target + place || "(its target is missing)"}${tooltip ? `, message ${quoted(tooltip)}` : ""}`);
+    const line = say`[link ${ref}] ${target + place || say`(its target is missing)`}`;
+    lines.get(ref).push(tooltip ? say`${line}, message ${quoted(tooltip)}` : line);
   }
   return sortRanges([...lines.keys()]).flatMap((ref) => lines.get(ref));
 }
@@ -77,8 +86,8 @@ function linkLines(items, links) {
 export function workbookLocks(attributes) {
   const locked = Object.entries(LOCKS).filter(([key]) => isOn(attributes[key]));
   if (locked.length === 0) return [];
-  return [`Locked: ${locked.map(([, label]) => label).join(", ")}, ${passwordNote(attributes)}`];
+  return [say`Locked: ${list(locked.map(([, label]) => label))}, ${passwordNote(attributes)}`];
 }
 
 // Not the password or its hash, which can be used to find it.
-const passwordNote = (attributes) => (hasPassword(attributes) ? "with a password" : "without a password");
+const passwordNote = (attributes) => (hasPassword(attributes) ? say`with a password` : say`without a password`);

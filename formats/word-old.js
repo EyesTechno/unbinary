@@ -1,10 +1,12 @@
 import { Unreadable } from "../src/limits.js";
 import { section, withLabel } from "../src/office.js";
 import { isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
+import { say } from "../src/phrase.js";
 import { changesIn, FORMAT, WordFile } from "../src/word-binary.js";
 import { OldWordFormats } from "../src/word-old-formats.js";
 
-const HEADERS = ["header of even pages", "header", "footer of even pages", "footer", "header of the first page", "footer of the first page"];
+const HEADERS = [say`header of even pages`, say`header`, say`footer of even pages`, say`footer`, say`header of the first page`, say`footer of the first page`];
+const PICTURE = "[picture]";
 const [CELL, LINE, PAGE, COLUMN] = ["\x07", "\x0b", "\x0c", "\x0e"];
 const [FIELD, RESULT, FIELD_END] = ["\x13", "\x14", "\x15"];
 
@@ -19,8 +21,8 @@ export default {
     const ole = new Ole(bytes);
     const document = new Document(new WordFile(ole));
     yield* document.story("main");
-    yield* section("Footnotes", [...document.notes("footnotes", "footnote")]);
-    yield* section("Endnotes", [...document.notes("endnotes", "endnote")]);
+    yield* section("Footnotes", [...document.notes("footnotes", (number) => say`[footnote ${number}] `)]);
+    yield* section("Endnotes", [...document.notes("endnotes", (number) => say`[endnote ${number}] `)]);
     yield* section("Comments", [...document.comments()]);
     yield* section("Headers and footers", [...document.headers()]);
     yield* section("Text boxes", [...document.boxes()]);
@@ -53,8 +55,8 @@ class Document {
     yield* this.#blocks(from, to);
   }
 
-  *notes(name, label) {
-    for (const [index, lines] of this.#parts(name)) yield* withLabel(`[${label} ${index + 1}] `, lines);
+  *notes(name, labelOf) {
+    for (const [index, lines] of this.#parts(name)) yield* withLabel(labelOf(index + 1), lines);
   }
 
   *comments() {
@@ -62,20 +64,20 @@ class Document {
     const marks = this.#file.places("commentMarks", 30);
     for (const [index, lines] of this.#parts("comments")) {
       const author = authors[marks[index]?.data.readUInt16LE(20)] ?? "";
-      yield* withLabel(`[comment ${index + 1}] ${author}: `, lines);
+      yield* withLabel(say`[comment ${index + 1}] ${author}: `, lines);
     }
   }
 
   *headers() {
     // The first six are the lines between the text and the notes.
     for (const [index, lines] of this.#parts("headers")) {
-      if (index >= 6 && lines.some((line) => line.trim())) yield* withLabel(`[${HEADERS[index % 6]}] `, lines);
+      if (index >= 6 && lines.some((line) => line.trim())) yield* withLabel(say`[${HEADERS[index % 6]}] `, lines);
     }
   }
 
   *boxes() {
     for (const [, lines] of [...this.#parts("boxes", 22), ...this.#parts("headerBoxes", 22)]) {
-      if (lines.some((line) => line.trim())) yield* withLabel("[text box] ", lines);
+      if (lines.some((line) => line.trim())) yield* withLabel(say`[text box] `, lines);
     }
   }
 
@@ -85,7 +87,7 @@ class Document {
       return this.#readFormats();
     } catch (error) {
       if (!(error instanceof RangeError || error instanceof Unreadable)) throw error;
-      return ["(not shown: they are damaged)"];
+      return [say`(not shown: they are damaged)`];
     }
   }
 
@@ -130,12 +132,12 @@ class Document {
       open.at(-1).lines.push(row);
       return [];
     };
-    for (const { text, end, style, format } of this.#paragraphs(from, to)) {
+    for (const { text, end, style, format, isPicture } of this.#paragraphs(from, to)) {
       const depth = depthOf(format);
       while (open.length > depth) yield* close();
       const lines = (this.#prefix(style, format) + text).split("\n");
       if (depth === 0) {
-        yield* lines;
+        yield* isPicture && lines[0] === text ? [say`[picture]`] : lines;
         continue;
       }
       while (open.length < depth) open.push({ cells: [], lines: [] });
@@ -153,6 +155,8 @@ class Document {
   *#paragraphs(from, to) {
     let text = "";
     let last;
+    // If there is a picture, and not a person who wrote the same.
+    let isPicture = false;
     const fields = new Fields(this.#file, from, to);
     const tracked = new Tracked();
     for (const { text: letters, at: start, format, paragraphAt } of this.#file.runs(from, to)) {
@@ -170,8 +174,9 @@ class Document {
           continue;
         }
         if (letter === "\r" || letter === CELL || (letter === PAGE && this.#sectionEnds.has(at))) {
-          yield { text: text + tracked.next(), end: letter, ...paragraphAt(index) };
+          yield { text: text + tracked.next(), end: letter, isPicture: isPicture && text === PICTURE, ...paragraphAt(index) };
           text = "";
+          isPicture = false;
           last = undefined;
           continue;
         }
@@ -183,7 +188,11 @@ class Document {
         else if (letter === "\x1f") continue;
         else if (format.has(FORMAT.symbol)) add(this.#symbol(format.get(FORMAT.symbol)));
         else if (!isSpecial) add(letter);
-        else if (letter === "\x01") add(isOn(format, FORMAT.isData) ? "" : "[picture]");
+        else if (letter === "\x01") {
+          if (isOn(format, FORMAT.isData)) continue;
+          add(PICTURE);
+          isPicture = true;
+        }
         else if (letter === "\x08") add("[drawing]");
         // The others are marks of notes, or what Word fills in, such as the date.
         else if (letter >= " ") add(letter);

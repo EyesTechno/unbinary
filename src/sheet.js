@@ -1,4 +1,5 @@
 // What the formats of spreadsheets have in common.
+import { say } from "./phrase.js";
 
 export function columnName(number) {
   let name = "";
@@ -14,7 +15,7 @@ export function columnNumber(name) {
   return number;
 }
 
-export const emptyRows = (count) => `(${count} empty ${count === 1 ? "row" : "rows"})`;
+export const emptyRows = (count) => (count === 1 ? say`(${count} empty row)` : say`(${count} empty rows)`);
 
 // Text that could be taken for something else goes in quotes.
 export function quoteText(text) {
@@ -55,15 +56,16 @@ export class Ranges {
     else this.#group(text).push({ type, from, to });
   }
 
+  // The texts can be phrases, and the ones that say the same have to be the same object.
   // The ranges of each text, and the text, in alphabetical order. The columns go first, then the rows and then the cells.
   *all() {
     this.#endRow();
-    const order = [...this.#groups].sort(([a], [b]) => (a < b ? -1 : 1));
+    const order = [...this.#groups].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1));
     for (const [text, ranges] of order) {
       const sorted = ["column", "row", undefined].flatMap((type) => ranges.filter((range) => range.type === type));
-      const shown = sorted.slice(0, MOST_RANGES).map(showRange);
-      const more = ranges.length - shown.length;
-      yield [`${shown.join(" ")}${more > 0 ? ` and ${more} more` : ""}`, text];
+      const shown = sorted.slice(0, MOST_RANGES).map(showRange).join(" ");
+      const more = ranges.length - MOST_RANGES;
+      yield [more > 0 ? say`${shown} and ${more} more` : shown, text];
     }
   }
 

@@ -1,44 +1,45 @@
 import { compare, cutByFont, Formatting, LARGEST_WITH_FORMATS, TOO_LARGE } from "./formatting.js";
 import { child, contents, readOfficeTree, relationships } from "./office.js";
+import { say, word } from "./phrase.js";
 
-const onOff = (name) => [[name], (all) => (all[name] ? name : `not ${name}`)];
+const onOff = (name, on, off) => [[name], (all) => (all[name] ? on : off)];
 const PARAGRAPH = {
   table: [],
   cell: [],
   shape: [],
-  align: [["align"], ({ align }) => `align ${align}`],
-  rtl: [["rtl"], ({ rtl }) => (rtl ? "right to left" : "left to right")],
-  bullet: [["bullet"], ({ bullet }) => (bullet === "none" ? "no bullet" : bullet)],
-  left: [["left"], ({ left }) => `indent left ${left}`],
-  right: [["right"], ({ right }) => `indent right ${right}`],
+  align: [["align"], ({ align }) => say`align ${word(align)}`],
+  rtl: [["rtl"], ({ rtl }) => (rtl ? say`right to left` : say`left to right`)],
+  bullet: [["bullet"], ({ bullet }) => (bullet === "none" ? say`no bullet` : bullet)],
+  left: [["left"], ({ left }) => say`indent left ${left}`],
+  right: [["right"], ({ right }) => say`indent right ${right}`],
   first: [["first"], ({ first }) => first],
-  before: [["before"], ({ before }) => `space before ${before}`],
-  after: [["after"], ({ after }) => `space after ${after}`],
-  line: [["line"], ({ line }) => `line ${line}`],
+  before: [["before"], ({ before }) => say`space before ${before}`],
+  after: [["after"], ({ after }) => say`space after ${after}`],
+  line: [["line"], ({ line }) => say`line ${line}`],
 };
 const TEXT = {
-  font: [["latin"], ({ latin }) => `font ${latin}`],
-  eastAsia: [["ea"], ({ ea }) => `eastAsia font ${ea}`],
+  font: [["latin"], ({ latin }) => say`font ${latin}`],
+  eastAsia: [["ea"], ({ ea }) => say`eastAsia font ${ea}`],
   size: [["size"], ({ size }) => size],
-  bold: onOff("bold"),
-  italic: onOff("italic"),
-  underline: [["underline"], ({ underline }) => (underline === "none" ? "not underlined" : `underline ${underline}`)],
-  strike: [["strike"], ({ strike }) => (strike === "none" ? "not strikethrough" : strike)],
-  script: [["script"], ({ script }) => (script === "none" ? "not superscript or subscript" : script)],
-  color: [["color"], ({ color }) => `color ${color}`],
-  highlight: [["highlight"], ({ highlight }) => `highlight ${highlight}`],
-  caps: [["caps"], ({ caps }) => (caps === "none" ? "not all caps or small caps" : caps)],
-  spacing: [["spacing"], ({ spacing }) => `letter spacing ${spacing}`],
+  bold: onOff("bold", say`bold`, say`not bold`),
+  italic: onOff("italic", say`italic`, say`not italic`),
+  underline: [["underline"], ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${word(underline)}`)],
+  strike: [["strike"], ({ strike }) => (strike === "none" ? say`not strikethrough` : strike)],
+  script: [["script"], ({ script }) => (script === "none" ? say`not superscript or subscript` : script)],
+  color: [["color"], ({ color }) => say`color ${color}`],
+  highlight: [["highlight"], ({ highlight }) => say`highlight ${highlight === "none" ? word("none") : highlight}`],
+  caps: [["caps"], ({ caps }) => (caps === "none" ? say`not all caps or small caps` : caps)],
+  spacing: [["spacing"], ({ spacing }) => say`letter spacing ${spacing}`],
 };
 const DEFAULTS = {
-  align: "left", rtl: false, bullet: "none", left: "0 pt", right: "0 pt", first: "first line 0 pt", before: "0 pt", after: "0 pt", line: "1",
+  align: "left", rtl: false, bullet: "none", left: "0 pt", right: "0 pt", first: say`first line 0 pt`, before: "0 pt", after: "0 pt", line: "1",
   latin: "+mn-lt", ea: "+mn-ea", size: "18 pt", bold: false, italic: false, underline: "none", strike: "none", script: "none", color: "tx1",
   highlight: "none", caps: "none", spacing: "0 pt",
 };
 const ALIGN = { l: "left", ctr: "center", r: "right", just: "justify", justLow: "justify low", dist: "distribute", thaiDist: "thai distribute" };
 const UNDERLINES = { sng: "single", dbl: "double" };
-const STRIKES = { noStrike: "none", sngStrike: "strikethrough", dblStrike: "double strikethrough" };
-const CAPS = { none: "none", all: "all caps", small: "small caps" };
+const STRIKES = { noStrike: "none", sngStrike: say`strikethrough`, dblStrike: say`double strikethrough` };
+const CAPS = { none: "none", all: say`all caps`, small: say`small caps` };
 
 const SKIP = new Set(["a:pPr", "a:rPr", "a:endParaRPr", "a:tcPr", "a:tblPr"]);
 // PowerPoint fills these in.
@@ -61,7 +62,7 @@ export class SlideFormats {
     this.#zip = zip;
     this.#defaults = child(presentation, "p:defaultTextStyle");
     const { cx, cy } = child(presentation, "p:sldSz")?.attributes ?? {};
-    if (cx && cy) this.#size = `Size of the slides: ${centimeters(cx)} × ${centimeters(cy)} cm`;
+    if (cx && cy) this.#size = say`Size of the slides: ${centimeters(cx)} × ${centimeters(cy)} cm`;
   }
 
   // `title` is the one of the section with its formats.
@@ -74,7 +75,7 @@ export class SlideFormats {
     const layout = this.#layout(links.find(({ type }) => type === "slideLayout")?.part);
     const content = child(slide, "p:cSld");
     const background = fillOf(child(child(content, "p:bg"), "p:bgPr"));
-    this.#backgrounds.push(background && `Background: fill ${background}`);
+    this.#backgrounds.push(background && say`Background: fill ${background}`);
     const tree = child(content, "p:spTree");
     if (tree) this.#shapes(tree, layout);
     this.#found.end(title);
@@ -111,8 +112,8 @@ export class SlideFormats {
       styles,
       layout,
       base: color ? { color } : {},
-      group: isTitle ? "titles" : holder ? "the text of slides" : "text boxes",
-      own: fill ? { shape: `shape fill ${fill}` } : {},
+      group: isTitle ? say`titles` : holder ? say`the text of slides` : say`text boxes`,
+      own: fill ? { shape: say`shape fill ${fill}` } : {},
     });
   }
 
@@ -122,8 +123,8 @@ export class SlideFormats {
       for (const cell of row.children) {
         const body = cell.name === "a:tc" && child(cell, "a:txBody");
         const fill = body && fillOf(child(cell, "a:tcPr"));
-        const own = fill ? { cell: `cell fill ${fill}` } : {};
-        if (body) this.#paragraphs(body, { styles: [layout.others, this.#defaults], layout, base: {}, group: "tables", own, varies: OF_TABLES });
+        const own = fill ? { cell: say`cell fill ${fill}` } : {};
+        if (body) this.#paragraphs(body, { styles: [layout.others, this.#defaults], layout, base: {}, group: say`tables`, own, varies: OF_TABLES });
       }
     }
   }
@@ -257,20 +258,20 @@ function readParagraph(element) {
   if (rtl !== undefined) facts.rtl = isOn(rtl);
   if (marL !== undefined) facts.left = number(marL, 12_700);
   if (marR !== undefined) facts.right = number(marR, 12_700);
-  if (indent !== undefined) facts.first = indent.startsWith("-") ? `hanging ${number(indent.slice(1), 12_700)}` : `first line ${number(indent, 12_700)}`;
+  if (indent !== undefined) facts.first = indent.startsWith("-") ? say`hanging ${number(indent.slice(1), 12_700)}` : say`first line ${number(indent, 12_700)}`;
   for (const [name, fact] of [["a:spcBef", "before"], ["a:spcAft", "after"], ["a:lnSpc", "line"]]) {
     const spacing = child(element, name);
     if (!spacing) continue;
     const [part, points] = [child(spacing, "a:spcPct"), child(spacing, "a:spcPts")].map((item) => item?.attributes.val);
-    if (points !== undefined) facts[fact] = `${fact === "line" ? "exactly " : ""}${number(points, 100)}`;
+    if (points !== undefined) facts[fact] = fact === "line" ? say`exactly ${number(points, 100)}` : number(points, 100);
     else if (part !== undefined) facts[fact] = fact === "line" ? `${share(part) / 100}` : Number(share(part)) === 0 ? "0 pt" : `${share(part)}%`;
   }
   if (child(element, "a:buNone")) facts.bullet = "none";
   const sign = child(element, "a:buChar")?.attributes.char;
-  if (sign !== undefined) facts.bullet = `bullet ${sign}`;
+  if (sign !== undefined) facts.bullet = say`bullet ${sign}`;
   const numbers = child(element, "a:buAutoNum")?.attributes.type;
-  if (numbers !== undefined) facts.bullet = `numbers ${numbers}`;
-  if (child(element, "a:buBlip")) facts.bullet = "bullet with an image";
+  if (numbers !== undefined) facts.bullet = say`numbers ${numbers}`;
+  if (child(element, "a:buBlip")) facts.bullet = say`bullet with an image`;
   return facts;
 }
 
@@ -287,7 +288,7 @@ function readText(element) {
   if (u !== undefined) facts.underline = UNDERLINES[u] ?? u;
   if (strike !== undefined) facts.strike = STRIKES[strike] ?? strike;
   if (cap !== undefined) facts.caps = CAPS[cap] ?? cap;
-  if (baseline !== undefined) facts.script = share(baseline) === 0 ? "none" : share(baseline) > 0 ? "superscript" : "subscript";
+  if (baseline !== undefined) facts.script = share(baseline) === 0 ? "none" : share(baseline) > 0 ? say`superscript` : say`subscript`;
   if (spc !== undefined) facts.spacing = number(spc, 100);
   const color = fillOf(element);
   if (color) facts.color = color;
@@ -302,9 +303,9 @@ function readText(element) {
 
 // The color or the kind of what fills a text, a shape or a cell. Nothing if it does not say or it is empty.
 function fillOf(element) {
-  if (child(element, "a:gradFill")) return "gradient";
-  if (child(element, "a:pattFill")) return "pattern";
-  if (child(element, "a:blipFill")) return "image";
+  if (child(element, "a:gradFill")) return say`gradient`;
+  if (child(element, "a:pattFill")) return say`pattern`;
+  if (child(element, "a:blipFill")) return say`image`;
   return colorOf(child(element, "a:solidFill"));
 }
 

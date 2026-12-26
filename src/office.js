@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import { sha256 } from "./checksum.js";
 import { Unreadable } from "./limits.js";
+import { Phrase, say } from "./phrase.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
 const OFFICE = "http://schemas.openxmlformats.org";
@@ -190,10 +191,11 @@ export function linkedParts(drawing, links) {
   return [...names].map((name) => `[${name}]`).join("");
 }
 
+// `label` is a text or a phrase.
 export function* withLabel(label, lines) {
   let first = true;
   for (const line of lines) {
-    yield first ? label + line.trimStart() : line;
+    yield !first ? line : label instanceof Phrase ? say`${label}${String(line).trimStart()}` : label + String(line).trimStart();
     first = false;
   }
   if (first) yield label.trimEnd();

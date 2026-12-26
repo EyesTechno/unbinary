@@ -1,4 +1,5 @@
 import { child } from "./office.js";
+import { isSame, list, say, word } from "./phrase.js";
 
 // What only changes the menus of Word, or changes on its own.
 const SKIP = new Set(
@@ -8,25 +9,31 @@ const SKIP = new Set(
 );
 const GROUPS = new Set(["w:rPr", "w:pPr", "w:tblPr", "w:trPr", "w:tcPr", "w:rPrDefault", "w:pPrDefault"]);
 const BORDERS = new Set(["w:pBdr", "w:tblBorders", "w:tcBorders"]);
+// What each one says if it is on, and if it is off.
 const SWITCHES = {
-  "w:b": "bold",
-  "w:bCs": "cs bold",
-  "w:caps": "all caps",
-  "w:contextualSpacing": "no space between paragraphs of this style",
-  "w:dstrike": "double strikethrough",
-  "w:i": "italic",
-  "w:iCs": "cs italic",
-  "w:keepLines": "keep lines together",
-  "w:keepNext": "keep with next",
-  "w:pageBreakBefore": "page break before",
-  "w:smallCaps": "small caps",
-  "w:strike": "strikethrough",
-  "w:vanish": "hidden",
-  "w:widowControl": "widow control",
+  "w:b": [say`bold`, say`not bold`],
+  "w:bCs": [say`cs bold`, say`not cs bold`],
+  "w:caps": [say`all caps`, say`not all caps`],
+  "w:contextualSpacing": [say`no space between paragraphs of this style`, say`not no space between paragraphs of this style`],
+  "w:dstrike": [say`double strikethrough`, say`not double strikethrough`],
+  "w:i": [say`italic`, say`not italic`],
+  "w:iCs": [say`cs italic`, say`not cs italic`],
+  "w:keepLines": [say`keep lines together`, say`not keep lines together`],
+  "w:keepNext": [say`keep with next`, say`not keep with next`],
+  "w:pageBreakBefore": [say`page break before`, say`not page break before`],
+  "w:smallCaps": [say`small caps`, say`not small caps`],
+  "w:strike": [say`strikethrough`, say`not strikethrough`],
+  "w:vanish": [say`hidden`, say`not hidden`],
+  "w:widowControl": [say`widow control`, say`not widow control`],
 };
 // The same setting for scripts such as Arabic. Word writes both, so one is enough if they are equal.
 const PAIRS = { "w:bCs": "w:b", "w:iCs": "w:i", "w:szCs": "w:sz" };
-const FONTS = { ascii: "", hAnsi: "hAnsi ", eastAsia: "eastAsia ", cs: "cs " };
+const FONTS = {
+  ascii: (name) => say`font ${name}`,
+  hAnsi: (name) => say`hAnsi font ${name}`,
+  eastAsia: (name) => say`eastAsia font ${name}`,
+  cs: (name) => say`cs font ${name}`,
+};
 
 // One line for each style, by name: "Title (paragraph, based on Normal): font Arial, 20 pt, bold".
 export function styleLines(root) {
@@ -36,27 +43,28 @@ export function styleLines(root) {
 
   const lines = styles.map((style) => {
     const base = child(style, "w:basedOn")?.attributes["w:val"];
-    const type = style.attributes["w:type"] ?? "paragraph";
-    const label = `${nameOf(style)} (${type}${base === undefined ? "" : `, based on ${names.get(base) ?? base}`})`;
+    const type = word(style.attributes["w:type"] ?? "paragraph");
+    const label = base === undefined ? say`${nameOf(style)} (${type})` : say`${nameOf(style)} (${type}, based on ${names.get(base) ?? base})`;
     return withSettings(label, style);
   });
-  lines.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  lines.sort((a, b) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0));
   const defaults = child(root, "w:docDefaults");
-  return defaults ? [withSettings("Defaults", defaults), ...lines] : lines;
+  return defaults ? [withSettings(say`Defaults`, defaults), ...lines] : lines;
 }
 
 function withSettings(label, element) {
   const settings = describeAll(element);
-  return settings ? `${label}: ${settings}` : label;
+  return settings ? say`${label}: ${settings}` : label;
 }
 
 const elementsOf = ({ children }) => children.filter(({ name }) => name && !SKIP.has(name));
 
 const describeAll = (element) =>
-  elementsOf(element)
-    .flatMap((item) => describe(item, element))
-    .filter(Boolean)
-    .join(", ");
+  list(
+    elementsOf(element)
+      .flatMap((item) => describe(item, element))
+      .filter(Boolean),
+  );
 
 function describe(item, parent) {
   const { name, attributes } = item;
@@ -67,38 +75,39 @@ function describe(item, parent) {
     const pair = child(parent, PAIRS[name]);
     if (pair && isOn(pair) === isOn(item) && pair.attributes["w:val"] === value) return [];
   }
-  if (name in SWITCHES) return isOn(item) ? SWITCHES[name] : `not ${SWITCHES[name]}`;
+  if (name in SWITCHES) return SWITCHES[name][isOn(item) ? 0 : 1];
   switch (name) {
     case "w:rFonts":
       return fonts(attributes);
     case "w:sz":
       return points(value, 2);
     case "w:szCs":
-      return `cs ${points(value, 2)}`;
+      return say`cs ${points(value, 2)}`;
     case "w:color":
-      return `color ${color(value, attributes, "theme")}`;
+      return say`color ${color(value, attributes, "theme")}`;
     case "w:shd": {
-      const pattern = value === "clear" || value === undefined ? "" : ` ${value} ${attributes["w:color"] ?? ""}`.trimEnd();
-      return `fill ${color(attributes["w:fill"], attributes, "themeFill")}${pattern}`;
+      const fill = color(attributes["w:fill"], attributes, "themeFill");
+      if (value === "clear" || value === undefined) return say`fill ${fill}`;
+      return say`fill ${list([fill, word(value), nameOfColor(attributes["w:color"])].filter(Boolean), " ")}`;
     }
     case "w:u":
-      return value === "none" ? "not underlined" : `underline ${value ?? ""}`.trimEnd();
+      return value === "none" ? say`not underlined` : value ? say`underline ${word(value)}` : say`underline`;
     case "w:jc":
-      return `align ${value === "both" ? "justify" : value}`;
+      return say`align ${word(value === "both" ? "justify" : value)}`;
     case "w:outlineLvl":
-      return `outline level ${Number(value) + 1}`;
+      return say`outline level ${Number(value) + 1}`;
     case "w:numPr": {
       const level = Number(child(item, "w:ilvl")?.attributes["w:val"] ?? 0) + 1;
-      return `list ${child(item, "w:numId")?.attributes["w:val"] ?? ""} level ${level}`;
+      return say`list ${child(item, "w:numId")?.attributes["w:val"] ?? ""} level ${level}`;
     }
     case "w:spacing":
-      return parent.name === "w:rPr" ? `letter spacing ${points(value, 20)}` : lengths(attributes, SPACING);
+      return parent.name === "w:rPr" ? say`letter spacing ${points(value, 20)}` : lengths(attributes, SPACING);
     case "w:ind":
       return lengths(attributes, INDENTS);
     case "w:tabs":
-      return elementsOf(item).map((tab) => `tab ${tab.attributes["w:val"]} at ${points(tab.attributes["w:pos"], 20)}`);
+      return elementsOf(item).map((tab) => say`tab ${word(tab.attributes["w:val"])} at ${points(tab.attributes["w:pos"], 20)}`);
     case "w:tblStylePr":
-      return `${attributes["w:type"]} [${describeAll(item)}]`;
+      return say`${word(attributes["w:type"])} [${describeAll(item)}]`;
     default:
       return other(item);
   }
@@ -118,41 +127,52 @@ export const points = (value, parts) => {
 };
 const round = (number) => Number(number.toFixed(3));
 
+// The others are numbers.
+export const nameOfColor = (value) => (value === "auto" || value === "none" ? word(value) : value);
+
 function color(value = "auto", attributes, theme) {
   const name = attributes[`w:${theme}${theme === "theme" ? "Color" : ""}`];
-  if (name === undefined) return value;
-  const change = ["Tint", "Shade"].map((kind) => [kind.toLowerCase(), attributes[`w:${theme}${kind}`]]);
-  const changes = change.filter(([, amount]) => amount !== undefined).map((pair) => ` ${pair.join(" ")}`);
-  return `${value} (theme ${name}${changes.join("")})`;
+  if (name === undefined) return nameOfColor(value);
+  const [tint, shade] = ["Tint", "Shade"].map((kind) => attributes[`w:${theme}${kind}`]);
+  let shown = say`theme ${name}`;
+  if (tint !== undefined) shown = say`${shown} tint ${tint}`;
+  if (shade !== undefined) shown = say`${shown} shade ${shade}`;
+  return say`${nameOfColor(value)} (${shown})`;
 }
 
 function fonts(attributes) {
   const found = [];
   let first;
-  for (const [slot, label] of Object.entries(FONTS)) {
+  for (const [slot, show] of Object.entries(FONTS)) {
     // The one of the theme wins if there are both.
     const theme = attributes[slot === "cs" ? "w:cstheme" : `w:${slot}Theme`];
-    const name = theme === undefined ? attributes[`w:${slot}`] : `${theme} (theme)`;
-    if (name === undefined || name === first) continue;
+    const name = theme === undefined ? attributes[`w:${slot}`] : say`${theme} (theme)`;
+    if (name === undefined || isSame(name, first)) continue;
     first ??= name;
-    found.push(`${label}font ${name}`);
+    found.push(show(name));
   }
   return found;
 }
 
 export const line = (value, { "w:lineRule": rule = "auto" }) => {
-  if (rule === "auto") return `line ${/^\d+$/.test(value) ? round(Number(value) / 240) : value}`;
-  return `line ${rule === "exact" ? "exactly" : "at least"} ${points(value, 20)}`;
+  if (rule === "auto") return say`line ${/^\d+$/.test(value) ? round(Number(value) / 240) : value}`;
+  return rule === "exact" ? say`line exactly ${points(value, 20)}` : say`line at least ${points(value, 20)}`;
 };
-const length = (label) => (value) => `${label} ${points(value, 20)}`;
-const SPACING = { "w:before": length("space before"), "w:after": length("space after"), "w:line": line, "w:lineRule": () => [] };
+const SPACING = {
+  "w:before": (value) => say`space before ${points(value, 20)}`,
+  "w:after": (value) => say`space after ${points(value, 20)}`,
+  "w:line": line,
+  "w:lineRule": () => [],
+};
+const left = (value) => say`indent left ${points(value, 20)}`;
+const right = (value) => say`indent right ${points(value, 20)}`;
 const INDENTS = {
-  "w:left": length("indent left"),
-  "w:start": length("indent left"),
-  "w:right": length("indent right"),
-  "w:end": length("indent right"),
-  "w:firstLine": length("first line"),
-  "w:hanging": length("hanging"),
+  "w:left": left,
+  "w:start": left,
+  "w:right": right,
+  "w:end": right,
+  "w:firstLine": (value) => say`first line ${points(value, 20)}`,
+  "w:hanging": (value) => say`hanging ${points(value, 20)}`,
 };
 
 const lengths = (attributes, known) =>
@@ -163,13 +183,17 @@ export function borders(element) {
   const sides = new Map();
   for (const { name, attributes } of elementsOf(element)) {
     const kind = attributes["w:val"];
-    const space = Number(attributes["w:space"] ?? 0) ? ` space ${attributes["w:space"]} pt` : "";
-    const drawn = `${kind} ${points(attributes["w:sz"] ?? "0", 8)} ${color(attributes["w:color"], attributes, "theme")}${space}`;
-    const text = kind === "nil" || kind === "none" ? "none" : drawn;
-    sides.set(text, [...(sides.get(text) ?? []), local(name)]);
+    let drawn = say`${word(kind)} ${points(attributes["w:sz"] ?? "0", 8)} ${color(attributes["w:color"], attributes, "theme")}`;
+    if (Number(attributes["w:space"] ?? 0)) drawn = say`${drawn} space ${attributes["w:space"]} pt`;
+    if (kind === "nil" || kind === "none") drawn = word("none");
+    const id = String(drawn);
+    if (!sides.has(id)) sides.set(id, { drawn, names: [] });
+    sides.get(id).names.push(word(local(name)));
   }
-  return [...sides].map(([text, names]) => `border ${names.join("+")} ${text}`);
+  return [...sides.values()].map(({ drawn, names }) => say`border ${list(names, "+")} ${drawn}`);
 }
+
+export const isDrawn = (border) => !String(border).endsWith(" none");
 
 // The rest, with the names of the file: "tblInd w=0 type=dxa".
 function other(item) {

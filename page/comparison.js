@@ -1,11 +1,13 @@
 import { File } from "../src/file.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
+import { Phrase } from "../src/phrase.js";
 import { toText } from "../src/text.js";
 import { alike, findChanges, isTitle, markWords, pairLines, wordsIn } from "./diff.js";
 import { compareFlow } from "./flow.js";
 import { withMemory } from "./memory.js";
 import { findMoved, withoutNumber } from "./moved.js";
 import { Moves, SHEETS, cellsOf, readSheets, sheetKeys, valuesOf } from "./sheets.js";
+import { translatePieces } from "./translate.js";
 
 // Less than in the command line, because a page has less memory.
 LIMITS.unpackedBytes = 150 * 1024 * 1024;
@@ -30,22 +32,30 @@ const LONGEST_SHOWN = 10_000;
 // The reasons that only the page has.
 export const ONLY_COMMAND = "it is of a kind that only the command line reads";
 
-// Reads a file with the same code as the command line. Returns { id, lines, parts }, or { problem } with the reason.
+// Reads a file with the same code as the command line. Returns { id, lines, parts, phrases }, or { problem } with the reason.
+// `phrases` has the lines that are in the words of unbinary and not only of the file, by their number.
 export function readFile(bytes, formats) {
   let id;
+  let phrases;
   const known = formats.map((format) => ({
     ...format,
-    lines(file) {
+    *lines(file) {
       id = format.id;
+      phrases = new Map();
       if (id === "sqlite" || bytes.toString("latin1", 0, 4) === "wOF2") throw new Unreadable(ONLY_COMMAND);
-      return format.lines(file);
+      let at = 0;
+      for (const line of format.lines(file)) {
+        if (line instanceof Phrase) phrases.set(at, line);
+        at++;
+        yield line;
+      }
     },
   }));
   try {
     if (bytes.length > LIMITS.fileBytes) throw new Unreadable("it is too large");
     // Halves of letters become the same as in the output of the command line.
     const text = Buffer.from(withMemory(() => toText(new File(bytes), known))).toString();
-    return split(text, id);
+    return { ...split(text, id), phrases };
   } catch (error) {
     return { problem: error instanceof Unreadable ? error.message : "it is damaged" };
   }
@@ -77,11 +87,12 @@ export class Comparison {
   // The numbers of the rows in both, and where they moved, if the two files are spreadsheets.
   #sheets;
   #moves;
-  // If each one is a document with headings and lists, and if it has a format at all or is only text.
+  // If each one is a document with headings and lists.
   #isDocument;
-  #isText;
   // The number of each page or slide, by the line of its title.
   #titles;
+  #phrases;
+  #translations;
   // All the lines of the two files in the order of the result: { from, newFrom, count } for lines that are the same, and
   // [index, new index] for a line that changed. One of them is undefined if the line is new or was removed. For lines that
   // moved, { left, isUp } has them where they were and { arrived, from, isUp } has each one where it is now. If one of the
@@ -89,11 +100,13 @@ export class Comparison {
   #steps = [];
   #rows;
 
-  constructor(before, after) {
+  // `translations` has the texts of the page for the phrases, by their id.
+  constructor(before, after, translations = {}) {
+    this.#phrases = [before.phrases, after.phrases];
+    this.#translations = translations;
     this.#before = before.lines;
     this.#after = after.lines;
     this.#isDocument = [before, after].map(({ id }) => DOCUMENTS.has(id));
-    this.#isText = [before, after].map(({ id }) => id === undefined);
     this.#titles = [before.lines, after.lines].map(numberTitles);
     if (before.id === "pdf" || after.id === "pdf") this.#steps = compareFlow(before.lines, after.lines, before.id !== after.id);
     else if (SHEETS.has(before.id) && SHEETS.has(after.id)) this.#compareSheets();
@@ -262,7 +275,7 @@ export class Comparison {
       if (!step.count) {
         if (step.left) {
           const first = step.left.find((index) => this.#before[index]) ?? step.left[0];
-          yield { kind: "left", isUp: step.isUp, count: step.left.length, number: this.#numberOf(0, first), ...this.#cut(0, [[this.#before[first], false]]) };
+          yield { kind: "left", isUp: step.isUp, count: step.left.length, number: this.#numberOf(0, first), ...this.#cut(0, first, [[this.#before[first], false]]) };
         } else if (step.arrived !== undefined) {
           const isNext = (other) => other?.arrived !== undefined && other.isUp === step.isUp;
           if (!isNext(this.#steps[at - 1])) {
@@ -270,10 +283,10 @@ export class Comparison {
             while (isNext(this.#steps[end])) end++;
             yield { kind: "arrived", isUp: step.isUp, count: end - at };
           }
-          yield { kind: "moved", number: this.#numberOf(1, step.arrived), ...this.#cut(1, step.pieces ?? [[this.#after[step.arrived], false]]) };
+          yield { kind: "moved", number: this.#numberOf(1, step.arrived), ...this.#cut(1, step.arrived, step.pieces ?? [[this.#after[step.arrived], false]]) };
         } else if (step.old) {
-          for (const { pieces } of step.old) yield { kind: "removed", ...this.#cut(0, pieces) };
-          for (const { index, pieces } of step.now) yield pieces ? { kind: isTitle(this.#after[index]) ? "title" : "added", ...this.#cut(1, pieces) } : this.#sameRow(index);
+          for (const { index, pieces } of step.old) yield { kind: "removed", ...this.#cut(0, index, pieces) };
+          for (const { index, pieces } of step.now) yield pieces ? { kind: isTitle(this.#after[index]) ? "title" : "added", ...this.#cut(1, index, pieces) } : this.#sameRow(index);
         } else yield* this.#changedRows(...step);
         continue;
       }
@@ -318,8 +331,8 @@ export class Comparison {
   *#changedRows(index, newIndex) {
     const [line, newLine] = [this.#before[index], this.#after[newIndex]];
     const [old, now] = line === undefined || newLine === undefined ? [[[line, false]], [[newLine, false]]] : this.#mark(index, newIndex);
-    if (line !== undefined) yield { kind: "removed", number: this.#numberOf(0, index), ...this.#cut(0, old) };
-    if (newLine !== undefined) yield { kind: "added", number: this.#numberOf(1, newIndex), ...this.#cut(1, now) };
+    if (line !== undefined) yield { kind: "removed", number: this.#numberOf(0, index), ...this.#cut(0, index, old) };
+    if (newLine !== undefined) yield { kind: "added", number: this.#numberOf(1, newIndex), ...this.#cut(1, newIndex, now) };
   }
 
   #mark(index, newIndex) {
@@ -337,9 +350,11 @@ export class Comparison {
   // The number of a row of a spreadsheet, if it is one.
   #numberOf = (side, index) => this.#sheets?.[side].numbers[index] || undefined;
 
-  // The pieces of a line without the sign of a heading or a list, which goes apart.
-  #cut(side, all) {
-    if (!this.#isDocument[side]) return { ...cutPieces(all), isPlain: this.#isText[side] };
+  // The pieces of a line in the language of the page, without the sign of a heading or a list, which goes apart.
+  #cut(side, index, all) {
+    const phrase = this.#phrases[side]?.get(index);
+    if (phrase) return { ...cutPieces(translatePieces(phrase, all, this.#translations)), isTracked: this.#isDocument[side] };
+    if (!this.#isDocument[side]) return cutPieces(all);
     const line = all.map(([text]) => text).join("");
     const [sign, spaces, heading] = MARK.exec(line) ?? [""];
     let left = sign.length;
@@ -355,7 +370,7 @@ export class Comparison {
 
   #sameRow(index) {
     const line = this.#titles[1].get(index) ?? this.#after[index];
-    return { kind: isTitle(line) ? "title" : "same", number: this.#numberOf(1, index), ...this.#cut(1, [[line, false]]) };
+    return { kind: isTitle(line) ? "title" : "same", number: this.#numberOf(1, index), ...this.#cut(1, index, [[line, false]]) };
   }
 }
 

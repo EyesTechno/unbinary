@@ -11,6 +11,7 @@ import {
   section,
   withLabel,
 } from "../src/office.js";
+import { say } from "../src/phrase.js";
 import { SlideFormats } from "../src/slide-formats.js";
 
 const SKIP = new Set(["a:pPr", "a:rPr", "a:endParaRPr", "a:tcPr", "a:tblPr"]);
@@ -156,7 +157,7 @@ function* notesLines(zip, part) {
   const links = relationships(zip, part);
   const shapes = shapesOf(child(child(readOfficeTree(zip, part), "p:cSld"), "p:spTree"));
   const lines = [...shapes].flatMap((shape) => [...shapeLines(shape, links)]);
-  if (lines.length > 0) yield* withLabel("[notes] ", lines);
+  if (lines.length > 0) yield* withLabel(say`[notes] `, lines);
 }
 
 // PowerPoint has two kinds of comments: the old ones, and the ones with replies.
@@ -174,9 +175,9 @@ function readAuthors(zip, links) {
 function* commentLines(element, authors) {
   for (const item of element.children) {
     if (typeof item === "string") continue;
-    const kind = { "p:cm": "comment", "p188:cm": "comment", "p188:reply": "reply" }[item.name];
+    const kind = { "p:cm": say`[comment]`, "p188:cm": say`[comment]`, "p188:reply": say`[reply]` }[item.name];
     if (kind) {
-      const label = `[${kind}] ${authors.get(item.attributes.authorId) ?? ""}: `;
+      const label = say`${kind} ${authors.get(item.attributes.authorId) ?? ""}: `;
       const old = child(item, "p:text");
       const body = child(item, "p188:txBody");
       yield* withLabel(label, old ? old.children.join("").split("\n") : body ? paragraphs(body, []) : []);
