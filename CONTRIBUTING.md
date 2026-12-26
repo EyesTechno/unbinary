@@ -52,6 +52,7 @@ unbinary adds the checksum of the file at the end, escapes control characters an
 - To test it in browsers: `cd page`, `npm ci`, `npx playwright install` and `npm test`.
 - Texts are in `page/texts`. A new reason for `Unreadable` needs its Spanish there, and a new phrase in `say` or `word` needs it in `es-phrases.js`. `npm test` says which ones are missing.
 - `page/head.js` makes the page of each language and what search engines and link previews read. If the result looks different, make their pictures again: with the server on, `node page/share.js`.
+- `?embed&lang=es` is the page inside another one, without its title, its foot and the choice of language. Other pages use it, so keep these names and the id `files`.
 - The page can never connect to anything. Keep `connect-src 'none'`.
 
 ## The MCP server

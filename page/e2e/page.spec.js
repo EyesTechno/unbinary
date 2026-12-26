@@ -94,6 +94,41 @@ test("the page in Spanish is in Spanish for everybody, and one can leave it", as
   expect(problems).toEqual([]);
 });
 
+test("works inside another page, in the language that it asks for", async ({ page, baseURL }) => {
+  const host = new URL("/host.html", baseURL).href;
+  await page.route(host, (route) => route.fulfill({ contentType: "text/html", body: '<!DOCTYPE html><html lang="en"><title>Host</title><h1>Host</h1><iframe title="Compare" src="/unbinary/?embed&lang=es" style="width:100%;height:300px;border:0"></iframe>' }));
+  await page.goto(host);
+  const frame = page.frameLocator("iframe");
+  await expect(frame.locator("html")).toHaveAttribute("lang", "es");
+  await expect(frame.locator("#files")).toBeVisible();
+  await expect(frame.getByRole("heading", { level: 1 })).toHaveText("Mira qué cambió entre dos archivos");
+  for (const id of ["#lead", "footer", "#lang"]) await expect(frame.locator(id)).toBeHidden();
+  await expect(frame.getByText("Qué lee", { exact: true })).toBeVisible();
+  expect((await frame.locator("#files").boundingBox()).y - (await page.locator("iframe").boundingBox()).y).toBe(12);
+
+  // The page around it can give it the height of its content.
+  const heightOf = () => page.locator("iframe").evaluate((one) => one.contentDocument.documentElement.offsetHeight);
+  const before = await heightOf();
+  await page.locator("iframe").evaluate((one) => (one.style.height = "4000px"));
+  expect(await heightOf()).toBe(before);
+  await frame.getByRole("button", { name: "Word" }).click();
+  await expect(frame.locator(".diff")).toBeVisible();
+  expect(await heightOf()).toBeGreaterThan(before);
+  expect(await page.locator("iframe").evaluate((one) => one.contentDocument.documentElement.scrollWidth <= one.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+
+  await page.goto("es/?embed&lang=en");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("#files")).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  // Only with both, and with a language that it has.
+  await page.goto("?lang=es");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByLabel("Language")).toBeVisible();
+  await page.goto("?embed&lang=constructor");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
 test("says the formats in Spanish, and leaves the text of the document as it is", async ({ page, context, browserName }) => {
   const run = (text, format = "") => `<w:r><w:rPr>${format}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const line = (content, format = "") => `<w:p><w:pPr>${format}</w:pPr>${content}</w:p>`;

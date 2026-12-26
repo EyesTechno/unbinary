@@ -5,8 +5,12 @@ import es from "./texts/es.js";
 export const TEXTS = { en, es };
 export const NAMES = { en: "English", es: "Español" };
 const SAVED = "unbinary-lang";
+const asked = new URLSearchParams(globalThis.location?.search);
+// Inside another page, which has its own title and language: ?embed&lang=es.
+export const isEmbedded = asked.has("embed");
 
 function preferred() {
+  if (isEmbedded && Object.hasOwn(TEXTS, asked.get("lang"))) return asked.get("lang");
   // The page of a language, such as es/, is always in that language.
   const own = globalThis.document?.documentElement.lang;
   if (own && own !== "en") return own;
