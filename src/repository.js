@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -63,6 +63,18 @@ export function openRepository(folder) {
       writeFileSync(attributes, `${before}${separator}${START}${attributeLines(formats).join("\n")}\n${END}${after}`);
     },
 
+    // What git uses now, or undefined if it is not set up.
+    status() {
+      const { found, lines } = readAttributes(attributes);
+      if (!found || !isSetUp()) return undefined;
+      const path = join(program, "bin", "node-path");
+      return {
+        patterns: lines.map((line) => line.split(" ")[0]),
+        node: existsSync(path) ? readFileSync(path, "utf8").trim() : "",
+        isCurrent: hasSameFiles(PROGRAM, program),
+      };
+    },
+
     // Returns false if there was nothing to remove.
     remove() {
       const { before, after, found } = readAttributes(attributes);
@@ -89,6 +101,23 @@ function readAttributes(path) {
   const text = existsSync(path) ? readFileSync(path, "utf8") : "";
   const start = text.indexOf(START);
   const end = text.indexOf(END, start);
-  if (start === -1 || end === -1) return { before: text, after: "", found: false };
-  return { before: text.slice(0, start), after: text.slice(end + END.length), found: true };
+  if (start === -1 || end === -1) return { before: text, after: "", found: false, lines: [] };
+  const lines = text.slice(start + START.length, end).split("\n").filter(Boolean);
+  return { before: text.slice(0, start), after: text.slice(end + END.length), found: true, lines };
+}
+
+// If the copy has the same files as the program that runs.
+function hasSameFiles(from, to) {
+  const listFiles = (folder) =>
+    COPIED.flatMap((name) => {
+      const path = join(folder, name);
+      if (!existsSync(path)) return [];
+      if (!statSync(path).isDirectory()) return [name];
+      return readdirSync(path).map((file) => join(name, file));
+    }).filter((name) => name !== join("bin", "node-path")).sort();
+  const names = listFiles(from);
+  return (
+    names.join("\n") === listFiles(to).join("\n") &&
+    names.every((name) => readFileSync(join(from, name)).equals(readFileSync(join(to, name))))
+  );
 }
