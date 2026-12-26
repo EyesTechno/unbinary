@@ -34,6 +34,37 @@ test("shows lists inside others, and headings in lists", async (t) => {
   assert.deepEqual(await contentOf(t, makeText(body)), ["  Intro", "- a", "  more", "  - b", "# Title"]);
 });
 
+test("says which sections are hidden, once for each line", async (t) => {
+  const section = (attributes, content) => `<text:section ${attributes}>${content}</text:section>`;
+  const list = `<text:list><text:list-item>${p("one")}</text:list-item></text:list>`;
+  const table = `<table:table><table:table-row><table:table-cell>${p("a")}</table:table-cell></table:table-row></table:table>`;
+  const heading = '<text:h text:outline-level="1">Notes</text:h>';
+  const inner = section('text:display="none"', p("Deep"));
+  const body = [
+    p("Before"),
+    section('text:display="none"', heading + p("Two<text:line-break/>lines") + p("") + list + table + inner),
+    section('text:display="condition" text:is-hidden="true"', p("By a condition")),
+    section('text:display="condition"', p("Its condition is false")),
+    section('text:display="true"', p("Shown") + section('text:display="none"', p("Inside"))),
+    p("After"),
+  ].join("");
+  assert.deepEqual(await contentOf(t, makeText(body)), [
+    "Before",
+    "[hidden] # Notes",
+    "[hidden] Two",
+    "[hidden] lines",
+    "",
+    "[hidden] - one",
+    "[hidden] | a |",
+    "[hidden] Deep",
+    "[hidden] By a condition",
+    "Its condition is false",
+    "Shown",
+    "[hidden] Inside",
+    "After",
+  ]);
+});
+
 test("shows a table row in one line, with the repeated ones", async (t) => {
   const cell = (content, attributes = "") => `<table:table-cell ${attributes}>${content}</table:table-cell>`;
   const body = `<table:table><table:table-header-rows><table:table-row>${cell(p("a") + p("b"))}${cell(p("c"))}</table:table-row></table:table-header-rows>

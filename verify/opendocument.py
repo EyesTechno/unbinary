@@ -72,6 +72,11 @@ def form_field(node):
     return entries[chosen] if kind == "FORMDROPDOWN" and chosen < len(entries) else ""
 
 
+def is_hidden(section):
+    display = attribute(section, ns.TEXTNS, "display")
+    return display == "none" or display == "condition" and attribute(section, ns.TEXTNS, "is-hidden") == "true"
+
+
 class Text:
     """Marks the inserted text with two characters that are not used, and splits it at the end."""
 
@@ -80,6 +85,7 @@ class Text:
     def __init__(self, body=None):
         # The insertions that are open here, and the ones around the note, the box or the cell of this text.
         self.changes, self.open, self.around = {}, set(), set()
+        self.is_hidden = False
         tracked = find(body, "text:tracked-changes") if body is not None else None
         for region in tracked.childNodes if tracked is not None else []:
             if name(region) == "text:changed-region":
@@ -119,6 +125,11 @@ class Text:
             return ["  " * (int(attribute(item, ns.TEXTNS, "level", 1)) - 1) + "- " + lines[0].lstrip(), *lines[1:]]
         if kind == "table:table":
             return self.table(item)
+        if kind == "text:section" and not self.is_hidden and is_hidden(item):
+            self.is_hidden = True
+            lines = [f"[hidden] {line}" if line.strip() else line for line in self.blocks(item, level)]
+            self.is_hidden = False
+            return lines
         if kind.startswith("draw:") or kind.startswith("text:change"):
             text, boxes = self.line([item])
             return [*(text.split("\n") if text else []), *boxes]
