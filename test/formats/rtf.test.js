@@ -45,11 +45,12 @@ test("a paragraph with an empty label, such as the headings of LibreOffice, is n
 });
 
 test("shows notes, comments, changes, text boxes and headers", async (t) => {
-  const body = `{\\header Page\\par}{\\headerf Page\\par}{\\footerl End}Text{\\footnote  One\\par Two}
+  const body =
+    `{\\header Page\\par}{\\headerf Page\\par}{\\footerl End}Text{\\footnote  One\\par Two}{\\footnote\\ftnalt End}
     {\\*\\atnid AB}{\\*\\atnauthor Ann}\\chatn{\\*\\annotation {\\*\\atnref 1}Why?} {\\deleted old}{\\deleted er}{\\revised new}
     {\\shp{\\*\\shpinst{\\sp{\\sn a}{\\sv 1}}{\\shptxt Box\\par}}{\\shprslt Box}}\\par After`.replace(/\n */g, "\n");
   assert.deepEqual(await linesOf(t, body), [
-    "Text[footnote: One<br>Two][comment: Why?] [-older-]{+new+}",
+    "Text[footnote: One<br>Two][endnote: End][comment: Why?] [-older-]{+new+}",
     "Box",
     "After",
     "",

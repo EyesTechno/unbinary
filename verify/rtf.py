@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import common
 
-MARKS = re.compile(r"\]\([^()\s]*\)|(?<=\S)\(#?\S*\)$|\[(?:footnote|comment): |\[(?:\w+) \d+ bytes [\da-f]{16}\]|<br>|\{\+|\+\}|\[-|-\]|\\[nr]|[\[\]|•◦▪·]")
+MARKS = re.compile(r"\]\([^()\s]*\)|(?<=\S)\(#?\S*\)$|\[(?:footnote|endnote|comment): |\[(?:\w+) \d+ bytes [\da-f]{16}\]|<br>|\{\+|\+\}|\[-|-\]|\\[nr]|[\[\]|•◦▪·]")
 
 
 def letters(text):
