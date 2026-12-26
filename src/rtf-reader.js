@@ -162,16 +162,17 @@ export class Reader {
     return at + 1;
   }
 
-  // It has just been read, so its data, if it has any, starts where CONTROL ended.
+  // It has just been read, so its data, which only "bin" has, starts where CONTROL ended.
   #controlWord(word, value, state) {
     const start = CONTROL.lastIndex;
-    const end = word === "bin" ? start + Math.max(0, value ?? 0) : start;
+    const isBinary = word === "bin";
+    const end = isBinary ? start + Math.max(0, value ?? 0) : start;
     if (this.#toSkip > 0 && word !== "u" && word !== "uc") {
       this.#toSkip--;
       return end;
     }
     this.#flush(state);
-    this.#word(word, value, state, this.#bytes.subarray(start, end));
+    this.#word(word, value, state, isBinary ? this.#bytes.subarray(start, end) : undefined);
     state.isNew = false;
     return end;
   }
