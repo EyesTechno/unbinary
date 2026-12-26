@@ -89,6 +89,27 @@ test("--global keeps the attributes file of the user, wherever it is", async (t)
   assert.equal(readFileSync(attributes, "utf8"), "*.txt text\n");
 });
 
+test("--global finds the attributes file that git uses, whatever file says where it is", async (t) => {
+  const home = useHome(t);
+  const folder = makeRepository(t);
+  const attributes = join(home, "my attributes");
+  const setting = "[core]\n\tattributesFile = ~/my attributes\n";
+  const cases = [
+    { ".gitconfig": "[include]\n\tpath = other\n", other: setting },
+    { ".gitconfig": "", other: "", system: setting },
+  ];
+  for (const files of cases) {
+    writeFileSync(attributes, "*.txt text\n");
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(home, name), text);
+    await run(folder, "setup", "--global");
+    assert.match(git(folder, "diff"), CHANGE);
+    assert.equal((await run(folder, "status", "--global")).code, 0);
+    await run(folder, "remove", "--global");
+    assert.equal(readFileSync(attributes, "utf8"), "*.txt text\n");
+    for (const [name, text] of Object.entries(files)) assert.equal(readFileSync(join(home, name), "utf8"), text);
+  }
+});
+
 test("the setup of a repository works on top of --global, also with its own attributes", async (t) => {
   const home = useHome(t);
   const folder = makeRepository(t);
