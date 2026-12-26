@@ -63,8 +63,8 @@ export default {
 
   matches({ bytes }) {
     if (bytes[0] === 0x30) return isCertificate(bytes) || isSignedData(bytes);
-    // XML can have certificates too, but there the rest matters more.
-    return bytes[0] !== 0x3c && bytes.includes("-----BEGIN ");
+    // Programs, databases and XML can have certificates too, but there the rest matters more.
+    return bytes.includes("-----BEGIN ") && bytes[0] !== 0x3c && !bytes.includes(0);
   },
 
   *lines({ bytes }) {
