@@ -24,7 +24,9 @@ def escape(text):
 
 
 def number(value):
-    """The shortest number that is the same, as JavaScript writes it."""
+    """The shortest number that is the same, as JavaScript writes it, or all the digits of a whole one."""
+    if isinstance(value, int):
+        return str(value)
     digits = Decimal(repr(value)).normalize()
     if value == 0 or -7 < digits.adjusted() < 21:
         return f"{digits:f}"

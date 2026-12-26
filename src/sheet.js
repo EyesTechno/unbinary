@@ -24,6 +24,15 @@ export function quoteText(text) {
   return isPlain && !/^(TRUE|FALSE|-?\d+[-:]\d.*)$/.test(text) ? text : `"${text}"`;
 }
 
+// Without what programs add when they save it: 0.10000000000000001 is 0.1.
+export function showNumber(text) {
+  const number = Number(text);
+  if (text.trim() === "" || !Number.isFinite(number)) return text;
+  // An account or a reference of 20 digits, which JavaScript would round.
+  if (/^-?\d+$/.test(text) && !Number.isSafeInteger(number)) return String(BigInt(text));
+  return String(number);
+}
+
 const MOST_RANGES = 50;
 
 // Joins cells with the same text into ranges. Cells have to come row by row.

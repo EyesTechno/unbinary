@@ -51,6 +51,15 @@ test("shows a row in each line, with its columns and the empty rows", async (t) 
   ]);
 });
 
+test("shows all the digits of long whole numbers", async (t) => {
+  const values = ["12345678901234567890", "-9007199254740993", "9007199254740991", "1.2345678901234567E+19"];
+  const cells = values.map((value) => `<c><v>${value}</v></c>`).join("");
+  assert.deepEqual(await contentOf(t, makeExcel(`<row>${cells}</row>`)), [
+    "== Sheet: Budget",
+    "A: 12345678901234567890 | B: -9007199254740993 | C: 9007199254740991 | D: 12345678901234567000",
+  ]);
+});
+
 test("puts text in quotes when it looks like something else", async (t) => {
   const text = (value) => `<c t="inlineStr"><is><t>${value}</t></is></c>`;
   const values = ["12", "TRUE", "=1", "2024-01-31", " a", "a b", "a_x000D_b", "a\nb"];

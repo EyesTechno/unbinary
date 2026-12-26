@@ -5,7 +5,7 @@ import { SETTINGS, settingLines } from "./excel-settings.js";
 import { RichText } from "./excel-text.js";
 import { isTrue, readOfficeParts } from "./office.js";
 import { say } from "./phrase.js";
-import { columnName, columnNumber, emptyRows, quoteText, Ranges, sortRanges } from "./sheet.js";
+import { columnName, columnNumber, emptyRows, quoteText, Ranges, showNumber, sortRanges } from "./sheet.js";
 
 const WHOLE = new Set([...RULES, ...SETTINGS]);
 
@@ -125,10 +125,9 @@ class Sheet {
     if (type === "str") return showText(value);
     if (type === "b") return isTrue(value) ? "TRUE" : "FALSE";
     if (type === "e" || type === "d") return value;
-    const number = Number(value);
-    if (value.trim() === "" || !Number.isFinite(number)) return value;
     const kind = styles.dateKind(style);
-    return (kind && showDate(number, kind, date1904)) || String(number);
+    const isDate = kind && value.trim() !== "" && Number.isFinite(Number(value));
+    return (isDate && showDate(Number(value), kind, date1904)) || showNumber(value);
   }
 
   #showFormula({ row, column, formula, formulaAttributes: { t: type, si: group, ref } }) {
