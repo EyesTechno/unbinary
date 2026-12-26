@@ -4,7 +4,7 @@ import { readLinkTarget } from "./excel-old-link.js";
 import { damaged, joinText, readRecords, RECORD } from "./excel-old-records.js";
 import { frozenLine } from "./excel-settings.js";
 import { say } from "./phrase.js";
-import { columnName, emptyRows, quoteText, Ranges, sortRanges } from "./sheet.js";
+import { columnName, emptyRows, quoteText, Ranges, sortRanges, withoutAuthor } from "./sheet.js";
 
 const LAST_COLUMN = 256;
 
@@ -231,7 +231,7 @@ class Sheet {
     this.#comments.sort((a, b) => a.row - b.row || a.column - b.column);
     for (const { row, column, author, object, text } of this.#comments) {
       const shown = text ?? this.#boxTexts.get(object) ?? "";
-      yield say`[comment ${columnName(column + 1)}${row + 1}] ${author}: ${shown}`;
+      yield say`[comment ${columnName(column + 1)}${row + 1}] ${author}: ${withoutAuthor(shown, author)}`;
     }
   }
 }

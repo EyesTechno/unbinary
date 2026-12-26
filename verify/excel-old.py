@@ -107,7 +107,7 @@ def sheet_lines(book, sheet, formulas):
     for cells, (_, target) in sorted(links.items(), key=lambda item: item[1][0]):
         yield f"[link {cells}] {target}"
     for (row, column), note in sorted(sheet.cell_note_map.items()):
-        yield f"[comment {xlrd.colname(column)}{row + 1}] {note.author or ''}: {note.text}"
+        yield f"[comment {xlrd.colname(column)}{row + 1}] {note.author or ''}: {common.without_author(note.text, note.author)}"
 
 
 def cells_of(top, bottom, left, right):

@@ -84,7 +84,7 @@ test("shows formulas with their last value", async (t) => {
 
 test("shows hidden sheets, names and comments, but not shapes", async (t) => {
   const comment =
-    "<office:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date><text:p>Check</text:p><text:p>it</text:p></office:annotation>";
+    "<office:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date><text:p>Ann:</text:p><text:p>Check</text:p><text:p>it</text:p></office:annotation>";
   const names = (list) => `<table:named-expressions>${list}</table:named-expressions>`;
   const local = names('<table:named-range table:name="Area" table:cell-range-address="$B.$A$1:.$B$2"/>');
   const first = `<table:shapes><draw:rect><text:p>no</text:p></draw:rect></table:shapes>${row(cell("") + cell("", `${comment}<draw:rect><text:p>no</text:p></draw:rect>`))}`;
