@@ -6,6 +6,7 @@ import org.apache.poi.hpsf.DocumentSummaryInformation;
 import org.apache.poi.hpsf.PropertySetFactory;
 import org.apache.poi.hpsf.SummaryInformation;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.hwpf.HWPFDocument;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.ss.usermodel.CellType;
 
@@ -18,6 +19,7 @@ class OldOffice {
         try (var file = new POIFSFileSystem(new File(args[0]), true)) {
             properties(file);
             if (args[0].matches("(?i).*\\.xl[st]")) formulas(new HSSFWorkbook(file));
+            if (args[0].matches("(?i).*\\.do[ct]")) text(new HWPFDocument(file.getRoot()));
         }
         out.flush();
     }
@@ -47,6 +49,34 @@ class OldOffice {
             }
         } catch (Exception error) {
             print("property", "failed", error);
+        }
+    }
+
+    // Paragraphs and the parts of them with the same format, with where they start and end.
+    static void text(HWPFDocument document) {
+        var all = document.getOverallRange();
+        var styles = document.getStyleSheet();
+        for (int index = 0; index < styles.numStyles(); index++) {
+            var style = styles.getStyleDescription(index);
+            if (style != null) print("style", String.valueOf(index), style.getBaseStyle());
+        }
+        print("text", "", all.text());
+        for (int index = 0; index < all.numParagraphs(); index++) {
+            var paragraph = all.getParagraph(index);
+            var facts = new StringBuilder().append(paragraph.getStartOffset()).append(' ').append(paragraph.getEndOffset());
+            facts.append(' ').append(paragraph.isInTable() ? Math.max(1, paragraph.getTableLevel()) : 0);
+            facts.append(' ').append(paragraph.isTableRowEnd() ? 1 : 0);
+            facts.append(' ').append(paragraph.isEmbeddedCellMark() ? 1 : 0);
+            facts.append(' ').append(paragraph.getIlfo()).append(' ').append(paragraph.getIlvl());
+            print("paragraph", facts.toString(), paragraph.getStyleIndex());
+        }
+        for (int index = 0; index < all.numCharacterRuns(); index++) {
+            var run = all.getCharacterRun(index);
+            var facts = new StringBuilder().append(run.getStartOffset()).append(' ').append(run.getEndOffset());
+            facts.append(run.isMarkedDeleted() ? " deleted" : run.isMarkedInserted() ? " inserted" : " -");
+            facts.append(run.isSpecialCharacter() ? " special" : " -").append(run.isData() ? " data" : " -");
+            if (run.isSymbol()) facts.append(' ').append(String.format("%04X", (int) run.getSymbolCharacter())).append(' ').append(run.getSymbolFont().getMainFontName());
+            print("run", facts.toString(), "");
         }
     }
 

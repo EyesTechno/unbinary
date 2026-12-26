@@ -44,7 +44,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - The formats and shapes added to charts, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - The author and date of tracked changes.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
-- Old `.doc` files and files with a password.
+- Files with a password. Old `.doc` files have [their own page](word-old.md).
 
 ## How it was checked
 

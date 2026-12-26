@@ -149,10 +149,10 @@ export function makeOle(streams) {
   });
   const directoryStart = place(Buffer.concat(directory));
   // The table has a place for itself, and here it always fits in the header.
-  const tableCount = Math.ceil((sectors.length + 109) / 128);
+  const tableCount = Math.ceil(sectors.length / 127);
   const tableStart = sectors.length;
   for (let index = 0; index < tableCount; index++) table.push(-3);
-  while (table.length % 128) table.push(FREE);
+  while (table.length < tableCount * 128) table.push(FREE);
   const header = Buffer.alloc(SECTOR, 255);
   Buffer.from("d0cf11e0a1b11ae1", "hex").copy(header);
   header.fill(0, 8, 76);

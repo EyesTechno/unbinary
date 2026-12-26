@@ -5,7 +5,7 @@ import { section } from "../src/office.js";
 import { decoderOf, isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
 import { columnName, emptyRows, quoteText, Ranges, sortRanges } from "../src/sheet.js";
 
-const STREAMS = ["Workbook", "WORKBOOK", "Book", "BOOK"];
+const STREAMS = ["Workbook", "Book"];
 const KINDS = { 1: "macros", 2: "chart", 6: "code" };
 const STATES = { 1: "hidden", 2: "veryHidden" };
 const NAMES = [
