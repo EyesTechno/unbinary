@@ -1,3 +1,5 @@
+import phrases from "./es-phrases.js";
+
 const plural = (count, one, many) => `${count.toLocaleString("es")} ${count === 1 ? one : many}`;
 
 export default {
@@ -95,26 +97,7 @@ export default {
   hasTracked: ([before, after]) => `${before && after ? "Las dos versiones tienen" : before ? "La versión antigua tiene" : "La versión nueva tiene"} control de cambios. Lo que añade está subrayado y lo que borra está tachado.`,
   heading: (level) => `Título ${level}`,
   item: "Lista",
-  labels: [
-    [/^\((\d+) empty rows\)$/, "($1 filas vacías)"],
-    [/^\(1 empty row\)$/, "(1 fila vacía)"],
-    [/^\[format /, "[formato "],
-    [/^\[merged\]/, "[celdas combinadas]"],
-    [/^\[hidden\]/, "[oculto]"],
-    [/^\[frozen\]/, "[fijado]"],
-    [/^\[protected\]/, "[protegido]"],
-    [/^\[comment\b/, "[comentario"],
-    [/^\[link\b/, "[enlace"],
-    [/^\[filter /, "[filtro "],
-    [/^\[table /, "[tabla "],
-    [/^\[validation /, "[validación "],
-    [/^\[conditional /, "[formato condicional "],
-    [/^\[field /, "[campo "],
-    [/^\[image /, "[imagen "],
-    [/^\[picture\]/, "[imagen]"],
-    [/^\[notes\]/, "[notas]"],
-    [/^\[text box\]/, "[cuadro de texto]"],
-  ],
+  phrases,
 
   unreadable: (name, reason) => `No se pudo leer ${name}: ${reason}.`,
   reasons: [
@@ -195,7 +178,6 @@ export default {
         "En un PDF se comparan las palabras. Si solo pasaron a otra línea o a otra página, no es un cambio.",
         "En Excel, cada fila es una línea con su número y las letras de sus columnas. Si añades o quitas filas, las de debajo y las fórmulas que las siguen no cuentan como cambios.",
         "Un texto que ahora está en otro sitio sale como movido, si tiene más de unas pocas palabras.",
-        "Las descripciones de estilos y formatos están en inglés, como en la línea de comandos.",
       ],
     ],
     [

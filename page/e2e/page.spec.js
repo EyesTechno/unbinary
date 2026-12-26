@@ -94,6 +94,45 @@ test("the page in Spanish is in Spanish for everybody, and one can leave it", as
   expect(problems).toEqual([]);
 });
 
+test("says the formats in Spanish, and leaves the text of the document as it is", async ({ page, context, browserName }) => {
+  const run = (text, format = "") => `<w:r><w:rPr>${format}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const line = (content, format = "") => `<w:p><w:pPr>${format}</w:pPr>${content}</w:p>`;
+  const due = (format) => line(run("Payment is due in ") + run("14 days", format) + run("."));
+  const note = line(run("[hidden] bold in Page: align center"));
+  const [clause, first, second] = [line(run("The clause that moves"), '<w:jc w:val="right"/>'), line(run("One that stays"), '<w:jc w:val="center"/>'), line(run("Another that stays"), '<w:jc w:val="both"/>')];
+  const files = [makeWord(clause + first + second + due("") + note), makeWord(first + second + clause + due('<w:b/><w:color w:val="FF0000"/><w:u w:val="wave"/>') + note.replace("[hidden]", "[hidden] not"))];
+  const added = '"14 days" en "Payment is due in 14 days.": negrita, subrayado ondulado, color FF0000';
+  const expected = (rows) => expect(rows.filter({ hasText: "14 days" }).last()).toHaveText(`Nuevo: ${added}`);
+
+  await page.goto("es/");
+  await page.getByLabel("Versión antigua").setInputFiles({ name: "a.docx", mimeType: "", buffer: files[0] });
+  await page.getByLabel("Versión nueva").setInputFiles({ name: "b.docx", mimeType: "", buffer: files[1] });
+  await expected(rows(page, "added"));
+  await expect(rows(page, "added").first()).toHaveText("Nuevo: [hidden] not bold in Page: align center");
+  await expect(rows(page, "moved")).toHaveText(["Movido: The clause that moves", 'Movido: "The clause that moves": alineación: derecha']);
+  await expect(page.locator(".diff")).toContainText("Formatos");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.emulateMedia({ media: "print" });
+  await expect(rows(page, "added").last()).toBeVisible();
+  await page.emulateMedia({ media: null });
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Descargar" }).click()]);
+  const other = await context.newPage();
+  await other.setContent(await readFile(await download.path(), "utf8"));
+  await expected(rows(other, "added"));
+  await other.close();
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "Copiar los cambios" }).click();
+    await expect(page.getByText("Copiado.")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`Nuevo: ${added}\n`);
+  }
+
+  await page.getByLabel("Idioma").selectOption("en");
+  await expect(rows(page, "added").last()).toHaveText('New: "14 days" in "Payment is due in 14 days.": bold, underline wave, color FF0000');
+});
+
 test("cannot connect to anything, and works without a connection", async ({ page, context, browserName }) => {
   const addresses = [];
   page.on("request", (request) => addresses.push(request.url()));

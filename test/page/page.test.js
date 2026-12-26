@@ -14,7 +14,8 @@ const code = [...filesIn("src/").filter((name) => name !== "src/convert.js"), ..
 test("every language has the same texts", () => {
   const shape = (value) => {
     if (Array.isArray(value)) return "list";
-    return typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, shape(item)])) : typeof value;
+    // translate.test.js looks at the phrases.
+    return typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, name === "phrases" ? "phrases" : shape(item)])) : typeof value;
   };
   const { en, ...others } = TEXTS;
   for (const texts of Object.values(others)) {

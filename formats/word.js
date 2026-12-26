@@ -12,6 +12,7 @@ import {
   section,
   withLabel,
 } from "../src/office.js";
+import { say } from "../src/phrase.js";
 import { WordFormats } from "../src/word-formats.js";
 import { styleLines } from "../src/word-styles.js";
 
@@ -68,18 +69,18 @@ function* partLines(type, root, context) {
     for (const comment of root.children) {
       if (comment.name !== "w:comment") continue;
       const { "w:id": id, "w:author": author = "" } = comment.attributes;
-      yield* withLabel(`[comment ${id}] ${author}: `, blocks(comment, context));
+      yield* withLabel(say`[comment ${id}] ${author}: `, blocks(comment, context));
     }
   } else if (type in NOTES) {
     for (const note of root.children) {
       // The others are the lines that separate the notes from the page.
       if (note.name !== NOTES[type] || (note.attributes["w:type"] ?? "normal") !== "normal") continue;
-      yield* withLabel(`${noteLabel(type, note)} `, blocks(note, context));
+      yield* withLabel(say`${noteLabel(type, note)} `, blocks(note, context));
     }
   } else yield* blocks(root, context);
 }
 
-const noteLabel = (type, { attributes }) => `[${type === "footnotes" ? "footnote" : "endnote"} ${attributes["w:id"]}]`;
+const noteLabel = (type, { attributes }) => (type === "footnotes" ? say`[footnote ${attributes["w:id"]}]` : say`[endnote ${attributes["w:id"]}]`);
 
 // Paragraphs and tables, wherever they are inside an element.
 function* blocks(element, context) {

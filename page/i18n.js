@@ -41,12 +41,6 @@ export function translateReason(reason) {
   return reason;
 }
 
-// What a line is about, such as [comment B2] or [link], in front of what comes from the file.
-export function translateLabel(text) {
-  const [pattern, translation] = t.labels.find(([pattern]) => pattern.test(text)) ?? [];
-  return pattern ? text.replace(pattern, translation) : text;
-}
-
 // "== Header (word/header1.xml)" is only "Header" here.
 export function translateTitle(line) {
   const title = line.slice(3).replace(/ \([^()]*\.x?(ht)?ml\)$/, "");

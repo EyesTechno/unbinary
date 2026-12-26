@@ -1,8 +1,10 @@
 import { dateKind, NUMBER_FORMATS, showDate } from "../src/excel-dates.js";
 import { ERRORS, showFormula } from "../src/excel-formulas.js";
+import { frozenLine } from "../src/excel-settings.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 import { section } from "../src/office.js";
 import { decoderOf, isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
+import { say } from "../src/phrase.js";
 import { columnName, emptyRows, quoteText, Ranges, sortRanges } from "../src/sheet.js";
 
 const STREAMS = ["Workbook", "Book"];
@@ -45,7 +47,7 @@ export default {
       if (sheet.kind === 0 || sheet.kind === 1) yield* sheetLines(book, sheet.start);
     }
     yield* section("Names", book.nameLines());
-    if (book.isLocked) yield* section("Protection", ["Locked: the list of sheets"]);
+    if (book.isLocked) yield* section("Protection", [say`Locked: ${say`the list of sheets`}`]);
     yield* olePropertyLines(ole);
     yield* listStreams(ole);
   },
@@ -381,18 +383,18 @@ function* sheetLines(book, start) {
 
   yield* rowLines(book, rows, shared);
   hiddenRows.sort((a, b) => a - b).forEach((row) => hidden.addWhole("hidden", "row", row));
-  if (merged.length > 0) yield `[merged] ${sortRanges(merged).join(" ")}`;
-  for (const [ranges] of hidden.all()) yield `[hidden] ${ranges}`;
+  if (merged.length > 0) yield say`[merged] ${sortRanges(merged).join(" ")}`;
+  for (const [ranges] of hidden.all()) yield say`[hidden] ${ranges}`;
   if (isFrozen && pane) {
-    const parts = pane.map((count, index) => count && `${count} ${index ? "column" : "row"}${count === 1 ? "" : "s"}`);
-    if (parts.some(Boolean)) yield `[frozen] ${parts.filter(Boolean).join(" and ")}`;
+    const line = frozenLine(...pane);
+    if (line) yield line;
   }
-  if (isProtected) yield `[protected] ${hasPassword ? "with a password" : "without a password"}`;
+  if (isProtected) yield say`[protected] ${hasPassword ? say`with a password` : say`without a password`}`;
   const byRange = new Map(links.map(({ range, target }) => [range, target]));
-  for (const range of sortRanges([...byRange.keys()])) yield `[link ${range}] ${byRange.get(range)}`;
+  for (const range of sortRanges([...byRange.keys()])) yield say`[link ${range}] ${byRange.get(range)}`;
   comments.sort((a, b) => a.row - b.row || a.column - b.column);
   for (const { row, column, author, object: id, text: own } of comments) {
-    yield `[comment ${columnName(column + 1)}${row + 1}] ${author}: ${own ?? texts.get(id) ?? ""}`;
+    yield say`[comment ${columnName(column + 1)}${row + 1}] ${author}: ${own ?? texts.get(id) ?? ""}`;
   }
 }
 

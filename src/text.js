@@ -53,7 +53,7 @@ function join(lines, bytes) {
   const output = [];
   let length = 0;
   for (const line of lines) {
-    output.push(escapeUnsafe(line));
+    output.push(escapeUnsafe(String(line)));
     length += output.at(-1).length + 1;
     if (length > LIMITS.outputLength) throw new Unreadable("it has too much text");
   }

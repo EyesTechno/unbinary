@@ -1,10 +1,12 @@
+import { isSame, list, say } from "./phrase.js";
+
 // The formats that someone gave to a part of the text, apart from the text, so that a diff of the words stays as it is.
-// Every value is a text such as "bold" or "14 pt", and only what the style does not say already gets here.
+// Every value is a text or a phrase such as "bold" or "14 pt", and only what the style does not say already gets here.
 
 // Past this size of the XML of a document, the formats could take the time or the memory that the text needs.
 export const LARGEST_WITH_FORMATS = 50 * 1024 * 1024;
-export const TOO_LARGE = "(not shown: the document is too large)";
-const TOO_MANY = "(not shown: there are too many)";
+export const TOO_LARGE = say`(not shown: the document is too large)`;
+const TOO_MANY = say`(not shown: there are too many)`;
 // With more lines than this, nobody reads them and the text could go over the limit.
 const MOST_LINES = 200_000;
 // A style that is used less than this has no usual format: each part says its own.
@@ -50,8 +52,9 @@ export class Formatting {
   }
 
   #group(name) {
-    if (!this.#groups.has(name)) this.#groups.set(name, { size: 0, kinds: new Map() });
-    const group = this.#groups.get(name);
+    const id = String(name);
+    if (!this.#groups.has(id)) this.#groups.set(id, { name, size: 0, kinds: new Map() });
+    const group = this.#groups.get(id);
     group.size++;
     return group.kinds;
   }
@@ -66,11 +69,11 @@ export class Formatting {
   sections() {
     const sections = [{ lines: [] }];
     const usual = new Map();
-    for (const [name, group] of [...this.#groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    for (const [id, group] of [...this.#groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const values = group.size < ENOUGH ? {} : mostOf(group.kinds);
-      usual.set(name, values);
+      usual.set(id, values);
       const shown = this.#all.flatMap((key) => values[key] ?? []);
-      if (shown.length > 0) sections[0].lines.push(`Most text${name && ` in ${name}`}: ${shown.join(", ")}`);
+      if (shown.length > 0) sections[0].lines.push(id ? say`Most text in ${group.name}: ${list(shown)}` : say`Most text: ${list(shown)}`);
     }
     const ends = this.#paragraphs.flatMap(({ pieces, title }, index) => (pieces ? [] : { index, title }));
     let next = 0;
@@ -80,7 +83,7 @@ export class Formatting {
     for (const { from, place, text } of this.#parts(usual)) {
       if (++total > MOST_LINES) return [{ lines: [TOO_MANY] }];
       for (; ends[next].index < from; lines = []) close();
-      lines.push(`${place}: ${text}`);
+      lines.push(say`${place}: ${text}`);
     }
     for (; next < ends.length; lines = []) close();
     return sections;
@@ -104,9 +107,9 @@ export class Formatting {
         for (const key of [...open.keys()]) close(key);
         continue;
       }
-      const values = { ...usual.get(paragraph.group), ...usual.get("") };
+      const values = { ...usual.get(String(paragraph.group)), ...usual.get("") };
       const whole = (key, value) => {
-        if (open.get(key)?.value !== value) {
+        if (!isSame(open.get(key)?.value, value)) {
           close(key);
           if (value) open.set(key, { value, from: index });
         }
@@ -133,11 +136,12 @@ export class Formatting {
       const same = new Map();
       for (const { start, end, values: found } of [...parts.values()].sort((a, b) => a.start - b.start || b.end - a.end)) {
         const text = this.#join(found);
-        if (!same.has(text)) {
-          same.set(text, { from: index, to: index, words: [], text });
-          lines.push(same.get(text));
+        const id = String(text);
+        if (!same.has(id)) {
+          same.set(id, { from: index, to: index, words: [], text });
+          lines.push(same.get(id));
         }
-        same.get(text).words.push([start, end]);
+        same.get(id).words.push([start, end]);
       }
     }
     for (const key of [...open.keys()]) close(key);
@@ -150,16 +154,16 @@ export class Formatting {
   }
 
   #join(values) {
-    return this.#all.flatMap((key) => values[key] ?? []).join(", ");
+    return list(this.#all.flatMap((key) => values[key] ?? []));
   }
 
   #place(from, to, words) {
     const { text } = this.#paragraphs[from];
-    if (words.length === 0) return from === to ? quote(text) : `${quote(text)} to ${quote(this.#paragraphs[to].text)}`;
+    if (words.length === 0) return from === to ? quote(text) : say`${quote(text)} to ${quote(this.#paragraphs[to].text)}`;
     const parts = words.map(([start, end]) => text.slice(start, end).replace(AROUND, ""));
     const quotes = parts.map(quote).join(", ");
     const isClear = words.length === 1 && (parts[0].length >= CLEAR || !isSeen({ text: text.slice(0, words[0][0]) }));
-    return isClear ? quotes : `${quotes} in ${quote(text)}`;
+    return isClear ? quotes : say`${quotes} in ${quote(text)}`;
   }
 }
 
@@ -189,7 +193,10 @@ function count(kinds, keys, item, weight) {
     const kind = kinds.get(key);
     kind.total += weight;
     const value = item.format.own[key];
-    if (value) kind.values.set(value, (kind.values.get(value) ?? 0) + weight);
+    if (!value) continue;
+    const id = String(value);
+    if (!kind.values.has(id)) kind.values.set(id, { value, weight: 0 });
+    kind.values.get(id).weight += weight;
   }
 }
 
@@ -197,12 +204,12 @@ function count(kinds, keys, item, weight) {
 function mostOf(kinds) {
   const usual = {};
   for (const [key, { total, values }] of kinds) {
-    for (const [value, weight] of values) if (weight * 2 > total) usual[key] = value;
+    for (const { value, weight } of values.values()) if (weight * 2 > total) usual[key] = value;
   }
   return usual;
 }
 
-const valueOf = ({ format }, key, usual) => (format.own[key] === usual[key] ? undefined : (format.own[key] ?? format.style(key)));
+const valueOf = ({ format }, key, usual) => (isSame(format.own[key], usual[key]) ? undefined : (format.own[key] ?? format.style(key)));
 
 function usedIn(pieces, more) {
   const used = new Set(more);
@@ -216,7 +223,7 @@ function spansOf(pieces, key, usual) {
   for (const piece of pieces) {
     if (piece.skip?.has(key)) continue;
     const value = valueOf(piece, key, usual);
-    if (spans.length > 0 && spans.at(-1).value === value) spans.at(-1).end = piece.end;
+    if (spans.length > 0 && isSame(spans.at(-1).value, value)) spans.at(-1).end = piece.end;
     else spans.push({ value, start: piece.start, end: piece.end });
   }
   return spans;
@@ -254,7 +261,7 @@ export function compare(kinds, base, all, direct, varies) {
     if (!show) continue;
     says[key] = show(base);
     const isKnown = !facts.some((fact) => fact in direct && varies?.has(fact));
-    if (facts.some((fact) => fact in direct) && (!isKnown || show(all) !== says[key])) own[key] = show(all);
+    if (facts.some((fact) => fact in direct) && (!isKnown || !isSame(show(all), says[key]))) own[key] = show(all);
   }
   return { own, says };
 }

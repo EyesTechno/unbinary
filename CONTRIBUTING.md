@@ -38,6 +38,8 @@ A `file` has:
 - `zip`: the file as a ZIP, with `names`, `has(name)` and `read(name)`.
 - `saveCopy(bytes)`: writes a temporary file and returns its path, for readers that need one.
 
+The words of unbinary itself go in ``say`font ${name}` ``, and the names that the file uses for a format in `word("center")`, both from `src/phrase.js`. The page then says them in other languages and leaves the text of the document as it is. The line is the same for the commands.
+
 There are helpers in `src/xml.js`, and in `src/office.js` for the formats of Microsoft Office. If several formats need another one, add a file called `src/<topic>.js`.
 
 unbinary adds the checksum of the file at the end, escapes control characters and stops at the limits of `src/limits.js`.
@@ -48,7 +50,7 @@ unbinary adds the checksum of the file at the end, escapes control characters an
 
 - `node page/e2e/server.js` builds the page and serves it on http://localhost:8125/unbinary/.
 - To test it in browsers: `cd page`, `npm ci`, `npx playwright install` and `npm test`.
-- Texts are in `page/texts`. A new reason for `Unreadable` needs its Spanish there.
+- Texts are in `page/texts`. A new reason for `Unreadable` needs its Spanish there, and a new phrase in `say` or `word` needs it in `es-phrases.js`. `npm test` says which ones are missing.
 - `page/head.js` makes the page of each language and what search engines and link previews read. If the result looks different, make their pictures again: with the server on, `node page/share.js`.
 - The page can never connect to anything. Keep `connect-src 'none'`.
 

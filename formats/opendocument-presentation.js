@@ -1,6 +1,7 @@
 import { child, listParts, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readTree } from "../src/opendocument.js";
 import { OpenDocumentFormats } from "../src/opendocument-formats.js";
+import { say } from "../src/phrase.js";
 
 // LibreOffice writes these again on its own, for example in all the slides after a new one.
 const FIELDS = {
@@ -66,10 +67,10 @@ function* slideLines(page, style, footers) {
   yield* shapeLines(page, title);
 
   const footer = style["presentation:display-footer"] === "true" && footers.get(page.attributes["presentation:use-footer-name"]);
-  if (footer) yield `[footer] ${footer}`;
+  if (footer) yield say`[footer] ${footer}`;
   const notes = child(page, "presentation:notes");
   const lines = notes ? [...shapeLines(notes)] : [];
-  if (lines.length > 0) yield* withLabel("[notes] ", lines);
+  if (lines.length > 0) yield* withLabel(say`[notes] `, lines);
   yield* commentLines(page);
 }
 
@@ -96,6 +97,6 @@ function* commentLines(page) {
   for (const comment of page.children) {
     if (!COMMENTS.has(comment.name)) continue;
     const author = child(comment, "dc:creator")?.children.join("") ?? "";
-    yield* withLabel(`[comment] ${author}: `, new Reader({ children: [] }).blocks(comment));
+    yield* withLabel(say`[comment] ${author}: `, new Reader({ children: [] }).blocks(comment));
   }
 }

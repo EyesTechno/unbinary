@@ -76,7 +76,7 @@ async function compare() {
   $("cancel").hidden = false;
   say(t.reading(names[0]));
   try {
-    const result = await ask("compare", { files: SIDES.map((side) => files[side].content) }, ({ step, index }) =>
+    const result = await ask("compare", { files: SIDES.map((side) => files[side].content), phrases: t.phrases }, ({ step, index }) =>
       say(step === "read" ? t.reading(names[index]) : t.comparing),
     );
     show(result, names);

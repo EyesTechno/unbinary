@@ -4,6 +4,7 @@ import { section } from "../src/office.js";
 import { Pdf } from "../src/pdf-objects.js";
 import { PageReader, plainText } from "../src/pdf-text.js";
 import { Name, Stream, Text } from "../src/pdf-values.js";
+import { say } from "../src/phrase.js";
 
 // The bits that say what people can not do without another password.
 const ALLOWED = [[4, "print"], [8, "change"], [16, "copy"], [32, "comment"]];
@@ -38,7 +39,7 @@ export default {
       yield* lines;
       if (unknown > 0) yield `(the file does not say what ${unknown} of the letters are)`;
       if (isDamaged) yield "(a part of this page is damaged)";
-      for (const image of images) yield `[image ${pdf.find(image, "Width")} x ${pdf.find(image, "Height")}] ${describe(image.data)}`;
+      for (const image of images) yield say`[image ${pdf.find(image, "Width")} x ${pdf.find(image, "Height")}] ${describe(image.data)}`;
       yield* extras(pdf, page.page);
       parts.push(`${sizeOf(pdf, page)}, content ${describe(content)}`);
     }
@@ -85,22 +86,24 @@ function sizeOf(pdf, { box, rotation }) {
 
 // Links, fields and comments go over the page, and their text is not in it.
 function extras(pdf, page) {
-  const lines = new Set();
+  // Each one once.
+  const lines = new Map();
+  const add = (line) => lines.has(String(line)) || lines.set(String(line), line);
   for (const item of pdf.list(page, "Annots")) {
     const kind = pdf.find(item, "Subtype")?.name;
     const text = oneLine(plainText(pdf.find(item, "Contents")));
     if (kind === "Widget") {
       const line = fieldLine(pdf, item);
-      if (line) lines.add(line);
+      if (line) add(line);
     } else if (kind === "Link") {
       const url = pdf.find(item, "A", "URI");
-      if (url instanceof Text) lines.add(`[link] ${oneLine(plainText(url))}`);
+      if (url instanceof Text) add(say`[link] ${oneLine(plainText(url))}`);
     } else if (COMMENTS.has(kind) && text) {
       const author = oneLine(plainText(pdf.find(item, "T")));
-      lines.add(`[comment] ${author ? `${author}: ` : ""}${text}`);
+      add(say`[comment] ${author ? `${author}: ` : ""}${text}`);
     }
   }
-  return lines;
+  return lines.values();
 }
 
 // A field can be in groups, which have a part of its name and what it does not say.
@@ -114,12 +117,14 @@ function fieldLine(pdf, item) {
   }
   if (names.length === 0) return undefined;
   const kind = found.FT?.name;
-  const label = `[field ${oneLine(names.join("."))}]`;
+  const label = say`[field ${oneLine(names.join("."))}]`;
   if (kind === "Btn" && found.Ff & BUTTON) return undefined;
-  if (kind === "Tx" && found.Ff & PASSWORD) return `${label} (a password)`;
-  if (kind === "Sig") return `${label} ${found.V ? `(signed) ${oneLine(plainText(pdf.find(found.V, "Name")))}` : "(not signed)"}`.trimEnd();
-  return `${label} ${valueOf(pdf, found.V)}`.trimEnd();
+  if (kind === "Tx" && found.Ff & PASSWORD) return say`${label} (a password)`;
+  if (kind === "Sig") return found.V ? withValue(say`${label} (signed)`, oneLine(plainText(pdf.find(found.V, "Name")))) : say`${label} (not signed)`;
+  return withValue(label, valueOf(pdf, found.V));
 }
+
+const withValue = (label, value) => (value.trim() ? say`${label} ${value.trimEnd()}` : label);
 
 function valueOf(pdf, value) {
   if (Array.isArray(value)) return pdf.list(value).map((item) => valueOf(pdf, item)).join(", ");

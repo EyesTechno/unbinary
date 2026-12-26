@@ -1,4 +1,5 @@
 import { TOO_LARGE } from "./formatting.js";
+import { Phrase, say } from "./phrase.js";
 import { FORMAT } from "./word-binary.js";
 import { WordFormats } from "./word-formats.js";
 
@@ -45,7 +46,7 @@ const FONTS = { 0x4a4f: "w:ascii", 0x4a50: "w:eastAsia", 0x4a51: "w:hAnsi", 0x4a
 const STYLE_OF_WORDS = 0x4a30;
 const NO_STYLE = 65;
 const element = (name, attributes = {}, children = []) => ({ name: `w:${name}`, attributes, children });
-const value = (name, text) => element(name, { "w:val": `${text}` });
+const value = (name, text) => element(name, { "w:val": text instanceof Phrase ? text : `${text}` });
 const isOn = (bytes) => (bytes[0] & 1) === 1;
 const isSet = (format, code) => format.has(code) && isOn(format.get(code));
 
@@ -171,7 +172,7 @@ export class OldWordFormats {
     };
     read(0x4a43, "sz", (bytes) => bytes.readUInt16LE(0));
     read(0x4a61, "szCs", (bytes) => bytes.readUInt16LE(0));
-    read(0x2a3e, "u", ([kind]) => UNDERLINES[kind] ?? `of kind ${kind}`);
+    read(0x2a3e, "u", ([kind]) => UNDERLINES[kind] ?? say`of kind ${kind}`);
     if (format.has(0x6870)) read(0x6870, "color", colorOf);
     else read(0x2a42, "color", ([index]) => COLORS[index] ?? "auto");
     read(0x2a0c, "highlight", ([index]) => HIGHLIGHTS[index] ?? "none");
@@ -189,7 +190,7 @@ export class OldWordFormats {
     for (const [code, bytes] of format) if (PARAGRAPH_SWITCHES[code]) found.push(value(PARAGRAPH_SWITCHES[code], bytes[0] & 1));
     const first = (...codes) => codes.map((code) => format.get(code)).find((bytes) => bytes !== undefined);
     const align = first(0x2461, 0x2403)?.[0];
-    if (align !== undefined) found.push(value("jc", ALIGN[align] ?? `of kind ${align}`));
+    if (align !== undefined) found.push(value("jc", ALIGN[align] ?? say`of kind ${align}`));
     // Word also writes here the ones of the list.
     const [left, start] = isList ? [] : [first(0x845e, 0x840f), first(0x8460, 0x8411)];
     const right = first(0x845d, 0x840e);
@@ -261,12 +262,12 @@ const colorOf = (bytes) => (bytes[3] === 0xff ? "auto" : bytes.toString("hex", 0
 function shadeOf(bytes, old) {
   if (bytes?.length >= 11) {
     const pattern = bytes.readUInt16LE(9);
-    return element("shd", { "w:val": pattern === 0xffff ? "nil" : (PATTERNS[pattern] ?? `pattern ${pattern}`), "w:color": colorOf(bytes.subarray(1, 5)), "w:fill": colorOf(bytes.subarray(5, 9)) });
+    return element("shd", { "w:val": pattern === 0xffff ? "nil" : (PATTERNS[pattern] ?? say`pattern ${pattern}`), "w:color": colorOf(bytes.subarray(1, 5)), "w:fill": colorOf(bytes.subarray(5, 9)) });
   }
   if (!old) return undefined;
   const all = old.readUInt16LE(0);
   if (all === 0xffff) return element("shd", { "w:val": "nil" });
-  return element("shd", { "w:val": PATTERNS[all >> 10] ?? `pattern ${all >> 10}`, "w:color": COLORS[all & 31] ?? "auto", "w:fill": COLORS[(all >> 5) & 31] ?? "auto" });
+  return element("shd", { "w:val": PATTERNS[all >> 10] ?? say`pattern ${all >> 10}`, "w:color": COLORS[all & 31] ?? "auto", "w:fill": COLORS[(all >> 5) & 31] ?? "auto" });
 }
 
 function borderOf(side, bytes, old) {
@@ -275,7 +276,7 @@ function borderOf(side, bytes, old) {
   else if (old) [kind, size, color, space] = [old[1], old[0], COLORS[old[2]] ?? "auto", old[3] & 31];
   else return undefined;
   if (kind === 0 || kind === 0xff) return element(side, { "w:val": "none" });
-  return element(side, { "w:val": LINES[kind] ?? `line ${kind}`, "w:sz": `${size}`, "w:color": color, "w:space": `${space}` });
+  return element(side, { "w:val": LINES[kind] ?? say`${say`line`} ${kind}`, "w:sz": `${size}`, "w:color": color, "w:space": `${space}` });
 }
 
 // The places to take away, with 2 bytes or 4 for each, and then the ones to add, with the kind of each.
