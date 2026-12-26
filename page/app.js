@@ -129,7 +129,7 @@ function show(result, names) {
       "div",
       { className: "buttons" },
       make("button", { type: "button", textContent: t.copy, onclick: async () => (answer.textContent = (await copy(report(reportCopy))) ? t.copied : t.notCopied) }),
-      make("button", { type: "button", textContent: t.download, onclick: () => download(report(reportPage), `${names[1].replace(/\.[^.]*$/, "")} - ${t.fileEnd}.html`) }),
+      make("button", { type: "button", textContent: t.download, onclick: () => download(report(reportPage), `${names[1].replace(/\.[^.]*$/, "")}-${t.fileEnd}.html`) }),
       answer,
     ),
     make("h2", { className: "hidden", textContent: t.result }),

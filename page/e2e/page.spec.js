@@ -270,7 +270,7 @@ test("downloads the changes as a page that anybody can open", async ({ page, con
   await choose(page, word("one", "two", ...numbers(400)), word("one", code.replaceAll("<", "&lt;"), ...numbers(400), "end"), [`${code}.docx`, "new.docx"]);
   await expect(rows(page, "added").first()).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download" }).click()]);
-  expect(download.suggestedFilename()).toBe("new - changes.html");
+  expect(download.suggestedFilename()).toBe("new-changes.html");
   const content = await readFile(await download.path(), "utf8");
   const other = await context.newPage();
   const asked = [];
