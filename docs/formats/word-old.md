@@ -8,6 +8,10 @@ For `.doc` and `.dot` files. From version 0.2.0.
 +Payment is due in 14 days.
  | Service | Price |
  | Support | {+200+} |
+
+ == Formats
+ Page: A4, margins 2.54 cm, header 1.27 cm, footer 1.27 cm
++"14 days" in "Payment is due in 14 days.": bold
 ```
 
 ## What it shows
@@ -19,12 +23,14 @@ The lines are like the ones of [`.docx` files](word.md):
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`.
 - Links, and `[picture]` and `[drawing]` where there is one.
 - Footnotes, endnotes, comments, headers and footers, and text boxes, each in its section. Notes and comments have a number by their order.
+- Formats that are not in a style, and the size and margins of the pages, in their own section like [in `.docx` files](word.md) (from version 0.3.0).
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. The text and most formats are in `WordDocument` and `1Table`, and pictures in `Data`.
 
 ## What it does not show
 
-- Fonts, colors, styles and other formats, and margins. You only see that a part changed, not how.
+- The formats of comments and of the styles themselves, the ones of cells and whole tables, and the indents of lists. You only see that a part changed, not how.
+- The formats of documents with more than a million parts with their own format, or 200,000 lines of formats.
 - The numbers of lists, and fields such as page numbers beyond their last result.
 - Which picture is in each place, and the text of charts and embedded files. The code of macros has its own parts.
 - The author and date of tracked changes, and the ones of whole rows.
@@ -41,16 +47,18 @@ Compared line by line with Apache POI 5.4.1, and with olefile 0.47 for the parts
 
 | Result | Files |
 | --- | --- |
-| Equal | 424 |
-| Different | 18 |
-| Only Apache POI could read it | 2 |
-| Only unbinary could read it | 15 |
-| Neither could | 124 |
+| Equal | 410 |
+| Different | 30 |
+| Only Apache POI could read it | 1 |
+| Only unbinary could read it | 17 |
+| Neither could | 125 |
 
 - POI gives the text, its formats, and the style, list and table of each paragraph. The script reads the places of notes, headers and boxes and the number of each style on its own, because POI does not give them.
-- In most of the different ones, POI gives a paragraph the style or the table of the one next to it, or no list when it comes from its style. The words are the same.
-- The 2 that only POI could read are damaged on purpose.
-- Of the 124, 29 are from Word 95 or before and 4 have a password. The rest are damaged or are not Word files.
+- In most of the different ones, POI gives a paragraph the style, the formats or the table of the one next to it, or no list when it comes from its style. In others it does not use the font that the file has for text without one. The words are the same.
+- For the formats, the script works letter by letter with what POI gives for each part of the text and for its styles. POI does not give borders, fills, tab stops, outline levels, the width of letters, or the places of headers and footers, so those are not compared. In half of the files the formats add 4 lines or fewer, and 30% more lines in all.
+- To see that changes are shown, POI made one change in the first paragraph of 147 of the files. A change to bold, size or left margin was shown in all of them, to color in 141, to the indent in 137 and to the alignment in 119. In most of the rest, POI wrote the change in the way of Word 97 in a paragraph that also has the newer one, which is the one that counts.
+- The one that only POI could read is damaged on purpose.
+- Of the 125, 29 are from Word 95 or before and 4 have a password. The rest are damaged or are not Word files.
 - The words were also compared with the ones of antiword 0.37 and of textutil in macOS. What they have and unbinary does not is what it leaves out on purpose: the numbers of lists and what fields do.
 
 To repeat it, see [verify](../../verify/README.md).

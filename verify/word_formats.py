@@ -228,7 +228,7 @@ def show_paragraph(found):
         "close": ("no " if found.get("close") else "") + "space between paragraphs of this style",
         "borders": found.get("borders", "no border"),
         "fill": f"fill {found['fill']}" if found.get("fill", "none") != "none" else "no fill",
-        "tabs": ", ".join(f"{'' if kind == 'left' else f'{kind} '}tab at {', '.join(places)}" for kind, places in tabs.items()) or "no tabs",
+        "tabs": ", ".join(f"{'' if kind == 'left' else f'{kind} '}tab at {' and '.join(places)}" for kind, places in tabs.items()) or "no tabs",
         "outlineLvl": f"outline level {found['outlineLvl']}" if found.get("outlineLvl", "none") != "none" else "no outline level",
         "next": no("next", "keep with next"),
         "together": no("together", "keep lines together"),

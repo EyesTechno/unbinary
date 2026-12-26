@@ -21,14 +21,15 @@ const paragraph = (runs, { style = 0, format = [], end = "\r" } = {}) => {
 };
 const field = (code, result) => [run("\x13", SPECIAL), run(code), run("\x14", SPECIAL), run(result), run("\x15", SPECIAL)];
 
-const STYLES = [[0], [1, 0], [2, 1], [94, 0, change(0x460b, 1, 0)], undefined, [94, 1]];
+// Each style has its number, the one it is based on, and its changes for paragraphs and for words.
+const STYLES = [[0], [1, 0], [2, 1], [94, 0, change(0x460b, 1, 0)], undefined, [94, 1], [94, 0, change(0x2461, 1), change(0x0835, 1)]];
 
 function makeStyles() {
   const styles = STYLES.map((style) => {
     if (!style) return u16(0);
-    const [id, parent = 0xfff, format = []] = style;
+    const [id, parent = 0xfff, format = [], words = []] = style;
     const size = format.length + 2;
-    const bytes = join(u16(id, 1 | (parent << 4), 1, 0, 0), u16(1), Buffer.from("S\0", "utf16le"), u16(size, 0), format, format.length % 2 ? [0] : []);
+    const bytes = join(u16(id, 1 | (parent << 4), 2, 0, 0), u16(1), Buffer.from("S\0", "utf16le"), u16(size, 0), format, format.length % 2 ? [0] : [], u16(words.length), words);
     return join(u16(bytes.length), bytes);
   });
   return join(u16(18), u16(STYLES.length, 10), Buffer.alloc(14), ...styles);
@@ -114,6 +115,9 @@ test("shows paragraphs, headings and lists", async (t) => {
     "# a heading, by the one it is based on",
     "𝄞",
     "",
+    "",
+    "== Formats",
+    '"from its style" to "not in it": style S',
   ]);
 });
 
@@ -201,6 +205,72 @@ test("shows notes, comments, headers and text boxes", async (t) => {
     "== Text boxes",
     "[text box] Inside",
   ]);
+});
+
+// The lines of the formats. `tables` are more parts of the file, as in makeDocument.
+async function formatsOf(t, main, more = {}) {
+  const lines = await contentOf(t, makeDocument({ main, ...more }));
+  const start = lines.indexOf("== Formats");
+  return start < 0 ? [] : lines.slice(start + 1);
+}
+
+test("shows the formats that are not in a style", async (t) => {
+  // The first one is the one of the document.
+  const fonts = join(u16(2, 0), ...["Sea", "Sun"].flatMap((name) => [[47], Buffer.alloc(39), Buffer.from(`${name}\0`, "utf16le")]));
+  const main = [
+    paragraph("Contract", { format: change(0x2461, 1) }),
+    paragraph(["Due in ", run("14 days", change(0x0835, 1)), "."]),
+    paragraph(run("Big and red", [...change(0x4a43, 28, 0), ...change(0x6870, 255, 0, 0, 0)])),
+    paragraph(run("Old red", change(0x2a42, 6))),
+    paragraph(run("Another font", [...change(0x4a4f, 1, 0), ...change(0x4a51, 1, 0)])),
+    paragraph("Moved", { format: [...change(0x845e, ...u16(720)), ...change(0x8460, ...u16(0x10000 - 360)), ...change(0xc60d, 8, 0, 2, ...u16(720, 1440), 0, 0)] }),
+    paragraph("Cell", { format: IN_TABLE, end: "\x07" }),
+  ];
+  assert.deepEqual(await formatsOf(t, main, { tables: { 15: fonts } }), [
+    '"Contract": align center',
+    '"14 days" in "Due in 14 days.": bold',
+    '"Big and red" to "Old red": color FF0000',
+    '"Big and red": 14 pt',
+    '"Another font": font Sun',
+    '"Moved": indent left 36 pt, hanging 18 pt, tab at 36 pt and 72 pt',
+  ]);
+});
+
+test("compares the formats with the ones of the style", async (t) => {
+  const styled = (text, bytes) => paragraph(run(text, bytes), { style: 6 });
+  const main = [
+    styled("as the style", change(0x0835, 1)),
+    styled("also", change(0x0835, 0x80)),
+    paragraph("the same", { style: 6, format: change(0x2461, 1) }),
+    styled("the opposite", change(0x0835, 0x81)),
+    styled("without it", change(0x0835, 0)),
+  ];
+  assert.deepEqual(await formatsOf(t, main), ['"as the style" to "without it": style S', '"the opposite" to "without it": not bold']);
+});
+
+test("does not show the formats that change nothing", async (t) => {
+  const plain = [paragraph("One two three")];
+  // The numbers of the times it was saved, the language, no spelling, and the text in more parts.
+  const noise = [...change(0x6815, 1, 2, 3, 4), ...change(0x486d, 9, 4), ...change(0x0875, 1)];
+  const saved = [paragraph([run("One", noise), run(" ", change(0x0835, 1)), run("two three", change(0x6816, 4, 3, 2, 1))], { format: change(0x6467, 1, 2, 3, 4) })];
+  assert.deepEqual(await formatsOf(t, plain), []);
+  assert.deepEqual(await formatsOf(t, saved), []);
+});
+
+test("shows the size and margins of the pages", async (t) => {
+  // The formats of the pages are where the text of a header would be, as nothing else is there.
+  const page = (...sizes) => sizes.flatMap(([code, size]) => change(code, ...u16(size)));
+  const header = page([0xb01f, 11_906], [0xb020, 16_838], [0x9023, 1440], [0x9024, 1440], [0xb021, 1440], [0xb022, 1440]);
+  const bytes = makeDocument({ main: [paragraph("Hi")], tables: { 6: join(u32(0, 3), u16(0), u32(600), Buffer.alloc(6)) } });
+  const at = bytes.indexOf(Buffer.from([0xec, 0xa5]));
+  join(u16(header.length), header).copy(bytes, at + 600);
+  assert.deepEqual((await contentOf(t, bytes)).slice(1), ["", "== Formats", "Page: A4, margins 2.54 cm, header 1.27 cm, footer 1.27 cm"]);
+});
+
+test("still shows the text when the formats are damaged", async (t) => {
+  // The section is after the end of the file.
+  const tables = { 6: join(u32(0, 3), u16(0), u32(50_000_000), Buffer.alloc(6)) };
+  assert.deepEqual(await contentOf(t, makeDocument({ main: [paragraph("Hi")], tables })), ["Hi", "", "== Formats", "(not shown: they are damaged)"]);
 });
 
 test("shows the properties and the parts", async (t) => {

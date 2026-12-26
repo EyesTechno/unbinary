@@ -322,11 +322,11 @@ function merge(before, after) {
   return { ...before, ...after, tabs };
 }
 
-// "tab at 36 pt, 72 pt, right tab at 451 pt"
+// "tab at 36 pt and 72 pt, right tab at 451 pt"
 function tabsText(tabs) {
   const kinds = new Map();
   for (const [at, kind] of tabs) kinds.set(kind, [...(kinds.get(kind) ?? []), at]);
-  return [...kinds].map(([kind, places]) => `${kind === "left" ? "" : `${kind} `}tab at ${places.join(", ")}`).join(", ") || "no tabs";
+  return [...kinds].map(([kind, places]) => `${kind === "left" ? "" : `${kind} `}tab at ${places.join(" and ")}`).join(", ") || "no tabs";
 }
 
 function swap(facts, names) {

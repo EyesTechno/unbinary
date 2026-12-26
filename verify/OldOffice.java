@@ -1,12 +1,24 @@
 import java.io.File;
 import java.io.PrintStream;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.StringJoiner;
 import org.apache.poi.hpsf.DocumentSummaryInformation;
 import org.apache.poi.hpsf.PropertySetFactory;
 import org.apache.poi.hpsf.SummaryInformation;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.hwpf.HWPFDocument;
+import org.apache.poi.hwpf.sprm.CharacterSprmUncompressor;
+import org.apache.poi.hwpf.sprm.ParagraphSprmUncompressor;
+import org.apache.poi.hwpf.sprm.SprmBuffer;
+import org.apache.poi.hwpf.sprm.SprmIterator;
+import org.apache.poi.hwpf.sprm.SprmOperation;
+import org.apache.poi.hwpf.usermodel.CharacterProperties;
+import org.apache.poi.hwpf.usermodel.CharacterRun;
+import org.apache.poi.hwpf.usermodel.Paragraph;
+import org.apache.poi.hwpf.usermodel.ParagraphProperties;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.ss.usermodel.CellType;
 
@@ -78,6 +90,97 @@ class OldOffice {
             if (run.isSymbol()) facts.append(' ').append(String.format("%04X", (int) run.getSymbolCharacter())).append(' ').append(run.getSymbolFont().getMainFontName());
             print("run", facts.toString(), "");
         }
+        try {
+            formats(document);
+        } catch (Exception error) {
+            print("no formats", "", error);
+        }
+    }
+
+    // The formats of each paragraph and of each part of it, and the ones that its styles give.
+    @SuppressWarnings("deprecation")
+    static void formats(HWPFDocument document) throws Exception {
+        var all = document.getOverallRange();
+        var styles = document.getStyleSheet();
+        var properties = CharacterRun.class.getDeclaredField("_props");
+        properties.setAccessible(true);
+        var changesOf = Paragraph.class.getDeclaredField("_papx");
+        changesOf.setAccessible(true);
+        for (int index = 0; index < styles.numStyles(); index++) {
+            var style = styles.getStyleDescription(index);
+            if (style != null) print("style name", String.valueOf(index), style.getName());
+        }
+        for (int index = 0; index < all.numParagraphs(); index++) {
+            var paragraph = all.getParagraph(index);
+            int id = paragraph.getStyleIndex();
+            var place = paragraph.getStartOffset() + " " + paragraph.getEndOffset() + " ";
+            // In lists, POI mixes these with the ones of the list.
+            var ofStyle = styles.getParagraphStyle(id);
+            var changed = (SprmBuffer) changesOf.get(paragraph);
+            var own = changed == null ? ofStyle : ParagraphSprmUncompressor.uncompressPAP(ofStyle, changed.toByteArray(), 2);
+            var automatic = new int[2];
+            var line = new ArrayList<Integer>();
+            for (int style = id; style >= 0 && style != 4095 && styles.getStyleDescription(style) != null && line.size() < 20; style = styles.getStyleDescription(style).getBaseStyle()) line.add(0, style);
+            for (int style : line) if (styles.getPAPX(style) != null) automatic(styles.getPAPX(style), automatic);
+            var space = automatic.clone();
+            if (changed != null) automatic(changed.toByteArray(), space);
+            print("paragraph format", place + "own", paragraphFormat(own) + "|automatic=" + Arrays.toString(space));
+            print("paragraph format", place + "style", paragraphFormat(ofStyle) + "|automatic=" + Arrays.toString(automatic));
+            for (int part = 0; part < paragraph.numCharacterRuns(); part++) {
+                var run = paragraph.getCharacterRun(part);
+                var base = styles.getCharacterStyle(id);
+                var words = (CharacterProperties) properties.get(run);
+                var family = new ArrayList<byte[]>();
+                int named = words.getIstd();
+                for (int style = named, steps = 0; style != 4095 && style != 10 && steps < 20 && styles.getStyleDescription(style) != null; steps++) {
+                    if (styles.getCHPX(style) != null) family.add(0, styles.getCHPX(style));
+                    style = styles.getStyleDescription(style).getBaseStyle();
+                }
+                for (var changes : family) base = CharacterSprmUncompressor.uncompressCHP(base, changes, 0);
+                place = run.getStartOffset() + " " + run.getEndOffset() + " " + named + " ";
+                print("run format", place + "own", wordsFormat(words, document));
+                print("run format", place + "style", wordsFormat(base, document));
+            }
+        }
+        var range = document.getRange();
+        for (int index = 0; index < range.numSections(); index++) {
+            var section = range.getSection(index);
+            var sizes = new int[] {section.getPageWidth(), section.getPageHeight(), section.getMarginTop(), section.getMarginBottom(), section.getMarginLeft(), section.getMarginRight(), section.getNumColumns()};
+            print("section", section.getStartOffset() + " " + section.getEndOffset(), Arrays.toString(sizes));
+        }
+    }
+
+    // POI does not say if the space before and after is automatic.
+    static void automatic(byte[] changes, int[] found) {
+        for (var all = new SprmIterator(changes, 2); all.hasNext();) {
+            var change = all.next();
+            if (change.getType() == SprmOperation.TYPE_PAP && (change.getOperation() == 0x5B || change.getOperation() == 0x5C)) found[change.getOperation() - 0x5B] = change.getOperand() & 1;
+        }
+    }
+
+    static String paragraphFormat(ParagraphProperties found) {
+        var facts = new StringJoiner("|");
+        facts.add("jc=" + found.getJc()).add("bidi=" + found.getFBiDi()).add("left=" + found.getDxaLeft()).add("right=" + found.getDxaRight());
+        facts.add("first=" + found.getDxaLeft1()).add("before=" + found.getDyaBefore()).add("after=" + found.getDyaAfter()).add("line=" + found.getLspd().toInt());
+        facts.add("next=" + found.getFKeepFollow()).add("together=" + found.getFKeep()).add("page=" + found.getFPageBreakBefore()).add("widow=" + found.getFWidowControl());
+        facts.add("level=" + found.getLvl()).add("tabs=" + Arrays.toString(found.getRgdxaTab()));
+        return facts.toString();
+    }
+
+    static String wordsFormat(CharacterProperties found, HWPFDocument document) {
+        var facts = new StringJoiner("|");
+        facts.add("bold=" + found.isFBold()).add("italic=" + found.isFItalic()).add("strike=" + found.isFStrike()).add("double_strike=" + found.isFDStrike());
+        facts.add("all_caps=" + found.isFCaps()).add("small_caps=" + found.isFSmallCaps()).add("hidden=" + found.isFVanish()).add("outline=" + found.isFOutline());
+        facts.add("shadow=" + found.isFShadow()).add("emboss=" + found.isFEmboss()).add("imprint=" + found.isFImprint());
+        facts.add("size=" + found.getHps()).add("underline=" + found.getKul()).add("ico=" + found.getIco()).add("cv=" + (found.getCv().isEmpty() ? "" : found.getCv().getValue()));
+        facts.add("highlight=" + (found.isFHighlight() ? found.getIcoHighlight() : 0)).add("script=" + found.getIss()).add("spacing=" + found.getDxaSpace()).add("position=" + found.getHpsPos());
+        facts.add("ascii=" + font(found.getFtcAscii(), document)).add("eastAsia=" + font(found.getFtcFE(), document)).add("hAnsi=" + font(found.getFtcOther(), document));
+        return facts.toString();
+    }
+
+    static String font(int index, HWPFDocument document) {
+        var fonts = document.getFontTable().getFontNames();
+        return index >= 0 && index < fonts.length ? fonts[index].getMainFontName() : "";
     }
 
     static void formulas(HSSFWorkbook book) {

@@ -1,6 +1,8 @@
+import { Unreadable } from "../src/limits.js";
 import { section, withLabel } from "../src/office.js";
 import { isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
 import { changesIn, FORMAT, WordFile } from "../src/word-binary.js";
+import { OldWordFormats } from "../src/word-old-formats.js";
 
 const HEADERS = ["header of even pages", "header", "footer of even pages", "footer", "header of the first page", "footer of the first page"];
 const [CELL, LINE, PAGE, COLUMN] = ["\x07", "\x0b", "\x0c", "\x0e"];
@@ -22,6 +24,7 @@ export default {
     yield* section("Comments", [...document.comments()]);
     yield* section("Headers and footers", [...document.headers()]);
     yield* section("Text boxes", [...document.boxes()]);
+    yield* section("Formats", document.formats());
     yield* olePropertyLines(ole);
     yield* listStreams(ole);
   },
@@ -74,6 +77,30 @@ class Document {
     for (const [, lines] of [...this.#parts("boxes", 22), ...this.#parts("headerBoxes", 22)]) {
       if (lines.some((line) => line.trim())) yield* withLabel("[text box] ", lines);
     }
+  }
+
+  // The text can be right in a file where a part of the formats is not.
+  formats() {
+    try {
+      return this.#readFormats();
+    } catch (error) {
+      if (!(error instanceof RangeError || error instanceof Unreadable)) throw error;
+      return ["(not shown: they are damaged)"];
+    }
+  }
+
+  #readFormats() {
+    const file = this.#file;
+    const defaults = file.table("styles");
+    const fonts = [14, 16, 18].map((at) => (defaults.length >= at + 2 ? defaults.readUInt16LE(at) : undefined));
+    const formats = new OldWordFormats(file, this.#styles, this.#fonts, fonts);
+    const { main, headers, ...others } = file.stories;
+    formats.read(main.from, main.to, file.places("sections", 12));
+    // The first six are the lines between the text and the notes.
+    const [first] = file.places("headers").slice(6);
+    if (first) formats.read(Math.min(headers.to, headers.from + first.from), headers.to);
+    for (const name of ["footnotes", "endnotes", "boxes", "headerBoxes"]) formats.read(others[name].from, others[name].to);
+    return formats.lines();
   }
 
   // The lines of each part of a story, such as each footnote. After the last one there is only an empty paragraph.
@@ -250,7 +277,7 @@ function linkIn(file, from, to) {
   return /^\s*HYPERLINK\s+(?:\\[hn]\s+)*"([^"]*)"/i.exec(text)?.[1].replaceAll("\\\\", "\\");
 }
 
-// For each style, the level if it is a heading, and its list.
+// For each style, the level if it is a heading, its list, and its changes of format.
 function readStyles(bytes) {
   if (bytes.length === 0) return [];
   const styles = [];
@@ -278,11 +305,26 @@ function readStyle(bytes, base) {
   if (bytes.length < base + 2) return undefined;
   const id = bytes.readUInt16LE(0) & 0xfff;
   const kind = bytes.readUInt16LE(2);
-  const style = { heading: id >= 1 && id <= 9 ? id : 0, parent: kind >> 4 };
   const from = base + 4 + bytes.readUInt16LE(base) * 2;
-  if ((kind & 15) !== 1 || from + 2 > bytes.length) return style;
-  const format = new Map(changesIn(bytes.subarray(from + 4, from + 2 + bytes.readUInt16LE(from))));
-  return { ...style, list: format.get(FORMAT.list)?.readUInt16LE(0), level: format.get(FORMAT.level)?.[0] };
+  const name = bytes.toString("utf16le", base + 2, from - 2);
+  // First the changes for the paragraph, after a number, and then the ones for its words.
+  const parts = [];
+  for (let at = from; at + 2 <= bytes.length && parts.length < 2; at += 2 + parts.at(-1).length + (parts.at(-1).length % 2)) {
+    parts.push(bytes.subarray(at + 2, at + 2 + bytes.readUInt16LE(at)));
+  }
+  const isParagraph = (kind & 15) === 1;
+  const paragraph = new Map(isParagraph && parts[0] ? changesIn(parts[0].subarray(2)) : []);
+  return {
+    id,
+    name,
+    isParagraph,
+    heading: id >= 1 && id <= 9 ? id : 0,
+    parent: kind >> 4,
+    paragraph,
+    words: new Map(changesIn(parts[isParagraph ? 1 : 0] ?? Buffer.alloc(0))),
+    list: paragraph.get(FORMAT.list)?.readUInt16LE(0),
+    level: paragraph.get(FORMAT.level)?.[0],
+  };
 }
 
 function readFonts(bytes) {

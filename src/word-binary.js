@@ -18,7 +18,6 @@ export const FORMAT = {
   style: 0x4600, inTable: 0x2416, rowEnd: 0x2417, depth: 0x6649, innerCell: 0x244b, innerRowEnd: 0x244c, level: 0x260a, list: 0x460b,
 };
 const LARGE = new Set([0x6645, 0x6646]);
-const WANTED = new Set(Object.values(FORMAT));
 // Pieces of text can have one change of format in a short way.
 const SHORT = { 0x0e: FORMAT.level, 0x18: FORMAT.inTable, 0x19: FORMAT.rowEnd, 0x41: FORMAT.deleted, 0x42: FORMAT.inserted };
 // Letters of one byte are the ones of Windows in the West, also in files of other countries.
@@ -93,6 +92,12 @@ export class WordFile {
     }
   }
 
+  // The size, margins and columns of the pages of a section, from its data in the table.
+  section(data) {
+    const place = data.readInt32LE(2);
+    return new Map(place < 0 ? [] : changesIn(cut(this.#bytes, place + 2, cut(this.#bytes, place, 2).readUInt16LE(0))));
+  }
+
   #paragraphAt(place, piece) {
     const own = find(this.#paragraphs, place).found?.value;
     return { style: own?.style ?? 0, format: this.#merge(new Map(), own?.changes, piece.changes) };
@@ -148,7 +153,7 @@ export class WordFile {
   }
 }
 
-// The changes of format in a list that matter here, as pairs of code and value.
+// The changes of format in a list, as pairs of code and value.
 export function changesIn(bytes) {
   const found = [];
   let at = 0;
@@ -165,7 +170,7 @@ export function changesIn(bytes) {
       } else size = (bytes[at] ?? 0) + 1;
     }
     if (at + size > bytes.length) break;
-    if (WANTED.has(code) || LARGE.has(code)) found.push([code, bytes.subarray(at, at + size)]);
+    found.push([code, bytes.subarray(at, at + size)]);
     at += size;
   }
   return found;
