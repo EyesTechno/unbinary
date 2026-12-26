@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { main } from "../src/cli.js";
+import { isSupported } from "../src/node.js";
 
 // A program such as "head" stops reading before the end, which is not a problem.
 process.stdout.on("error", (error) => {
@@ -7,4 +7,11 @@ process.stdout.on("error", (error) => {
   process.exit();
 });
 
-process.exitCode = await main(process.argv.slice(2), process.stdout, process.stderr);
+if (isSupported(process.version)) {
+  // Only here, because older versions cannot load it.
+  const { main } = await import("../src/cli.js");
+  process.exitCode = await main(process.argv.slice(2), process.stdout, process.stderr);
+} else {
+  process.stderr.write(`unbinary needs Node.js 22.13 or later, and this is ${process.version}.\n`);
+  process.exitCode = 2;
+}

@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { compare } from "./compare.js";
 import { convert } from "./convert.js";
 import { loadFormats } from "./formats.js";
+import { isSupported } from "./node.js";
 import { NotARepository, openGlobal, openRepository } from "./repository.js";
 
 const HELP = `Readable git diff for Office files, databases and other files that git calls binary.
@@ -167,11 +168,6 @@ function showStatus(folder, values, stdout) {
 
 const readVersion = (node) =>
   (node && spawnSync(node, ["--version"], { encoding: "utf8", windowsHide: true }).stdout?.trim()) || undefined;
-
-function isSupported(version) {
-  const [major, minor] = (version ?? "v0.0").slice(1).split(".").map(Number);
-  return major > 22 || (major === 22 && minor >= 13);
-}
 
 // Git waits for all the text, so write it before the program ends.
 function writeAll(file, text) {

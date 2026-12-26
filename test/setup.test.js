@@ -249,6 +249,15 @@ test("the command prints no warnings", () => {
   assert.equal(stderr, "");
 });
 
+test("says which version of Node.js it needs", (t) => {
+  const folder = makeRepository(t);
+  const program = join(import.meta.dirname, "..", "bin", "unbinary.js");
+  const older = 'data:text/javascript,Object.defineProperty(process, "version", { value: "v20.19.0" })';
+  const { status, stderr } = spawnSync(process.execPath, ["--import", older, program, "setup"], { cwd: folder, encoding: "utf8" });
+  assert.deepEqual([status, stderr], [2, "unbinary needs Node.js 22.13 or later, and this is v20.19.0.\n"]);
+  assert.match(git(folder, "diff"), /Binary files/);
+});
+
 test("ends without an error if nobody reads the rest", async (t) => {
   const path = join(temporaryFolder(t), "long.docx");
   writeFileSync(path, word("a".repeat(1_000_000)));
