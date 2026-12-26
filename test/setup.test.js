@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { main } from "../src/cli.js";
@@ -74,6 +74,50 @@ test("setup works from its own copy, and keeps the old one if it fails", async (
   assert.equal(setUpAgain().status, 2);
   assert.match(git(folder, "diff"), CHANGE);
   assert.deepEqual(readdirSync(join(folder, ".git")).filter((name) => name.startsWith("unbinary")), ["unbinary"]);
+});
+
+test("setup and remove keep every byte of the attributes that are not theirs", async (t) => {
+  const folder = makeRepository(t);
+  const path = join(folder, ".git", "info", "attributes");
+  mkdirSync(join(folder, ".git", "info"), { recursive: true });
+  const own = Buffer.from("caf\xe9.txt text\r\n*.mine -diff\n", "latin1");
+  writeFileSync(path, own);
+  await run(folder, "setup");
+  const text = readFileSync(path, "latin1");
+  await run(folder, "remove");
+  assert.deepEqual(readFileSync(path), own);
+
+  // Without the last line, with one more in the middle, or with the ends of lines of Windows.
+  const added = "*.other text\n";
+  const changes = [
+    text.replace("# unbinary: end\n", added),
+    text.replace("*.[pP][nN][gG]", `${added}$&`),
+    `${text.replaceAll("\n", "\r\n")}${added}`,
+  ];
+  for (const changed of changes) {
+    assert.ok(changed.includes(added));
+    writeFileSync(path, changed, "latin1");
+    await run(folder, "setup");
+    assert.equal(read(path).match(/unbinary: start/g).length, 1);
+    assert.match(git(folder, "diff"), CHANGE);
+    await run(folder, "remove");
+    const left = readFileSync(path, "latin1").replaceAll("\r", "");
+    assert.equal(left, "caf\xe9.txt text\n*.mine -diff\n*.other text\n");
+  }
+});
+
+test("remove keeps a link to the attributes, and cleans the file", { skip: process.platform === "win32" }, async (t) => {
+  const folder = makeRepository(t);
+  const path = join(folder, ".git", "info", "attributes");
+  const real = join(folder, "..", "my attributes");
+  mkdirSync(join(folder, ".git", "info"), { recursive: true });
+  writeFileSync(real, "");
+  symlinkSync(real, path);
+  await run(folder, "setup");
+  assert.match(git(folder, "diff"), CHANGE);
+  await run(folder, "remove");
+  assert.equal(read(path), "");
+  assert.equal(read(real), "");
 });
 
 test("it works in the history, from a subfolder, in a worktree and after moving the repository", async (t) => {
