@@ -406,3 +406,36 @@ test("shows the formats of headers, and the ones it can if a part is damaged", a
     '"Draft": all caps',
   ]);
 });
+
+test("shows equations in one line, without losing their shape", async (t) => {
+  const run = (text) => `<m:r><m:t>${text}</m:t></m:r>`;
+  // One element with its settings and parts, such as { num: "a", den: "b" } for a division.
+  const shape = (name, parts, settings = "") => {
+    const content = Object.entries(parts).map(([part, text]) => {
+      return [text].flat().map((item) => `<m:${part}>${item.startsWith("<") ? item : run(item)}</m:${part}>`);
+    });
+    return `<m:${name}><m:${name}Pr>${settings}</m:${name}Pr>${content.flat().join("")}</m:${name}>`;
+  };
+  const square = shape("sSup", { e: "x", sup: "2" });
+  const row = (...cells) => `<m:e>${cells.map(run).join("</m:e><m:e>")}</m:e>`;
+  const equations = {
+    "a/b": shape("f", { num: "a", den: "b" }),
+    "(a+b)/12": shape("f", { num: "a+b", den: "12" }),
+    "n¦k": shape("f", { num: "n", den: "k" }, '<m:type m:val="noBar"/>'),
+    "(x^2)/(y_1)": shape("f", { num: square, den: shape("sSub", { e: "y", sub: "1" }) }),
+    "a_(i+1)^2": shape("sSubSup", { e: "a", sub: "i+1", sup: "2" }),
+    "_1^2C": shape("sPre", { sub: "1", sup: "2", e: "C" }),
+    "√(x^2)": shape("rad", { deg: "<m:ctrlPr/>", e: square }),
+    "√[3](x)": shape("rad", { deg: "3", e: "x" }),
+    "∑_(i=1)^n i": shape("nary", { sub: "i=1", sup: "n", e: "i" }, '<m:chr m:val="∑"/>'),
+    "∫ x": shape("nary", { sub: "<m:ctrlPr/>", sup: "<m:ctrlPr/>", e: "x" }),
+    "(a|b)": shape("d", { e: ["a", "b"] }),
+    "{a": shape("d", { e: "a" }, '<m:begChr m:val="{"/><m:endChr m:val=""/>'),
+    "lim_(x→0) f": shape("func", { fName: shape("limLow", { e: "lim", lim: "x→0" }), e: "f" }),
+    "x=1; y=2": shape("eqArr", { e: ["x=1", "y=2"] }),
+    "[1, 0; 0, 1]": `<m:m><m:mr>${row("1", "0")}</m:mr><m:mr>${row("0", "1")}</m:mr></m:m>`,
+  };
+  const math = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+  const body = Object.values(equations).map((equation) => `<w:p><m:oMath ${math}>${equation}</m:oMath></w:p>`);
+  assert.deepEqual(await contentOf(t, makeWord(body.join(""))), Object.keys(equations));
+});

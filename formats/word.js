@@ -1,3 +1,4 @@
+import { equation, isEquation } from "../src/equations.js";
 import { LARGEST_WITH_FORMATS, TOO_LARGE } from "../src/formatting.js";
 import { graphicLines } from "../src/graphics.js";
 import {
@@ -141,6 +142,7 @@ function inline(element, context, boxes) {
     else if (name === "w:tbl") boxes.push(...table(item, context));
     else if (INSERTED.has(name)) text += marked("{+", inline(item, context, boxes), "+}");
     else if (DELETED.has(name)) text += marked("[-", inline(item, context, boxes), "-]");
+    else if (isEquation(name)) text += equation(item, (part) => inline(part, context, boxes));
     else if (name === "w:hyperlink") text += hyperlink(item, inline(item, context, boxes), context);
     else {
       if (name === "w:drawing" || name === "w:pict" || name === "w:object") {
