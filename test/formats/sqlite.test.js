@@ -69,6 +69,79 @@ test("does not run generated columns, views or virtual tables", async (t) => {
   assert.ok(!lines.includes("== Table: v"));
 });
 
+// A database with an index, as if made by a program with a module that Node does not have.
+function makeIndex(t, name, module, options, sql) {
+  const after = `CREATE VIRTUAL TABLE ${name} USING ${module}(${options})`;
+  const before = `CREATE TABLE ${name}(`.padEnd(after.length - 1, "x") + ")";
+  const file = makeDatabase(t, `${before}; ${sql}`);
+  file.write(after, file.indexOf(before));
+  return file;
+}
+
+test("leaves out the internal data of text indexes, but not the text", async (t) => {
+  const modules = { fts5: ["data", "idx", "docsize"], fts4: ["segments", "segdir", "docsize", "stat"] };
+  for (const [module, names] of Object.entries(modules)) {
+    const parts = names.map((name) => `docs_${name}`);
+    const tables = parts.map((part) => `CREATE TABLE ${part}(a); INSERT INTO ${part} VALUES (1);`).join("");
+    const content = "CREATE TABLE docs_content(id INTEGER PRIMARY KEY, c0); INSERT INTO docs_content VALUES (1, 'Hello');";
+    const lines = await contentOf(t, makeIndex(t, "docs", module, "body", tables + content));
+    assert.deepEqual(lines.slice(lines.indexOf("")), [
+      "",
+      "== Index: docs",
+      `Not shown, because small edits change all of it: ${parts.join(", ")}`,
+      "",
+      "== Table: docs_content",
+      "id: 1 | c0: 'Hello'",
+    ]);
+  }
+});
+
+// A block of an R-tree: how many levels are below, and its rows as [number, ...limits].
+function treeNode(levels, rows, write = "writeFloatBE") {
+  const size = 8 + (rows[0].length - 1) * 4;
+  const block = Buffer.alloc(4 + rows.length * size + 10);
+  block.writeUInt16BE(levels, 0);
+  block.writeUInt16BE(rows.length, 2);
+  for (const [index, [id, ...limits]] of rows.entries()) {
+    block.writeBigInt64BE(BigInt(id), 4 + index * size);
+    for (const [at, limit] of limits.entries()) block[write](limit, 12 + index * size + at * 4);
+  }
+  return `x'${block.toString("hex")}'`;
+}
+const nodes = (...blocks) =>
+  `CREATE TABLE places_node(nodeno INTEGER PRIMARY KEY, data);
+   INSERT INTO places_node VALUES ${blocks.map((block, index) => `(${index + 1}, ${block})`).join(", ")};`;
+
+test("shows the rows of an R-tree by number, whatever its shape", async (t) => {
+  const more = "CREATE TABLE places_rowid(rowid INTEGER PRIMARY KEY, nodeno, a0); INSERT INTO places_rowid VALUES (5, 2, 'Home');";
+  const expected = [
+    "",
+    "== Index: places",
+    "Not shown, because small edits change all of it: places_node",
+    "id: -2 | low: 1.0 | high: 1.5",
+    "id: 5 | low: -0.0 | high: 9.0",
+    "",
+    "== Table: places_rowid",
+    "rowid: 5 | a0: 'Home'",
+  ];
+  const [one, two] = [[5, -0, 9], [-2, 1, 1.5]];
+  const shapes = [[treeNode(0, [one, two])], [treeNode(1, [[3, 0, 9], [2, 1, 2]]), treeNode(0, [two]), treeNode(0, [one])]];
+  for (const shape of shapes) {
+    const lines = await contentOf(t, makeIndex(t, "places", "rtree", "id, low, high, +name TEXT", nodes(...shape) + more));
+    assert.deepEqual(lines.slice(lines.indexOf("")), expected);
+  }
+
+  const integers = makeIndex(t, "places", "rtree_i32", "id,a,b", nodes(treeNode(0, [[1, -5, 7]], "writeInt32BE")));
+  assert.equal((await contentOf(t, integers)).at(-1), "id: 1 | a: -5 | b: 7");
+});
+
+test("says when an R-tree is damaged or contains itself", async (t) => {
+  for (const block of [treeNode(1, [[1, 0, 0]]), treeNode(1, [[7, 0, 0]]), treeNode(0, [[1, 0, 0]]).slice(0, 14) + "'", "'text'"]) {
+    const lines = await contentOf(t, makeIndex(t, "places", "rtree", "id, low, high", nodes(block)));
+    assert.equal(lines.at(-1), "Its rows cannot be read");
+  }
+});
+
 test("reads a database in WAL mode without writing next to it", async (t) => {
   const folder = temporaryFolder(t);
   const path = join(folder, "file.db");
