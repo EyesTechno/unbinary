@@ -6,13 +6,13 @@ import { build } from "../build.js";
 
 const site = await build();
 const port = Number(process.env.PORT) || 8125;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
 
 createServer(async (request, response) => {
   // In a folder, as in GitHub Pages.
   const path = normalize(new URL(request.url, "http://localhost").pathname.replace(/^\/unbinary\//, "/"));
   try {
-    const body = await readFile(join(site, path === "/" ? "index.html" : path));
+    const body = await readFile(join(site, path.endsWith("/") ? `${path}index.html` : path));
     response.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "text/html", "Cache-Control": "no-store" }).end(body);
   } catch {
     response.writeHead(404).end();

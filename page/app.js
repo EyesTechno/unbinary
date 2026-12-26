@@ -341,6 +341,8 @@ addEventListener("paste", (event) => {
 $("lang").append(...Object.entries(NAMES).map(([value, textContent]) => make("option", { value, textContent, lang: value, selected: value === lang })));
 $("lang").onchange = ({ target }) => {
   setLang(target.value);
+  // The address of the page in that language, so that a link to it opens the same.
+  history.replaceState(null, "", new URL(lang === "en" ? ".." : `../${lang}/`, import.meta.url));
   showTexts();
   if (example) showExample(example);
   else if (files.before || files.after) compare();

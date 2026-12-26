@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { folderOf, makePage } from "../../page/head.js";
 import { TEXTS } from "../../page/i18n.js";
 
 const root = new URL("../../", import.meta.url);
@@ -35,8 +36,23 @@ test("every reason has a translation", () => {
   }
 });
 
-test("the page and the rules that block connections are in place", () => {
-  const html = readFileSync(new URL("page/index.html", root), "utf8");
-  assert.match(html, /default-src 'none';.*connect-src 'none';/);
-  assert.doesNotMatch(html, /unsafe|https?:(?!\/\/(eyestechno\.github\.io|github\.com|www\.w3\.org)\/)/);
+test("the page of each language has its texts, the others and the rules that block connections", () => {
+  const template = readFileSync(new URL("page/index.html", root), "utf8");
+  for (const [lang, texts] of Object.entries(TEXTS)) {
+    const html = makePage(template, lang);
+    assert.match(html, /default-src 'none';.*connect-src 'none';/);
+    assert.doesNotMatch(html, /unsafe|https?:(?!\/\/(eyestechno\.github\.io|github\.com|www\.w3\.org|schema\.org)\b)/);
+    assert.ok(html.includes(`<html lang="${lang}">`) && html.includes(`<title>${texts.pageTitle}</title>`) && html.includes(`>${texts.title}</h1>`));
+    const url = `https://eyestechno.github.io/unbinary/${folderOf(lang)}`;
+    assert.ok(html.includes(`<link rel="canonical" href="${url}">`));
+    // Each page has to say the same about all of them, or search engines do not use it.
+    const languages = [...html.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map(([, name, href]) => [name, href]);
+    assert.deepEqual(languages, [["en", "https://eyestechno.github.io/unbinary/"], ["es", "https://eyestechno.github.io/unbinary/es/"], ["x-default", "https://eyestechno.github.io/unbinary/"]]);
+    const about = JSON.parse(/<script type="application\/ld\+json">(.*)<\/script>/.exec(html)[1]);
+    assert.deepEqual([about.url, about.description, about.inLanguage], [url, texts.description, lang]);
+    const picture = readFileSync(new URL(`page/share-${lang}.png`, root));
+    assert.deepEqual([picture.readUInt32BE(16), picture.readUInt32BE(20)], [1200, 630]);
+    // What people see of it in a search.
+    assert.ok(texts.pageTitle.length <= 60 && texts.description.length <= 165, lang);
+  }
 });
