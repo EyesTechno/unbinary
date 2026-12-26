@@ -1,38 +1,34 @@
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Worker } from "node:worker_threads";
+import { fileURLToPath } from "node:url";
 import { describeFile } from "./checksum.js";
 import { LIMITS } from "./limits.js";
 
-// Returns { text }, or { text, problem } if the file could not be read. Then the text is one line that says why.
-// It works in another thread, which can be stopped if a file takes too much time or memory.
-export async function convert(path, limits = {}) {
-  const { seconds, memoryMegabytes } = { ...LIMITS, ...limits };
-  const folder = join(tmpdir(), `unbinary-${randomUUID()}`);
-  const worker = new Worker(new URL("worker.js", import.meta.url), {
-    workerData: { path, folder, limits },
-    resourceLimits: { maxOldGenerationSizeMb: memoryMegabytes },
-  });
+const CHILD = fileURLToPath(new URL("child.js", import.meta.url));
 
-  const { text, problem } = await new Promise((resolve) => {
-    const timer = setTimeout(() => resolve({ problem: `it took more than ${seconds} seconds` }), seconds * 1000);
-    worker.once("message", resolve);
-    worker.once("error", ({ code }) => {
-      resolve({ problem: code === "ERR_WORKER_OUT_OF_MEMORY" ? "it needs too much memory" : "it is damaged" });
-    });
-    worker.once("exit", () => {
-      clearTimeout(timer);
-      resolve({ problem: "it is damaged" });
-    });
-  });
-  // A thread that is busy in native code cannot be stopped, only the whole program. textconv.sh then prints the line.
-  const stuck = setTimeout(() => process.kill(process.pid, "SIGKILL"), 5000);
-  await worker.terminate();
-  clearTimeout(stuck);
-  rmSync(folder, { recursive: true, force: true });
+// Returns { text }, or { text, problem } if the file could not be read. Then the text is one line that says why.
+export async function convert(path, limits = {}) {
+  const folder = join(tmpdir(), `unbinary-${randomUUID()}`);
+  const { text, problem } = await runChild({ path, folder, limits }, { ...LIMITS, ...limits });
+  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 
   if (!problem) return { text };
   return { problem, text: `unbinary could not read this file: ${problem}. ${describeFile(path)}\n` };
+}
+
+// Another process can be stopped at any point if a file takes too much time or memory, even in native code.
+function runChild(request, { seconds, memoryMegabytes }) {
+  const args = [`--max-old-space-size=${memoryMegabytes}`, "--disable-warning=ExperimentalWarning", CHILD];
+  const options = { timeout: seconds * 1000, killSignal: "SIGKILL", maxBuffer: Infinity, windowsHide: true };
+  return new Promise((resolve) => {
+    execFile(process.execPath, [...args, JSON.stringify(request)], options, (error, stdout, stderr) => {
+      if (!error) resolve({ text: stdout });
+      else if (error.killed) resolve({ problem: `it took more than ${seconds} seconds` });
+      else if (stderr.includes("heap out of memory")) resolve({ problem: "it needs too much memory" });
+      else resolve({ problem: error.code === 1 && stdout ? stdout : "it is damaged" });
+    });
+  });
 }
