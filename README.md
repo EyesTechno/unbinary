@@ -28,7 +28,7 @@ $ git diff
 +word/document.xml 1760 bytes 89459477ea7d0a16
 ```
 
-It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, macOS and Windows. It needs Node.js 22.13 or later and git.
+It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, macOS and Windows. With Git LFS, it reads the versions that are already on your computer and never downloads others. It needs Node.js 22.13 or later and git.
 
 [docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program.
 
