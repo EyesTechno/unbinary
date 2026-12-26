@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,9 +32,10 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
 
-  # These runners can take 10 minutes to start, so pull requests do not wait for them.
+  # GitHub often has no free macOS runner and cancels the job, which made good commits look broken.
+  # So it runs every week, and by hand before a release.
   macos:
-    if: github.event_name == 'push'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       matrix:
         include:
