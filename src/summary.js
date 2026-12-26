@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { diffTexts } from "./compare.js";
 import { convert } from "./convert.js";
+import { escapeUnsafe } from "./escape.js";
 import { loadFormats } from "./formats.js";
 import { LIMITS } from "./limits.js";
-import { escapeUnsafe, plainText } from "./text.js";
+import { plainText } from "./text.js";
 
 // GitHub drops a summary of more than 1 MiB.
 const SIZES = { file: 100_000, total: 900_000 };

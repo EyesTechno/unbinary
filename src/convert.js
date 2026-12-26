@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, openSync, readSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describeFile } from "./checksum.js";
+import { describeBytes } from "./checksum.js";
 import { followPointer } from "./lfs.js";
 import { LIMITS } from "./limits.js";
 
@@ -33,4 +33,18 @@ function runChild(request, { seconds, memoryMegabytes }) {
       else resolve({ problem: error.code === 1 && stdout ? stdout : "it is damaged" });
     });
   });
+}
+
+// Works with files of any size, because it does not load them.
+function describeFile(path) {
+  const hash = createHash("sha256");
+  const buffer = Buffer.alloc(1024 * 1024);
+  const file = openSync(path, "r");
+  let size = 0;
+  try {
+    for (let read; (read = readSync(file, buffer)) > 0; size += read) hash.update(buffer.subarray(0, read));
+  } finally {
+    closeSync(file);
+  }
+  return describeBytes(size, hash.digest("hex"));
 }
