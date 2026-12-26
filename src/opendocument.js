@@ -7,6 +7,7 @@ const PREFIXES = {
   ...Object.fromEntries(names.map((name) => [`urn:oasis:names:tc:opendocument:xmlns:${name}:1.0`, name])),
   "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0": "draw",
   "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0": "svg",
+  "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0": "fo",
   "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0": "calcext",
   "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0": "presentation",
   "http://openoffice.org/2009/office": "officeooo",

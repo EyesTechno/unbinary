@@ -1,5 +1,6 @@
-import { child, listParts } from "../src/office.js";
+import { child, listParts, section } from "../src/office.js";
 import { hasBody, pageLines, propertyLines, Reader, readTree } from "../src/opendocument.js";
+import { OpenDocumentFormats } from "../src/opendocument-formats.js";
 
 export default {
   id: "opendocument-text",
@@ -9,9 +10,13 @@ export default {
   matches: (file) => hasBody(file, "office:text"),
 
   *lines({ zip }) {
-    const body = child(child(readTree(zip, "content.xml"), "office:body"), "office:text");
+    const content = readTree(zip, "content.xml");
+    const body = child(child(content, "office:body"), "office:text");
     yield* new Reader(body).blocks(body);
     yield* pageLines(zip);
+    const formats = new OpenDocumentFormats(zip, content);
+    formats.readText(body);
+    yield* section("Formats", formats.lines());
     yield* propertyLines(zip);
     yield* listParts(zip);
   },

@@ -139,7 +139,7 @@ def in_order(item):
 
 
 def quote(text):
-    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"[\s\ufeff]+", " ", text).strip()
     units = text.encode("utf-16-le")
     if len(units) <= 80:
         return f'"{text}"'
