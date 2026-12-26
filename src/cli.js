@@ -15,14 +15,15 @@ const HELP = `Readable git diff for Word, Excel, SQLite and property list files.
   unbinary compare <old> <new>   Show the diff of two files, in a repository or not
 
 Options:
-  --dry-run     With setup, only show what it would write
-  --word-diff   With compare, mark just the words that changed
-  --help        Show this help
+  --only docx,xlsx   With setup, only for files with these extensions
+  --dry-run          With setup, only show what it would write
+  --word-diff        With compare, mark just the words that changed
+  --help             Show this help
 `;
 
 // How many files each command takes, and its options.
 const COMMANDS = {
-  setup: { files: 0, options: ["dry-run"] },
+  setup: { files: 0, options: ["dry-run", "only"] },
   remove: { files: 0, options: [] },
   status: { files: 0, options: [] },
   show: { files: 1, options: [] },
@@ -42,6 +43,7 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
       allowPositionals: true,
       options: {
         "dry-run": { type: "boolean" },
+        only: { type: "string" },
         "word-diff": { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
@@ -63,7 +65,7 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
   }
 
   try {
-    if (command === "setup") return await setUp(folder, values["dry-run"], stdout);
+    if (command === "setup") return await setUp(folder, values, stdout);
     if (command === "remove") return remove(folder, stdout);
     if (command === "status") return showStatus(folder, stdout);
     if (command === "compare") return (await compare(files, { wordDiff: values["word-diff"] }, stdout)) ? 1 : 0;
@@ -75,19 +77,37 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
     stdout.write(text);
     return problem ? 1 : 0;
   } catch (error) {
-    stderr.write(`${error instanceof NotARepository || error.syscall ? error.message : error.stack}\n`);
+    stderr.write(`${error instanceof NotARepository || error instanceof WrongUse || error.syscall ? error.message : error.stack}\n`);
     return 2;
   }
 }
 
-async function setUp(folder, dryRun, stdout) {
-  const formats = await loadFormats();
+async function setUp(folder, { "dry-run": dryRun, only }, stdout) {
+  const all = (await loadFormats()).flatMap((format) => format.extensions);
+  const extensions = only === undefined ? all : chooseExtensions(only, all);
+  const isPartial = only !== undefined;
   const repository = openRepository(folder);
-  if (!dryRun) repository.setUp(formats);
-  const titles = formats.map(({ title }) => title).join(", ");
-  stdout.write(`${dryRun ? "It would write" : "Written"}:\n\n${repository.describe(formats).join("\n")}\n\n`);
-  if (!dryRun) stdout.write(`git diff now reads these files in this repository: ${titles}.\nTo undo it, use "remove" in place of "setup".\n`);
+  if (!dryRun) repository.setUp(extensions, isPartial);
+  const lines = repository.describe(extensions, isPartial);
+  stdout.write(`${dryRun ? "It would write" : "Written"}:\n\n${lines.join("\n")}\n\n`);
+  if (!dryRun) stdout.write('git diff now reads these files in this repository.\nTo undo it, use "remove" in place of "setup".\n');
   return 0;
+}
+
+class WrongUse extends Error {}
+
+// Reads a list such as "docx,xlsx" or ".docx, .XLSX".
+function chooseExtensions(list, all) {
+  const chosen = list
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((name) => name.replace(/^\*?\./, "").toLowerCase());
+  const unknown = chosen.filter((name) => !all.includes(name));
+  if (chosen.length === 0 || unknown.length > 0) {
+    const problem = unknown.length > 0 ? `unbinary does not read ${unknown.join(", ")}.` : "--only needs a list.";
+    throw new WrongUse(`${problem} It reads ${all.join(", ")}.`);
+  }
+  return all.filter((name) => chosen.includes(name));
 }
 
 function remove(folder, stdout) {
@@ -104,7 +124,7 @@ function showStatus(folder, stdout) {
     stdout.write('It is off in this repository. To turn it on, use "setup".\n');
     return 1;
   }
-  const { patterns, node, isCurrent } = status;
+  const { patterns, only, node, isCurrent } = status;
   // The same choice as in textconv.sh.
   const version = readVersion(node);
   const other = version ? undefined : readVersion("node");
@@ -112,12 +132,13 @@ function showStatus(folder, stdout) {
     ? `${node} ${version}`
     : `${node || "the one of setup"} is not there. ${other ? `It uses "node" instead, ${other}` : "There is no other"}`;
   const works = isSupported(version ?? other);
+  const setup = only ? `setup --only ${patterns.map((pattern) => pattern.slice(2)).join(",")}` : "setup";
   stdout.write(
     [
       `It is on in this repository, for ${patterns.join(" ")}`,
       `Program: ${repository.program}, ${isCurrent ? "the same as this one" : "not the same version as this one"}`,
       `Node.js: ${nodeLine}${works ? "" : ". It needs 22.13 or later"}`,
-      ...(isCurrent && works ? [] : ['To update it, use "setup" again.']),
+      ...(isCurrent && works ? [] : [`To update it, use "${setup}" again.`]),
       "",
     ].join("\n"),
   );
