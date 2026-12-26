@@ -7,6 +7,8 @@ import { say } from "./phrase.js";
 import { columnName, emptyRows, quoteText, Ranges, showNumber, sortRanges, withoutAuthor } from "./sheet.js";
 
 const LAST_COLUMN = 256;
+// The kind of the boxes with the text of the comments, among all the objects that are drawn over the cells.
+const COMMENT_BOX = 0x19;
 
 const READERS = {
   [RECORD.sharedText]: (sheet, data) => sheet.addText(data, sheet.book.strings[data.readUInt32LE(6)] ?? ""),
@@ -66,8 +68,10 @@ class Sheet {
   #merged = [];
   #links = new Map();
   #comments = [];
-  // The boxes with the text of the comments, by their number, and the number of the last one.
+  // The texts over the cells by the number of their object, and the ones that are not of a comment.
   #boxTexts = new Map();
+  #shapes = [];
+  // What the next text is in, as { kind, number }.
   #lastObject;
 
   constructor(book) {
@@ -148,13 +152,16 @@ class Sheet {
   }
 
   addObject(data) {
-    if (data.length >= 8) this.#lastObject = data.readUInt16LE(6);
+    if (data.length >= 8) this.#lastObject = { kind: data.readUInt16LE(4), number: data.readUInt16LE(6) };
   }
 
   addBoxText(data, more) {
     if (this.#lastObject === undefined || more.length === 0) return;
+    const { kind, number } = this.#lastObject;
     const count = data.length >= 12 ? data.readUInt16LE(10) : 0;
-    this.#boxTexts.set(this.#lastObject, joinText(more, count));
+    const text = joinText(more, count);
+    this.#boxTexts.set(number, text);
+    if (kind !== COMMENT_BOX && text.trim()) this.#shapes.push({ number, text });
   }
 
   addNote(data) {
@@ -192,6 +199,7 @@ class Sheet {
     }
     for (const range of sortRanges([...this.#links.keys()])) yield say`[link ${range}] ${this.#links.get(range)}`;
     yield* this.#commentLines();
+    yield* this.#shapeLines();
   }
 
   *#rowLines() {
@@ -234,7 +242,23 @@ class Sheet {
       yield say`[comment ${columnName(column + 1)}${row + 1}] ${author}: ${withoutAuthor(shown, author)}`;
     }
   }
+
+  // Some programs do not say that the box of a comment is one.
+  *#shapeLines() {
+    const ofComments = new Set(this.#comments.map(({ object }) => object));
+    for (const { number, text } of this.#shapes) {
+      if (!ofComments.has(number)) yield say`[shape] ${withBreaks(text)}`;
+    }
+  }
 }
+
+// The paragraphs of a shape in one line, as in new files.
+const withBreaks = (text) =>
+  text
+    .trim()
+    .split("\n")
+    .map((line) => line.trim())
+    .join("<br>");
 
 const byNumber = ([a], [b]) => a - b;
 

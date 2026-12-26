@@ -20,12 +20,13 @@ The lines are like the ones of [`.xlsx` files](excel.md):
 - Formulas, with the last value that Excel saved after `->`. The file stores them in pieces, and unbinary puts them together again.
 - Dates and times instead of the numbers that Excel stores.
 - Comments, names, links, merged cells, hidden rows and columns, frozen rows, and which sheets are hidden, protected, charts or have macros of Excel 4.
+- The text of shapes, text boxes and buttons, such as `[shape] Do not edit`, after the comments of each sheet.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. The rows, formats and charts are all in one part, `Workbook`.
 
 ## What it does not show
 
-- Formats of cells, conditional formats, validation rules, filters, charts, pivot tables, pictures and the text of shapes. If only one of these changes, you only see the new checksum of `Workbook`.
+- Formats of cells, conditional formats, validation rules, filters, charts, pivot tables, pictures and shapes without text. If only one of these changes, you only see the new checksum of `Workbook`.
 - The code of macros. You see that its part changed.
 - The spaces that someone wrote in a formula. A formula that it does not understand is `=?`, with its value.
 - The passwords of protected sheets, or if one changed.
@@ -54,6 +55,7 @@ Compared line by line with xlrd 2.0.1 for the values, Apache POI 5.4.1 for formu
 - In 3, POI changes the name of another file, or the result is a zero with a minus sign in another 3.
 - The other 5 have a sheet of macros, which xlrd does not read, a formula stored in the way of an older version, a damaged formula, or a whole sheet as a range.
 - Of the 25, 9 are from Excel 5 or 95. POI does not read them, but their values are equal to the ones of xlrd. Their formulas have not been compared.
+- These files were compared before unbinary showed the text of shapes. That text was compared with the records of 3 files made for it with LibreOffice and POI, and all are equal.
 - The tests of unbinary have more formulas, in files made for them.
 
 To repeat it, see [verify](../../verify/README.md).
