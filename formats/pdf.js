@@ -1,8 +1,9 @@
 import { sha256 } from "../src/checksum.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 import { section } from "../src/office.js";
-import { Name, Pdf, Stream, Text } from "../src/pdf-objects.js";
+import { Pdf } from "../src/pdf-objects.js";
 import { PageReader, plainText } from "../src/pdf-text.js";
+import { Name, Stream, Text } from "../src/pdf-values.js";
 
 // The bits that say what people can not do without another password.
 const ALLOWED = [[4, "print"], [8, "change"], [16, "copy"], [32, "comment"]];

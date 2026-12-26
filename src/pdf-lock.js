@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import { Unreadable } from "./limits.js";
-import { Stream, Text } from "./pdf-objects.js";
+import { Stream, Text } from "./pdf-values.js";
 
 // Many files have an empty password: anyone can open them, but they ask not to print or copy. Without the right one,
 // nothing can be read.

@@ -1,44 +1,14 @@
 import { inflateSync, constants } from "node:zlib";
 import { LIMITS, Unreadable } from "./limits.js";
 import { openLock } from "./pdf-lock.js";
+import { Name, Ref, Stream, Text, Word } from "./pdf-values.js";
 
-// The objects of a PDF. Dictionaries are a Map, and lists an array.
+// The objects of a PDF.
 
 const SPACE = new Set([0, 9, 10, 12, 13, 32]);
 const DELIMITER = new Set([...SPACE, ...Buffer.from("()<>[]{}/%")]);
 const ESCAPES = { n: 10, r: 13, t: 9, b: 8, f: 12 };
 
-export class Name {
-  constructor(name) {
-    this.name = name;
-  }
-}
-// Its bytes can be text in several encodings, or anything else.
-export class Text {
-  constructor(bytes) {
-    this.bytes = bytes;
-  }
-}
-// An object that is in another place, by its number.
-export class Ref {
-  constructor(number, generation) {
-    this.number = number;
-    this.generation = generation;
-  }
-}
-// Data with its dictionary, which says how it is packed.
-export class Stream {
-  constructor(dict, data) {
-    this.dict = dict;
-    this.data = data;
-  }
-}
-// A word that is not a value, such as "obj" or an instruction to draw.
-export class Word {
-  constructor(word) {
-    this.word = word;
-  }
-}
 const END = Symbol("end");
 
 export class Lexer {
