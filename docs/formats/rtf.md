@@ -15,7 +15,7 @@ RTF is text, so git compares it on its own, but among hundreds of codes such as 
 
 - One line for each paragraph, with `-` for lists, and one for each table row, with `<br>` between the paragraphs of a cell.
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`.
-- Links, footnotes and comments in the place where they are, and text boxes after their paragraph.
+- Links, footnotes, endnotes and comments in the place where they are, and text boxes after their paragraph.
 - The type, size and checksum of each image.
 - Headers and footers, each in its section.
 - Title, author, company, keywords and the rest of the properties of the document.

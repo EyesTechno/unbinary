@@ -7,6 +7,7 @@ export class Text {
   cells = [];
   boxes = [];
   isItem = false;
+  isEndnote = false;
   level = 0;
 
   endLine(inTable) {

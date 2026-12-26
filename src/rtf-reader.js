@@ -253,6 +253,9 @@ export class Reader {
     itap: (reader, value) => {
       reader.#inTable = value !== 0;
     },
+    ftnalt: (reader, value, state) => {
+      state.text.isEndnote = true;
+    },
     par: (reader, value, state) => reader.#endLine(state),
     sect: (reader, value, state) => reader.#endLine(state),
     line: (reader, value, state) => reader.#add("\n", state),
@@ -330,7 +333,8 @@ export class Reader {
     const inTable = this.#inTable;
     state.text = new Text();
     state.onEnd = () => {
-      outer.line += `[${kind}: ${state.text.end().join("<br>").trim()}]`;
+      const name = state.text.isEndnote ? "endnote" : kind;
+      outer.line += `[${name}: ${state.text.end().join("<br>").trim()}]`;
       this.#inTable = inTable;
     };
   }
