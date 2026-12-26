@@ -27,11 +27,20 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
    [hidden] F:G
   ```
 
+- Conditional formats, validation rules, filters and tables, one in each line:
+
+  ```diff
+  -[conditional B2:B9] value > 100: fill FF0000
+  +[conditional B2:B9] value > 200: fill FF0000
+   [validation C2:C9] list "Yes,No", message "Is it paid?"
+   [table Sales A1:C9] Region | Price | Total =[Price]*1.21 (sum)
+  ```
+
 - Every part of the file with its size and checksum. If only a chart changes, its part is what you see.
 
 ## What it does not show
 
-- Widths of columns, validation rules, conditional formats, charts and pivot tables. You only see that a part changed, not how.
+- Widths of columns, charts, pivot tables, what a filter hides, and the details of data bars. You only see that a part changed, not how.
 - Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
 - More than 50 groups of cells with the same format: it says how many are left. A new row moves the cells of the formats below it.
 - The code of macros.
@@ -45,19 +54,20 @@ Compared line by line with openpyxl 3.1.5, on the 372 files of the [test collect
 
 | Result | Files |
 | --- | --- |
-| Equal | 876 |
-| Different | 10 |
+| Equal | 872 |
+| Different | 13 |
 | Only openpyxl could read it | 1 |
-| Only unbinary could read it | 25 |
+| Only unbinary could read it | 26 |
 | Neither could | 27 |
 
 - In 2 of the different ones, openpyxl changes the spaces of shared formulas. unbinary keeps them.
-- In 2, openpyxl puts a color or a font where the file does not say any.
+- In 3, openpyxl puts a color or a font where the file does not say any.
+- In `simple-monthly-budget.xlsx`, openpyxl leaves out the data bars that end at a name, and in `stress002.xlsx` it shows line breaks as `_x000a_`.
 - `overlapping-cell-styles.xlsx` has the same cells several times, `60825.xlsx` has a sheet without content that openpyxl leaves out, and `bug60858.xlsx` a date before 1900, which unbinary shows as a number.
-- `universal-content.xlsx` and `tdf66668.xlsx` have the comments in another order than the cells.
+- `universal-content.xlsx` and `tdf66668.xlsx` have comments without an author or in another order than the cells.
 - `xlsx-corrupted.xlsx` has links between its parts that are damaged, so unbinary only lists the parts.
 - openpyxl finds no sheets in files of the Strict variant, so those count as files that only unbinary could read.
 - One of the equal ones takes openpyxl almost a minute, which is the limit of the script, so a slower computer can count it as one that only unbinary could read.
-- openpyxl does not say which sheets have macros or keep all the names, so those come from the XML.
+- openpyxl does not say which sheets have macros or keep all the names, so those come from the XML. So do the rules that only Excel 2010 and later understand.
 
 To repeat it, see [verify](../../verify/README.md).

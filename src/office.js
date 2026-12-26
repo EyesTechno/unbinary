@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { sha256 } from "./checksum.js";
 import { Unreadable } from "./limits.js";
-import { readXml, readXmlTree } from "./xml.js";
+import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
 const OFFICE = "http://schemas.openxmlformats.org";
 // The "Strict" variant of the same formats.
@@ -18,6 +18,8 @@ const PREFIXES = {
   [`${OFFICE}/presentationml/2006/main`]: "p",
   [`${STRICT}/presentationml/main`]: "p",
   "http://schemas.microsoft.com/office/powerpoint/2018/8/main": "p188",
+  "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main": "x14",
+  "http://schemas.microsoft.com/office/excel/2006/main": "xm",
   [`${OFFICE}/drawingml/2006/main`]: "a",
   [`${STRICT}/drawingml/main`]: "a",
   [`${OFFICE}/markup-compatibility/2006`]: "mc",
@@ -26,6 +28,7 @@ const PREFIXES = {
 };
 
 export const readOfficeXml = (zip, part) => readXml(zip.read(part), PREFIXES);
+export const readOfficeParts = (zip, part, whole) => readXmlParts(zip.read(part), PREFIXES, whole);
 export const readOfficeTree = (zip, part) => readXmlTree(zip.read(part), PREFIXES);
 
 export const isZip = (file) => file.bytes.length > 4 && file.bytes.readUInt32LE(0) === 0x04034b50;

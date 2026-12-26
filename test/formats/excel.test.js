@@ -146,3 +146,40 @@ test("does not list all the ranges of a format when they are too many", async (t
   const [, formats] = await contentOf(t, makeExcel(rows.join(""), { styles }));
   assert.match(formats, /^\[format A1 A3 .* A99 and 10 more\] bold$/);
 });
+
+test("shows filters, conditional formats, validation rules and tables", async (t) => {
+  const styles = `<dxfs><dxf><font><b/></font><fill><patternFill><bgColor rgb="FFFF0000"/></patternFill></fill></dxf></dxfs>`;
+  const rule = (attributes, content = "") => `<cfRule ${attributes}>${content}</cfRule>`;
+  const scale = '<colorScale><cfvo type="min"/><cfvo type="percent" val="50"/><color rgb="FFFF0000"/><color theme="4"/></colorScale>';
+  const after = `<autoFilter ref="A1:C9"/>
+    <conditionalFormatting sqref="B9 B2:B3">
+      ${rule('type="colorScale" priority="3"', scale)}
+      ${rule('type="cellIs" operator="between" dxfId="0" priority="1" stopIfTrue="1"', "<formula>1</formula><formula>5</formula>")}
+      ${rule('type="containsText" text="a" priority="4"', "<formula>x</formula>")}${rule('type="top10" rank="5" percent="1" priority="5"')}
+    </conditionalFormatting>
+    <dataValidations><dataValidation type="list" allowBlank="1" showErrorMessage="1" prompt="Pick_x000A_one" sqref="C2"><formula1>"a,b"</formula1></dataValidation>
+      <dataValidation type="whole" operator="greaterThan" errorStyle="warning" showErrorMessage="1" sqref="D2"><formula1>5</formula1></dataValidation></dataValidations>
+    <extLst><ext xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">
+      <x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="expression" priority="2"><xm:f>Other!A1</xm:f>
+        <x14:dxf><font><i/></font></x14:dxf></x14:cfRule><xm:sqref>E2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>
+      <x14:dataValidations><x14:dataValidation type="list" allowBlank="1"><x14:formula1><xm:f>Other!A1:A3</xm:f></x14:formula1><xm:sqref>F2</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>`;
+  const columns = `<tableColumn name="City" totalsRowLabel="Total"/><tableColumn name="Two_x000a_lines" totalsRowFunction="sum">
+    <calculatedColumnFormula>[City]*2</calculatedColumnFormula></tableColumn>`;
+  const parts = {
+    "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["table", "../tables/table1.xml"] }),
+    "xl/tables/table1.xml": xml("table", `<tableColumns>${columns}</tableColumns>`).replace("<table ", '<table displayName="Cities" ref="A1:B4" totalsRowCount="1" '),
+  };
+  assert.deepEqual(await contentOf(t, makeExcel("", { styles, after, parts })), [
+    "== Sheet: Budget",
+    "[filter A1:C9]",
+    "[conditional B2:B3 B9] value between 1 and 5: bold, fill FF0000, and stop",
+    "[conditional E2] =Other!A1: italic",
+    "[conditional B2:B3 B9] colors min FF0000 to percent 50 theme 4",
+    '[conditional B2:B3 B9] contains "a"',
+    "[conditional B2:B3 B9] top 5%",
+    '[validation C2] list "a,b", message "Pick\\none"',
+    "[validation D2] whole number > 5, not blank, only a warning",
+    "[validation F2] list Other!A1:A3, accepts other values",
+    '[table Cities A1:B4] City ("Total") | Two\\nlines =[City]*2 (sum)',
+  ]);
+});

@@ -8,6 +8,7 @@ from xml.etree import ElementTree
 
 import common
 import openpyxl
+from excel_rules import rule_lines
 from excel_styles import format_lines, normal_format, other_lines
 from openpyxl.chartsheet import Chartsheet
 from openpyxl.worksheet._reader import WorksheetReader
@@ -32,7 +33,7 @@ def reference(path):
         notes += [sheet.sheet_state] if sheet.sheet_state != "visible" else []
         yield f"== Sheet: {sheet.title}" + (f" ({', '.join(notes)})" if notes else "")
         if not isinstance(sheet, Chartsheet):
-            yield from sheet_lines(sheet, values[sheet.title])
+            yield from sheet_lines(path, sheet, values[sheet.title])
     names = list(name_lines(path))
     if names:
         yield from ["", "== Names", *names]
@@ -66,7 +67,7 @@ def name_lines(path):
         yield f"{name.get('name')}{f' ({titles[int(sheet)]})' if sheet else ''}: {name.text or ''}"
 
 
-def sheet_lines(sheet, values):
+def sheet_lines(path, sheet, values):
     last = 0
     for number, row in enumerate(sheet.iter_rows(min_row=1, min_col=1), 1):
         cells = []
@@ -82,6 +83,7 @@ def sheet_lines(sheet, values):
             last = number
     yield from format_lines(sheet.parent, sheet)
     yield from other_lines(sheet)
+    yield from rule_lines(path, sheet)
     comments = [cell for row in sheet.iter_rows() for cell in row if cell.comment]
     for cell in comments:
         yield f"[comment {cell.coordinate}] {cell.comment.author or ''}: {cell.comment.text}"

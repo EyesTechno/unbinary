@@ -8,6 +8,12 @@ export function columnName(number) {
   return name;
 }
 
+export function columnNumber(name) {
+  let number = 0;
+  for (const letter of name.toUpperCase()) number = number * 26 + letter.charCodeAt(0) - 64;
+  return number;
+}
+
 export const emptyRows = (count) => `(${count} empty ${count === 1 ? "row" : "rows"})`;
 
 // Text that could be taken for something else goes in quotes.
@@ -94,4 +100,14 @@ function showRange({ type, from, to, left, right, top, bottom }) {
   const first = `${columnName(left)}${top}`;
   const last = `${columnName(right)}${bottom}`;
   return first === last ? first : `${first}:${last}`;
+}
+
+// By row and then by column. Excel does not keep any order.
+export function sortRanges(ranges) {
+  const position = (range) => {
+    const [, column, row] = /^([A-Z]*)(\d*)/i.exec(range);
+    return [Number(row), columnNumber(column)];
+  };
+  const found = ranges.map((range) => [range, ...position(range)]);
+  return found.sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([range]) => range);
 }

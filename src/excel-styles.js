@@ -16,6 +16,7 @@ export class Styles {
   #fonts = [];
   #fills = [];
   #borders = [];
+  #changes = [];
   #numberFormats = new Map(Object.entries(NUMBER_FORMATS));
   #described = [];
 
@@ -27,6 +28,7 @@ export class Styles {
     this.#fonts = list("fonts");
     this.#fills = list("fills");
     this.#borders = list("borders");
+    this.#changes = list("dxfs");
     for (const { attributes } of list("numFmts")) this.#numberFormats.set(attributes.numFmtId, attributes.formatCode ?? "");
   }
 
@@ -44,6 +46,17 @@ export class Styles {
     this.#described[0] ??= this.#describe(normal, font);
     this.#described[style] ??= this.#describe(this.#formats[style], font);
     return this.#described[style] === this.#described[0] ? "" : this.#described[style];
+  }
+
+  // What a conditional format changes. It has its own format or the number of one.
+  describeChange(change) {
+    const format = typeof change === "number" ? this.#changes[change] : change;
+    if (!format) return "";
+    const [font, fill, border, number] = ["font", "fill", "border", "numFmt"].map((name) =>
+      format.children.find((item) => item.name === `s:${name}` || item.name === `x14:${name}`),
+    );
+    const code = number ? `number format ${number.attributes.formatCode}` : "";
+    return [code, describeFont(font), describeChangedFill(fill), describeBorder(border)].filter(Boolean).join(", ");
   }
 
   // The format of the cells that do not say anything.
@@ -76,7 +89,7 @@ const isOn = (value) => value !== "0" && value !== "false";
 const valueOf = (element, name) => child(element, name)?.attributes.val;
 
 // What a font has that the normal one does not.
-export function describeFont(font, normal) {
+function describeFont(font, normal) {
   const found = [];
   const add = (read, show) => {
     const value = read(font);
@@ -96,7 +109,7 @@ export function describeFont(font, normal) {
   return found.join(", ");
 }
 
-export function describeFill(fill) {
+function describeFill(fill) {
   const pattern = child(fill, "s:patternFill");
   if (child(fill, "s:gradientFill")) {
     const stops = child(fill, "s:gradientFill").children.filter(({ name }) => name === "s:stop");
@@ -108,8 +121,16 @@ export function describeFill(fill) {
   return kind === "solid" ? `fill ${front}` : `fill ${kind} ${front} on ${color(child(pattern, "s:bgColor"))}`;
 }
 
+// Here the color is the one of the background, and the pattern can be missing.
+function describeChangedFill(fill) {
+  const pattern = child(fill, "s:patternFill");
+  const kind = pattern?.attributes.patternType ?? "solid";
+  if (!pattern || kind !== "solid") return describeFill(fill);
+  return `fill ${color(child(pattern, "s:bgColor") ?? child(pattern, "s:fgColor"))}`;
+}
+
 // Sides with the same line go together: "border top+bottom thin 000000".
-export function describeBorder(border) {
+function describeBorder(border) {
   const lines = new Map();
   for (const side of SIDES) {
     const line = child(border, `s:${side}`);

@@ -1,6 +1,7 @@
+import { decode, RULES, ruleLines, tableLines } from "../src/excel-rules.js";
 import { Styles } from "../src/excel-styles.js";
-import { findMainPart, listParts, readOfficeXml, relationships } from "../src/office.js";
-import { columnName, emptyRows, quoteText, Ranges } from "../src/sheet.js";
+import { findMainPart, listParts, readOfficeParts, readOfficeXml, relationships } from "../src/office.js";
+import { columnName, columnNumber, emptyRows, quoteText, Ranges, sortRanges } from "../src/sheet.js";
 
 const KINDS = {
   chartsheet: "chart",
@@ -41,6 +42,7 @@ export default {
         continue;
       }
       yield* sheetLines(book, link.part);
+      yield* tableLines(zip, link.part);
       yield* commentLines(zip, link.part);
     }
     if (names.length > 0) {
@@ -117,10 +119,12 @@ function* sheetLines({ zip, strings, styles, date1904 }, part) {
   const formats = new Ranges();
   const hidden = new Ranges();
   const merged = [];
+  const rules = [];
 
-  for (const event of readOfficeXml(zip, part)) {
-    const { open, close, attributes, text } = event;
-    if (cell) {
+  for (const event of readOfficeParts(zip, part, RULES)) {
+    const { open, close, attributes, text, element } = event;
+    if (element) rules.push(element);
+    else if (cell) {
       if (open === "s:v") target = "value";
       else if (open === "s:f") {
         target = "formula";
@@ -159,6 +163,7 @@ function* sheetLines({ zip, strings, styles, date1904 }, part) {
   for (const [ranges, text] of formats.all()) yield `[format ${ranges}] ${text}`;
   if (merged.length > 0) yield `[merged] ${sortRanges(merged).join(" ")}`;
   for (const [ranges] of hidden.all()) yield `[hidden] ${ranges}`;
+  yield* ruleLines(rules, styles);
 
   function showCell(cell) {
     const value = showValue(cell);
@@ -192,9 +197,7 @@ function* sheetLines({ zip, strings, styles, date1904 }, part) {
   }
 }
 
-function showText(raw) {
-  return quoteText(raw.replace(/_x([\da-f]{4})_/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16))));
-}
+const showText = (raw) => quoteText(decode(raw));
 
 const REFERENCE =
   /"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|(?<![\w.$])(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3})(?![\w.(!])|(?<![\w.$])(\$?)(\d+):(\$?)(\d+)(?![\w.(!])|(?<![\w.$])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\w.(!])/gi;
@@ -213,22 +216,6 @@ function moveFormula(formula, rows, columns) {
 
 // A reference that goes past one edge of the sheet comes back from the other.
 const wrap = (number, size) => ((((number - 1) % size) + size) % size) + 1;
-
-function columnNumber(name) {
-  let number = 0;
-  for (const letter of name.toUpperCase()) number = number * 26 + letter.charCodeAt(0) - 64;
-  return number;
-}
-
-// By row and then by column. Excel does not keep any order.
-function sortRanges(ranges) {
-  const position = (range) => {
-    const [, column, row] = /^([A-Z]*)(\d*)/i.exec(range);
-    return [Number(row), columnNumber(column)];
-  };
-  const found = ranges.map((range) => [range, ...position(range)]);
-  return found.sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([range]) => range);
-}
 
 const isTrue = (value) => value === "1" || value === "true";
 
