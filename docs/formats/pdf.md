@@ -17,7 +17,7 @@ For `.pdf` files. From version 0.2.0.
 
 ## What it shows
 
-- The text of each page, line by line, in the order of the file.
+- The text of each page, line by line, in the order of the file. Hebrew, Arabic and the like are in the order in which people read them, also if the file has them from left to right.
 - After it, the images of the page with their size and checksum, its links, the fields of forms with their values, and the comments with their author.
 - If a field is signed, and the name that the signature has. It does not check the signature.
 - Bookmarks, and attached files with their size and checksum.
@@ -27,7 +27,7 @@ For `.pdf` files. From version 0.2.0.
 ## What it does not show
 
 - Paragraphs, tables and columns. A PDF only says where each letter goes. If a word moves to the next line, both lines change, and `git diff --word-diff` helps.
-- The right order, if the program that made the file wrote the text in another one. This also happens with languages that go from right to left, which some files store backwards.
+- The right order, if the program that made the file wrote the text in another one.
 - Text in scanned pages and other images. These only have the checksum of the image.
 - Letters that the file does not explain. Some fonts have only shapes, and nothing says which letter each one is. They show as `�`, with a line that counts them. unbinary does not guess.
 - That some text is hidden: it shows the text in hidden layers, outside the page and behind images like the rest. The text in masks and patterns does not show.

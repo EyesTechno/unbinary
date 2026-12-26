@@ -105,6 +105,66 @@ test("does not add spaces to a text only because it moved", async (t) => {
   );
 });
 
+// A font with these pieces of text, and the instructions that draw some of them.
+function makeLetters(...pieces) {
+  const all = [...new Set(pieces)];
+  const codeOf = (piece) => (all.indexOf(piece) + 1).toString(16).padStart(2, "0");
+  const lettersOf = (piece) => Buffer.from(piece, "utf16le").swap16().toString("hex");
+  const map = all.map((piece) => `1 beginbfchar <${codeOf(piece)}> <${lettersOf(piece)}> endbfchar`).join("\n");
+  const font =
+    "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 1 /LastChar 200 /Widths 10 0 R /ToUnicode 11 0 R>>";
+  const others = { 10: `[${"500 ".repeat(200)}]`, 11: packed(map) };
+  return { options: { font, others }, draw: (list) => `<${list.map(codeOf).join("")}> Tj` };
+}
+
+test("puts text from right to left in the order in which people read it", async (t) => {
+  // As they look from left to right, which is how most programs write them.
+  const lines = {
+    "שלום עולם, 30 ימים": [..."םימי 30 ,םלוע םולש"],
+    "עד 1.5.2024 (סעיף 2)": [...")2 ףיעס( 1.5.2024 דע"],
+    // The same with the shapes of the brackets and not what they are.
+    "חוזה (סעיף 2)": [..."(2 ףיעס) הזוח"],
+    "חברת Bright Corner, 30%": [..."30% ,Bright Corner תרבח"],
+    "The word שלום עולם means hello world": [..."The word םלוע םולש means hello world"],
+    // One shape can be several letters, which stay in their order.
+    بلاد: ["د", "لا", "ب"],
+    // With the marks before their letter, and after it.
+    عَلَيْكُم: ["م", "\u064f", "ك", "\u0652", "ي", "\u064e", "ل", "\u064e", "ع"],
+    عَلَيْ: ["ي", "\u0652", "ل", "\u064e", "ع", "\u064e"],
+  };
+  const { options, draw } = makeLetters(...Object.values(lines).flat());
+  const content = Object.values(lines).map((list) => `${draw(list)} 0 -12 Td`);
+  assert.deepEqual(
+    await pageOf(t, makePage(`BT /F 10 Tf 10 180 Td ${content.join(" ")} ET`, options)),
+    Object.keys(lines),
+  );
+});
+
+test("follows a line that goes from right to left in the file too", async (t) => {
+  const line = [..."חנות 400 שקל"];
+  const { options, draw } = makeLetters(...line, "|");
+  // Each letter in its place, from the right. The digits of a number go to the right.
+  const places = line.map((_, index) => 150 - index * 5);
+  [places[5], places[7]] = [places[7], places[5]];
+  const letters = line.map((letter, index) => `1 0 0 1 ${places[index]} 50 Tm ${draw([letter])}`);
+  // Two cells of a table, and another line.
+  const word = (x, y, text) => `1 0 0 1 ${x} ${y} Tm ${draw([...text].reverse())}`;
+  const content = [...letters, word(150, 30, "חנות"), word(60, 30, "שקל"), word(150, 10, "שקל")];
+  assert.deepEqual(await pageOf(t, makePage(`BT /F 10 Tf ${content.join(" ")} ET`, options)), [
+    "חנות 400 שקל",
+    "חנות שקל",
+    "שקל",
+  ]);
+});
+
+test("does not take long with a very long line from right to left", async (t) => {
+  const { options, draw } = makeLetters("ש", "%", "a", " ", "(");
+  const content = `BT /F 10 Tf ${draw(["ש", "%", "a", " ", "("]).repeat(100_000)} ET`;
+  const { text, problem } = await convertBytes(t, makePage(packed(content), options), { seconds: 6 });
+  assert.equal(problem, undefined);
+  assert.equal(text.split("\n")[1].length, 500_000);
+});
+
 test("does not take long with a very long page", async (t) => {
   const content = `BT /F 10 Tf 10 50 Td ${"[(word) -500 (next) -500] TJ ".repeat(100_000)} ET`;
   const { text } = await convertBytes(t, makePage(packed(content)), { seconds: 6 });
