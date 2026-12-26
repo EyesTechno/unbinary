@@ -102,18 +102,30 @@ function* blocks(element, context) {
 function* paragraph(element, context) {
   // Text boxes hold their own paragraphs, which go after this one. So does the text of charts.
   const boxes = [];
-  const text = inline(element, context, boxes);
+  let text = inline(element, context, boxes);
+  if (!context.inDeletedRow && hasDeletedMark(element)) text = withDeletedMark(text);
   yield* (paragraphPrefix(element, context.styles) + text).split("\n");
   yield* boxes;
 }
 
+// Without its mark, a paragraph joins the next one, even if all its words stay.
+function hasDeletedMark(element) {
+  const properties = child(child(element, "w:pPr"), "w:rPr");
+  return properties?.children.some(({ name }) => DELETED.has(name)) ?? false;
+}
+
+// Together with the deleted words before it, if there are any: "[-The end.¶-]".
+const withDeletedMark = (text) => (text.endsWith("-]") ? `${text.slice(0, -2)}¶-]` : `${text}[-¶-]`);
+
 function* table(element, context) {
   for (const row of rowsOf(element, "w:tr")) {
-    const cells = [...rowsOf(row, "w:tc")].map((cell) => [...blocks(cell, context)].join("<br>"));
-    const line = `| ${cells.join(" | ")} |`;
     const properties = child(row, "w:trPr");
+    const isDeleted = child(properties, "w:del") !== undefined;
+    const inRow = isDeleted ? { ...context, inDeletedRow: true } : context;
+    const cells = [...rowsOf(row, "w:tc")].map((cell) => [...blocks(cell, inRow)].join("<br>"));
+    const line = `| ${cells.join(" | ")} |`;
     if (child(properties, "w:ins")) yield `{+${line}+}`;
-    else if (child(properties, "w:del")) yield `[-${line}-]`;
+    else if (isDeleted) yield `[-${line}-]`;
     else yield line;
   }
 }
