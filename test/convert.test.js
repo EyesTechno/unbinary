@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { convert } from "../src/convert.js";
-import { convertBytes, makeWord, makeZip, temporaryFolder, wordParts } from "./helpers.js";
+import { convertBytes, makeOle, makeWord, makeZip, temporaryFolder, wordParts } from "./helpers.js";
 
 const paragraph = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -33,7 +33,7 @@ test("shows one line with the reason, the size and the checksum when it cannot r
   const doctype = makeZip({ ...wordParts(""), "word/document.xml": "<!DOCTYPE a><a/>" });
   const cases = [
     [Buffer.from([0, 1, 2]), "it is encrypted, damaged or in a format that unbinary does not know"],
-    [Buffer.from("d0cf11e0a1b11ae1", "hex"), "it is encrypted, damaged or in a format that unbinary does not know"],
+    [makeOle({ EncryptedPackage: "a" }), "it is encrypted, damaged or in a format that unbinary does not know"],
     [word.subarray(0, -30), "the ZIP directory is missing"],
     [doctype, "its XML has a DOCTYPE, which is not read for safety"],
     [word, "it is too large", { fileBytes: 10 }],

@@ -1,3 +1,4 @@
+import { showDate } from "../src/excel-dates.js";
 import { decode, RULES, ruleLines, tableLines } from "../src/excel-rules.js";
 import { SETTINGS, settingLines, workbookLocks } from "../src/excel-settings.js";
 import { Styles } from "../src/excel-styles.js";
@@ -217,33 +218,6 @@ function moveFormula(formula, rows, columns) {
 const wrap = (number, size) => ((((number - 1) % size) + size) % size) + 1;
 
 const isTrue = (value) => value === "1" || value === "true";
-
-const DAY = 86_400;
-
-function showDate(number, kind, date1904) {
-  // Excel shows these as "####", so the number is more useful.
-  if (number < 0 || number >= 2_958_466) return undefined;
-  const milliseconds = Math.round(number * DAY * 1000);
-  const time = (total) => {
-    const pad = (value) => String(value).padStart(2, "0");
-    const seconds = Math.floor(total / 1000);
-    const fraction = total % 1000 ? `.${String(total % 1000).padStart(3, "0")}` : "";
-    return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}${fraction}`;
-  };
-  if (kind === "duration") return time(milliseconds);
-  const days = Math.floor(milliseconds / (DAY * 1000));
-  const rest = milliseconds % (DAY * 1000);
-  if (days === 0 && !date1904) return time(rest);
-
-  let date;
-  // Excel counts a February 29 in 1900 that did not exist.
-  if (days === 60 && !date1904) date = "1900-02-29";
-  else {
-    const start = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, days < 60 ? 31 : 30);
-    date = new Date(start + days * DAY * 1000).toISOString().slice(0, 10);
-  }
-  return rest ? `${date} ${time(rest)}` : date;
-}
 
 function* commentLines(zip, sheet) {
   for (const { type, part } of relationships(zip, sheet)) {
