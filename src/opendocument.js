@@ -8,6 +8,8 @@ const PREFIXES = {
   "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0": "draw",
   "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0": "svg",
   "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0": "calcext",
+  "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0": "presentation",
+  "http://openoffice.org/2009/office": "officeooo",
   "http://www.w3.org/1999/xlink": "xlink",
   "http://purl.org/dc/elements/1.1/": "dc",
 };
@@ -109,8 +111,11 @@ export class Reader {
   #kinds = new Map();
   // If a space here would be ignored, because it is at the start or after another one.
   #ignoreSpace = true;
+  #fields;
 
-  constructor(body) {
+  // `fields` has the text to show for the ones that change on their own, such as { "text:date": "[date]" }.
+  constructor(body, fields = {}) {
+    this.#fields = fields;
     for (const region of child(body, "text:tracked-changes")?.children ?? []) {
       if (region.name !== "text:changed-region") continue;
       const id = region.attributes["xml:id"] ?? region.attributes["text:id"];
@@ -219,6 +224,7 @@ export class Reader {
     const change = attributes["text:change-id"];
     const symbol = { "text:tab": "\t", "text:line-break": "\n" }[name];
     if (symbol) addFixed(symbol);
+    else if (Object.hasOwn(this.#fields, name) && attributes["text:fixed"] !== "true") addFixed(this.#fields[name]);
     else if (name === "text:s") {
       const count = Math.floor(Number(attributes["text:c"] ?? 1)) || 0;
       if (count > 100_000) throw new Unreadable("it has too much text");
@@ -243,7 +249,7 @@ export class Reader {
       }
     } else if (name === "draw:frame") {
       // Each one is the same content, for programs that cannot show the one before.
-      const content = children.find((part) => part.name?.startsWith("draw:"));
+      const content = children.find((part) => part.name?.startsWith("draw:") || part.name === "table:table");
       if (content) read([content]);
     } else if (PARAGRAPHS.has(name) || name === "text:list" || name === "table:table") {
       const lines = this.#inside(() => [...this.blocks({ children: [item] })]);

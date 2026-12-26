@@ -5,7 +5,8 @@ import re
 from odf import namespaces as ns
 from odf.opendocument import load
 
-NAMES = {ns.TEXTNS: "text", ns.TABLENS: "table", ns.OFFICENS: "office", ns.DRAWNS: "draw", ns.DCNS: "dc", ns.SVGNS: "svg", ns.STYLENS: "style"}
+NAMES = {ns.TEXTNS: "text", ns.TABLENS: "table", ns.OFFICENS: "office", ns.DRAWNS: "draw", ns.DCNS: "dc", ns.SVGNS: "svg", ns.STYLENS: "style", ns.PRESENTATIONNS: "presentation",
+         "http://openoffice.org/2009/office": "officeooo"}
 SKIP = """dc:creator dc:date office:binary-data office:event-listeners office:forms svg:desc svg:title text:note-citation
 text:ruby-text text:script text:tracked-changes text:alphabetical-index-source text:bibliography-source text:illustration-index-source
 text:object-index-source text:table-index-source text:table-of-content-source text:user-index-source""".split()
@@ -168,7 +169,7 @@ class Text:
                 text = "".join(self.pieces(node.childNodes, boxes))
                 yield f"\ue004[\ue005{text}\ue004]({url})\ue005" if text and url and not url.startswith("#") else text
             elif kind == "draw:frame":
-                yield from self.pieces([item for item in node.childNodes if name(item).startswith("draw:")][:1], boxes)
+                yield from self.pieces([item for item in node.childNodes if name(item).startswith(("draw:", "table:table"))][:1], boxes)
             elif kind in ("text:p", "text:h", "text:list", "table:table"):
                 lines = self.block(node)
                 boxes += lines if any(line.strip() for line in lines) else []
