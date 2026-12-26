@@ -261,6 +261,21 @@ test("ends without an error if nobody reads the rest", async (t) => {
   assert.deepEqual([code, errors], [0, ""]);
 });
 
+test("shows what git says if it does not trust the repository or cannot write its settings", async (t) => {
+  const folder = makeRepository(t);
+  process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = "1";
+  try {
+    assert.match((await run(folder, "setup")).error, /dubious ownership[^]*safe\.directory/);
+  } finally {
+    delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
+  }
+  writeFileSync(join(folder, ".git", "config.lock"), "");
+  const { code, error } = await run(folder, "setup");
+  assert.equal(code, 2);
+  assert.match(error, /^error: could not lock config file [^\n]*\n$/);
+  assert.match(git(folder, "diff"), /Binary files/);
+});
+
 test("explains wrong uses", async (t) => {
   const folder = temporaryFolder(t);
   // So that git does not find a repository in a folder above.

@@ -79,9 +79,16 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
     stdout.write(text);
     return problem ? 1 : 0;
   } catch (error) {
-    stderr.write(`${error instanceof NotARepository || error instanceof WrongUse || error.syscall ? error.message : error.stack}\n`);
+    stderr.write(`${explain(error)}\n`);
     return 2;
   }
+}
+
+function explain(error) {
+  if (error instanceof NotARepository || error instanceof WrongUse || error.syscall) return error.message;
+  // From git, for example if it cannot write its settings.
+  if (typeof error.stderr === "string" && error.stderr) return error.stderr.trim();
+  return error.stack;
 }
 
 async function setUp(folder, { "dry-run": dryRun, global, only }, stdout) {
