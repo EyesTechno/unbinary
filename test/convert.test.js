@@ -59,6 +59,18 @@ test("stops a file that takes too much time or memory", async (t) => {
   assert.match((await convertBytes(t, large, { memoryMegabytes: 20 })).problem, /too much memory/);
 });
 
+test("stops a file that needs too much memory for bytes, which Node does not limit", async (t) => {
+  const size = 1024 * 1024;
+  const pdf = `%PDF-1.7
+1 0 obj <</Pages 2 0 R /Type /Catalog>> endobj
+2 0 obj <</Kids [3 0 R]>> endobj
+3 0 obj <</Contents [${"4 0 R ".repeat(300)}]>> endobj
+4 0 obj <</Length ${size}>> stream
+${" ".repeat(size)}
+endstream endobj`;
+  assert.equal((await convertBytes(t, pdf, { memoryMegabytes: 100 })).problem, "it needs too much memory");
+});
+
 test("deletes its temporary files", async (t) => {
   // A folder of its own, because other tests run at the same time.
   const folder = temporaryFolder(t);

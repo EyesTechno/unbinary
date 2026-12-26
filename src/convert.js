@@ -29,7 +29,7 @@ function runChild(request, { seconds, memoryMegabytes }) {
     execFile(process.execPath, [...args, JSON.stringify(request)], options, (error, stdout, stderr) => {
       if (!error) resolve({ text: stdout });
       else if (error.killed) resolve({ problem: `it took more than ${seconds} seconds` });
-      else if (stderr.includes("heap out of memory")) resolve({ problem: "it needs too much memory" });
+      else if (stderr.includes("out of memory")) resolve({ problem: "it needs too much memory" });
       else resolve({ problem: error.code === 1 && stdout ? stdout : "it is damaged" });
     });
   });
