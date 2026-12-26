@@ -38,7 +38,9 @@ export async function bundle(entry) {
   const ids = (await readdir(join(ROOT, "formats"))).filter((name) => name.endsWith(".js")).sort();
   // A browser cannot read a folder, so this takes the place of src/formats.js.
   const list = ids.map((name, index) => `import format${index} from "../formats/${name}";\n`).join("");
-  const made = { "page/formats.js": `${list}\nexport default [${ids.map((_, index) => `format${index}`).join(", ")}];\n` };
+  const made = {
+    "page/formats.js": `${list}\nexport default [${ids.map((_, index) => `format${index}`).join(", ")}];\n`,
+  };
 
   const names = new Map();
   const parts = [];

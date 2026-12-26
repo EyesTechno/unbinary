@@ -14,6 +14,9 @@ export default {
     yield* reader.body.lines;
     for (const [title, lines] of reader.pageParts) yield* section(title, lines);
     const properties = Object.entries(PROPERTIES).map(([key, title]) => [title, (reader.properties[key] ?? "").trim()]);
-    yield* section("Properties", properties.filter(([, value]) => value !== "").map((property) => property.join(": ")));
+    yield* section(
+      "Properties",
+      properties.filter(([, value]) => value !== "").map((property) => property.join(": ")),
+    );
   },
 };

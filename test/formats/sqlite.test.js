@@ -47,7 +47,10 @@ test("sorts by primary key, whatever the order in the file", async (t) => {
 });
 
 test("reads odd names and other encodings", async (t) => {
-  const file = makeDatabase(t, `PRAGMA encoding = 'UTF-16le'; CREATE TABLE "a ""b"("c ""d", "select"); INSERT INTO "a ""b" VALUES ('ñ', '€');`);
+  const file = makeDatabase(
+    t,
+    `PRAGMA encoding = 'UTF-16le'; CREATE TABLE "a ""b"("c ""d", "select"); INSERT INTO "a ""b" VALUES ('ñ', '€');`,
+  );
   assert.deepEqual((await contentOf(t, file)).slice(-2), ['== Table: a "b', `c "d: 'ñ' | select: '€'`]);
 });
 
@@ -83,7 +86,8 @@ test("leaves out the internal data of text indexes, but not the text", async (t)
   for (const [module, names] of Object.entries(modules)) {
     const parts = names.map((name) => `docs_${name}`);
     const tables = parts.map((part) => `CREATE TABLE ${part}(a); INSERT INTO ${part} VALUES (1);`).join("");
-    const content = "CREATE TABLE docs_content(id INTEGER PRIMARY KEY, c0); INSERT INTO docs_content VALUES (1, 'Hello');";
+    const content =
+      "CREATE TABLE docs_content(id INTEGER PRIMARY KEY, c0); INSERT INTO docs_content VALUES (1, 'Hello');";
     const lines = await contentOf(t, makeIndex(t, "docs", module, "body", tables + content));
     assert.deepEqual(lines.slice(lines.indexOf("")), [
       "",
@@ -113,7 +117,8 @@ const nodes = (...blocks) =>
    INSERT INTO places_node VALUES ${blocks.map((block, index) => `(${index + 1}, ${block})`).join(", ")};`;
 
 test("shows the rows of an R-tree by number, whatever its shape", async (t) => {
-  const more = "CREATE TABLE places_rowid(rowid INTEGER PRIMARY KEY, nodeno, a0); INSERT INTO places_rowid VALUES (5, 2, 'Home');";
+  const more =
+    "CREATE TABLE places_rowid(rowid INTEGER PRIMARY KEY, nodeno, a0); INSERT INTO places_rowid VALUES (5, 2, 'Home');";
   const expected = [
     "",
     "== Index: places",
@@ -124,10 +129,26 @@ test("shows the rows of an R-tree by number, whatever its shape", async (t) => {
     "== Table: places_rowid",
     "rowid: 5 | a0: 'Home'",
   ];
-  const [one, two] = [[5, -0, 9], [-2, 1, 1.5]];
-  const shapes = [[treeNode(0, [one, two])], [treeNode(1, [[3, 0, 9], [2, 1, 2]]), treeNode(0, [two]), treeNode(0, [one])]];
+  const [one, two] = [
+    [5, -0, 9],
+    [-2, 1, 1.5],
+  ];
+  const shapes = [
+    [treeNode(0, [one, two])],
+    [
+      treeNode(1, [
+        [3, 0, 9],
+        [2, 1, 2],
+      ]),
+      treeNode(0, [two]),
+      treeNode(0, [one]),
+    ],
+  ];
   for (const shape of shapes) {
-    const lines = await contentOf(t, makeIndex(t, "places", "rtree", "id, low, high, +name TEXT", nodes(...shape) + more));
+    const lines = await contentOf(
+      t,
+      makeIndex(t, "places", "rtree", "id, low, high, +name TEXT", nodes(...shape) + more),
+    );
     assert.deepEqual(lines.slice(lines.indexOf("")), expected);
   }
 
@@ -136,7 +157,12 @@ test("shows the rows of an R-tree by number, whatever its shape", async (t) => {
 });
 
 test("says when an R-tree is damaged or contains itself", async (t) => {
-  for (const block of [treeNode(1, [[1, 0, 0]]), treeNode(1, [[7, 0, 0]]), treeNode(0, [[1, 0, 0]]).slice(0, 14) + "'", "'text'"]) {
+  for (const block of [
+    treeNode(1, [[1, 0, 0]]),
+    treeNode(1, [[7, 0, 0]]),
+    treeNode(0, [[1, 0, 0]]).slice(0, 14) + "'",
+    "'text'",
+  ]) {
     const lines = await contentOf(t, makeIndex(t, "places", "rtree", "id, low, high", nodes(block)));
     assert.equal(lines.at(-1), "Its rows cannot be read");
   }

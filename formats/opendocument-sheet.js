@@ -138,7 +138,8 @@ function showNumber(value) {
   return value.trim() === "" || !Number.isFinite(number) ? value : String(number);
 }
 
-const withoutZeros = (seconds) => seconds.replace(",", ".").replace(/(\.\d*?)0*$/, (_, fraction) => (fraction === "." ? "" : fraction));
+const withoutZeros = (seconds) =>
+  seconds.replace(",", ".").replace(/(\.\d*?)0*$/, (_, fraction) => (fraction === "." ? "" : fraction));
 
 const showDate = (value) =>
   value?.replace(/T(\d\d:\d\d:)(\d\d[.,]?\d*)/, (_, start, seconds) => ` ${start}${withoutZeros(seconds)}`);
@@ -148,7 +149,9 @@ function showTime(value) {
   if (!parts) return value;
   const [, sign, days = 0, hours = 0, minutes = "", seconds = ""] = parts;
   const [whole, fraction] = withoutZeros(seconds).split(".");
-  const time = [String(Number(days) * 24 + Number(hours)), minutes, whole].map((part) => part.padStart(2, "0")).join(":");
+  const time = [String(Number(days) * 24 + Number(hours)), minutes, whole]
+    .map((part) => part.padStart(2, "0"))
+    .join(":");
   return sign + time + (fraction ? `.${fraction}` : "");
 }
 

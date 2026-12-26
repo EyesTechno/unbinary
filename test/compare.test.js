@@ -24,7 +24,10 @@ function compare(t, files, options = [], change = () => {}) {
 }
 
 test("shows the diff of two files outside a repository", (t) => {
-  const { status, stdout, stderr } = compare(t, { "old $1.docx": word("In 30 days."), "it's new.docx": word("In 14 days.") });
+  const { status, stdout, stderr } = compare(t, {
+    "old $1.docx": word("In 30 days."),
+    "it's new.docx": word("In 14 days."),
+  });
   assert.equal(stderr, "");
   assert.equal(status, 1);
   assert.match(stdout, /^diff --git a\/old \$1\.docx b\/it's new\.docx$/m);

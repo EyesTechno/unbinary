@@ -24,7 +24,11 @@ const PERMISSIONS = {
   objects: [say`edit objects`, true],
   scenarios: [say`edit scenarios`, true],
 };
-const LOCKS = { lockStructure: say`the list of sheets`, lockWindows: say`the windows`, lockRevision: say`the history of changes` };
+const LOCKS = {
+  lockStructure: say`the list of sheets`,
+  lockWindows: say`the windows`,
+  lockRevision: say`the history of changes`,
+};
 
 const hasPassword = ({ password, hashValue, workbookPassword, workbookHashValue }) =>
   Boolean(password || hashValue || workbookPassword || workbookHashValue);

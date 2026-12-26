@@ -12,9 +12,26 @@ const KNOWN = `cmap head hhea hmtx maxp name OS/2 post cvt_ fpgm glyf loca prep 
   .map((tag) => tag.replace("_", " "));
 
 const NAMES = [
-  "Copyright", "Family", "Style", "Identifier", "Full name", "Version", "PostScript name", "Trademark", "Manufacturer",
-  "Designer", "Description", "Vendor URL", "Designer URL", "License", "License URL", undefined, "Typographic family",
-  "Typographic style", "Compatible name", "Sample text",
+  "Copyright",
+  "Family",
+  "Style",
+  "Identifier",
+  "Full name",
+  "Version",
+  "PostScript name",
+  "Trademark",
+  "Manufacturer",
+  "Designer",
+  "Description",
+  "Vendor URL",
+  "Designer URL",
+  "License",
+  "License URL",
+  undefined,
+  "Typographic family",
+  "Typographic style",
+  "Compatible name",
+  "Sample text",
 ];
 export default {
   id: "font",
@@ -24,7 +41,9 @@ export default {
   matches({ bytes }) {
     const kind = KINDS.indexOf(bytes.toString("latin1", 0, 4));
     // The first one is only a number, so check the name of the first table too.
-    return bytes.length >= 28 && (kind > 0 || (kind === 0 && /^[\x20-\x7e]{4}$/.test(bytes.toString("latin1", 12, 16))));
+    return (
+      bytes.length >= 28 && (kind > 0 || (kind === 0 && /^[\x20-\x7e]{4}$/.test(bytes.toString("latin1", 12, 16))))
+    );
   },
 
   *lines({ bytes }) {
@@ -32,7 +51,10 @@ export default {
       for (const tables of readFonts(bytes)) yield* fontLines(tables);
       const extra = { wOFF: 24, wOF2: 28 }[bytes.toString("latin1", 0, 4)];
       if (extra === undefined) return;
-      for (const [label, at] of [["Metadata", extra], ["Private data", extra + 12]]) {
+      for (const [label, at] of [
+        ["Metadata", extra],
+        ["Private data", extra + 12],
+      ]) {
         const [offset, length] = [bytes.readUInt32BE(at), bytes.readUInt32BE(at + 4)];
         if (length > 0) yield `${label}: ${checksum(slice(bytes, offset, length))}`;
       }
@@ -42,7 +64,6 @@ export default {
     }
   },
 };
-
 
 // Yields the tables of each font as a map from its tag to { content, packed }.
 function* readFonts(bytes) {
@@ -71,7 +92,8 @@ function readWoff(bytes) {
 }
 
 function readWoff2(bytes) {
-  if (bytes.toString("latin1", 4, 8) === "ttcf") throw new Unreadable("it has several fonts in WOFF2, which is not supported");
+  if (bytes.toString("latin1", 4, 8) === "ttcf")
+    throw new Unreadable("it has several fonts in WOFF2, which is not supported");
   const entries = [];
   const count = bytes.readUInt16BE(12);
   let at = 48;
@@ -97,7 +119,12 @@ function readWoff2(bytes) {
     entries.push({ tag, packed, size: packed ? length() : size });
   }
   const total = entries.reduce((sum, { size }) => sum + size, 0);
-  const content = unpack(brotliDecompressSync, slice(bytes, at, bytes.readUInt32BE(20)), total, LIMITS.unpackedBytes - total);
+  const content = unpack(
+    brotliDecompressSync,
+    slice(bytes, at, bytes.readUInt32BE(20)),
+    total,
+    LIMITS.unpackedBytes - total,
+  );
   const tables = new Map();
   let from = 0;
   for (const { tag, packed, size } of entries) {
@@ -159,7 +186,9 @@ function readNames(bytes) {
   const texts = bytes.readUInt16BE(4);
   const records = [];
   for (let at = 6; at < 6 + count * 12; at += 12) {
-    const [platform, encoding, language, id, length, offset] = [0, 2, 4, 6, 8, 10].map((from) => bytes.readUInt16BE(at + from));
+    const [platform, encoding, language, id, length, offset] = [0, 2, 4, 6, 8, 10].map((from) =>
+      bytes.readUInt16BE(at + from),
+    );
     const isMac = platform === 1;
     // Old Macs have an encoding for each group of languages. Those are only in the checksum of the table.
     if (isMac && (encoding !== 0 || language !== 0)) continue;

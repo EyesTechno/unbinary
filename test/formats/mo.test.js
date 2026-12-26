@@ -67,7 +67,12 @@ test("shows the messages as in a .po file", async (t) => {
 });
 
 test("reads other encodings", async (t) => {
-  const cases = { "ISO-8859-1": "ma\xf1ana", "windows-1252": "\x93a\x94", "Shift_JIS": "\x93\xfa\x96\x7b", unknown: "\xf1" };
+  const cases = {
+    "ISO-8859-1": "ma\xf1ana",
+    "windows-1252": "\x93a\x94",
+    Shift_JIS: "\x93\xfa\x96\x7b",
+    unknown: "\xf1",
+  };
   const results = [];
   for (const [charset, text] of Object.entries(cases)) {
     const file = makeMo(["", `Content-Type: text/plain; charset=${charset}\n`], ["a", text]);
@@ -97,7 +102,12 @@ test("does not keep the same long text in memory many times", () => {
   const message = 48 + size;
   const list = message + 12;
   const header = u32(0x950412de, 1, 0, 48, 48, 0, 0, 0, 48, count, list, list);
-  const bytes = Buffer.concat([header, Buffer.alloc(size, "a"), u32(48, size, 0xffffffff), u32(...Array(count).fill(message))]);
+  const bytes = Buffer.concat([
+    header,
+    Buffer.alloc(size, "a"),
+    u32(48, size, 0xffffffff),
+    u32(...Array(count).fill(message)),
+  ]);
   const before = process.memoryUsage().arrayBuffers;
   assert.deepEqual(format.lines({ bytes }).next(), { value: "#, c-format", done: false });
   assert.ok(process.memoryUsage().arrayBuffers - before < 20 * size);

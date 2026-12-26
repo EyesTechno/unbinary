@@ -10,7 +10,10 @@ import { makeWord, temporaryFolder } from "./helpers.js";
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: join(import.meta.dirname, "no-such-file"), GIT_CONFIG_NOSYSTEM: "1" });
 
 const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: folder, encoding: "utf8" });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+    cwd: folder,
+    encoding: "utf8",
+  });
 
 // Commits a pointer, and puts the content where Git LFS does.
 function commitFile(folder, storage, content) {
@@ -18,7 +21,10 @@ function commitFile(folder, storage, content) {
   const object = join(storage, "objects", id.slice(0, 2), id.slice(2, 4), id);
   mkdirSync(dirname(object), { recursive: true });
   writeFileSync(object, content);
-  writeFileSync(join(folder, "a.docx"), `version https://git-lfs.github.com/spec/v1\noid sha256:${id}\nsize ${content.length}\n`);
+  writeFileSync(
+    join(folder, "a.docx"),
+    `version https://git-lfs.github.com/spec/v1\noid sha256:${id}\nsize ${content.length}\n`,
+  );
   git(folder, "add", ".");
   git(folder, "commit", "-qm", "Change");
   return { id, object };

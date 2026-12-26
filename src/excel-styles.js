@@ -2,7 +2,11 @@ import { dateKind, NUMBER_FORMATS } from "./excel-dates.js";
 import { child, readOfficeTree } from "./office.js";
 import { isSame, list, say, word } from "./phrase.js";
 
-const FONT_SWITCHES = { "s:b": [say`bold`, say`not bold`], "s:i": [say`italic`, say`not italic`], "s:strike": [say`strikethrough`, say`not strikethrough`] };
+const FONT_SWITCHES = {
+  "s:b": [say`bold`, say`not bold`],
+  "s:i": [say`italic`, say`not italic`],
+  "s:strike": [say`strikethrough`, say`not strikethrough`],
+};
 const SIDES = ["left", "right", "top", "bottom", "diagonal"];
 
 // What the styles of a workbook say about the cells, which only have a number.
@@ -25,7 +29,8 @@ export class Styles {
     this.#fills = items("fills");
     this.#borders = items("borders");
     this.#changes = items("dxfs");
-    for (const { attributes } of items("numFmts")) this.#numberFormats.set(attributes.numFmtId, attributes.formatCode ?? "");
+    for (const { attributes } of items("numFmts"))
+      this.#numberFormats.set(attributes.numFmtId, attributes.formatCode ?? "");
   }
 
   // "date" or "duration" if the number of a cell is one.
@@ -98,16 +103,28 @@ function describeFont(font, normal) {
     if (value !== undefined && !isSame(value, read(normal))) found.push(show(value));
   };
   if (!font) return "";
-  add((item) => valueOf(item, "s:name"), (name) => say`font ${name}`);
-  add((item) => valueOf(item, "s:sz"), (size) => `${Number(size)} pt`);
+  add(
+    (item) => valueOf(item, "s:name"),
+    (name) => say`font ${name}`,
+  );
+  add(
+    (item) => valueOf(item, "s:sz"),
+    (size) => `${Number(size)} pt`,
+  );
   for (const [name, [yes, no]] of Object.entries(FONT_SWITCHES)) {
     const read = (item) => child(item, name) !== undefined && isOn(valueOf(item, name));
     add(read, (on) => (on ? yes : no));
   }
   const underline = (item) => (child(item, "s:u") ? (valueOf(item, "s:u") ?? "single") : "none");
   add(underline, (kind) => (kind === "none" ? say`not underlined` : say`underline ${word(kind)}`));
-  add((item) => color(child(item, "s:color")), (shown) => say`color ${shown}`);
-  add((item) => valueOf(item, "s:vertAlign") ?? "baseline", (position) => word(position));
+  add(
+    (item) => color(child(item, "s:color")),
+    (shown) => say`color ${shown}`,
+  );
+  add(
+    (item) => valueOf(item, "s:vertAlign") ?? "baseline",
+    (position) => word(position),
+  );
   return list(found);
 }
 
@@ -115,12 +132,17 @@ function describeFill(fill) {
   const pattern = child(fill, "s:patternFill");
   if (child(fill, "s:gradientFill")) {
     const stops = child(fill, "s:gradientFill").children.filter(({ name }) => name === "s:stop");
-    return say`fill from ${list(stops.map((stop) => color(child(stop, "s:color"))), say` to `)}`;
+    return say`fill from ${list(
+      stops.map((stop) => color(child(stop, "s:color"))),
+      say` to `,
+    )}`;
   }
   const kind = pattern?.attributes.patternType ?? "none";
   if (!pattern || kind === "none") return "";
   const front = color(child(pattern, "s:fgColor"));
-  return kind === "solid" ? say`fill ${front}` : say`fill ${word(kind)} ${front} on ${color(child(pattern, "s:bgColor"))}`;
+  return kind === "solid"
+    ? say`fill ${front}`
+    : say`fill ${word(kind)} ${front} on ${color(child(pattern, "s:bgColor"))}`;
 }
 
 // Here the color is the one of the background, and the pattern can be missing.

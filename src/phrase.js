@@ -50,7 +50,11 @@ class List extends Phrase {
 
 // say`font ${name}` is the phrase "font {1}". Every one needs its translation in page/texts, and the tests look for
 // them.
-export const say = (strings, ...values) => new Phrase(strings.reduce((id, text, index) => `${id}{${index}}${text}`), values);
+export const say = (strings, ...values) =>
+  new Phrase(
+    strings.reduce((id, text, index) => `${id}{${index}}${text}`),
+    values,
+  );
 
 // A name that the format of the file has for something, such as "center". One without a translation stays as it is,
 // also if it is a phrase already.

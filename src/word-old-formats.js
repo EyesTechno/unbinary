@@ -6,29 +6,112 @@ import { WordFormats } from "./word-formats.js";
 // The formats of a .doc file as the elements that a .docx file has for them, so both show them in the same way.
 
 const COLORS = [
-  "auto", "000000", "0000FF", "00FFFF", "00FF00", "FF00FF", "FF0000", "FFFF00", "FFFFFF",
-  "000080", "008080", "008000", "800080", "800000", "808000", "808080", "C0C0C0",
+  "auto",
+  "000000",
+  "0000FF",
+  "00FFFF",
+  "00FF00",
+  "FF00FF",
+  "FF0000",
+  "FFFF00",
+  "FFFFFF",
+  "000080",
+  "008080",
+  "008000",
+  "800080",
+  "800000",
+  "808000",
+  "808080",
+  "C0C0C0",
 ];
 const HIGHLIGHTS = [
-  "none", "black", "blue", "cyan", "green", "magenta", "red", "yellow", "white",
-  "darkBlue", "darkCyan", "darkGreen", "darkMagenta", "darkRed", "darkYellow", "darkGray", "lightGray",
+  "none",
+  "black",
+  "blue",
+  "cyan",
+  "green",
+  "magenta",
+  "red",
+  "yellow",
+  "white",
+  "darkBlue",
+  "darkCyan",
+  "darkGreen",
+  "darkMagenta",
+  "darkRed",
+  "darkYellow",
+  "darkGray",
+  "lightGray",
 ];
 const UNDERLINES = {
-  0: "none", 1: "single", 2: "words", 3: "double", 4: "dotted", 6: "thick", 7: "dash", 9: "dotDash", 10: "dotDotDash", 11: "wave", 20: "dottedHeavy",
-  23: "dashedHeavy", 25: "dashDotHeavy", 26: "dashDotDotHeavy", 27: "wavyHeavy", 39: "dashLong", 43: "wavyDouble", 55: "dashLongHeavy",
+  0: "none",
+  1: "single",
+  2: "words",
+  3: "double",
+  4: "dotted",
+  6: "thick",
+  7: "dash",
+  9: "dotDash",
+  10: "dotDotDash",
+  11: "wave",
+  20: "dottedHeavy",
+  23: "dashedHeavy",
+  25: "dashDotHeavy",
+  26: "dashDotDotHeavy",
+  27: "wavyHeavy",
+  39: "dashLong",
+  43: "wavyDouble",
+  55: "dashLongHeavy",
 };
-const LINES = { 0: "none", 1: "single", 3: "double", 5: "hairline", 6: "dotted", 7: "dashed", 8: "dotDash", 9: "dotDotDash", 10: "triple", 20: "wave", 21: "doubleWave" };
+const LINES = {
+  0: "none",
+  1: "single",
+  3: "double",
+  5: "hairline",
+  6: "dotted",
+  7: "dashed",
+  8: "dotDash",
+  9: "dotDotDash",
+  10: "triple",
+  20: "wave",
+  21: "doubleWave",
+};
 const PATTERNS = {
-  0: "clear", 1: "solid", 2: "pct5", 3: "pct10", 4: "pct20", 5: "pct25", 6: "pct30", 7: "pct40", 8: "pct50", 9: "pct60", 10: "pct70", 11: "pct75",
-  12: "pct80", 13: "pct90",
+  0: "clear",
+  1: "solid",
+  2: "pct5",
+  3: "pct10",
+  4: "pct20",
+  5: "pct25",
+  6: "pct30",
+  7: "pct40",
+  8: "pct50",
+  9: "pct60",
+  10: "pct70",
+  11: "pct75",
+  12: "pct80",
+  13: "pct90",
 };
 const ALIGN = { 0: "left", 1: "center", 2: "right", 3: "both", 4: "distribute" };
 const TABS = { 0: "left", 1: "center", 2: "right", 3: "decimal", 4: "bar" };
 // The ones that Word puts on its own have a number. Their name can be in the language of the author.
 const NAMES = {
-  0: "Normal", 29: "footnote text", 30: "annotation text", 31: "header", 32: "footer", 33: "index heading", 35: "table of figures",
-  38: "footnote reference", 39: "annotation reference", 40: "line number", 41: "page number", 42: "endnote reference", 43: "endnote text",
-  65: "Default Paragraph Font", 85: "Hyperlink", 86: "FollowedHyperlink",
+  0: "Normal",
+  29: "footnote text",
+  30: "annotation text",
+  31: "header",
+  32: "footer",
+  33: "index heading",
+  35: "table of figures",
+  38: "footnote reference",
+  39: "annotation reference",
+  40: "line number",
+  41: "page number",
+  42: "endnote reference",
+  43: "endnote text",
+  65: "Default Paragraph Font",
+  85: "Hyperlink",
+  86: "FollowedHyperlink",
 };
 for (let level = 1; level < 10; level++) {
   NAMES[level] = `heading ${level}`;
@@ -41,11 +124,29 @@ const MOST_PARTS = 1_000_000;
 
 // What each code is in a .docx file. These can be the opposite of what the style says.
 const TOGGLES = {
-  0x0835: "b", 0x0836: "i", 0x0837: "strike", 0x0838: "outline", 0x0839: "shadow", 0x083a: "smallCaps", 0x083b: "caps", 0x083c: "vanish",
-  0x0854: "imprint", 0x0858: "emboss", 0x085c: "bCs", 0x085d: "iCs", 0x2a53: "dstrike",
+  0x0835: "b",
+  0x0836: "i",
+  0x0837: "strike",
+  0x0838: "outline",
+  0x0839: "shadow",
+  0x083a: "smallCaps",
+  0x083b: "caps",
+  0x083c: "vanish",
+  0x0854: "imprint",
+  0x0858: "emboss",
+  0x085c: "bCs",
+  0x085d: "iCs",
+  0x2a53: "dstrike",
 };
 const SWITCHES = { 0x085a: "rtl", 0x0882: "cs" };
-const PARAGRAPH_SWITCHES = { 0x2405: "keepLines", 0x2406: "keepNext", 0x2407: "pageBreakBefore", 0x2431: "widowControl", 0x2441: "bidi", 0x246d: "contextualSpacing" };
+const PARAGRAPH_SWITCHES = {
+  0x2405: "keepLines",
+  0x2406: "keepNext",
+  0x2407: "pageBreakBefore",
+  0x2431: "widowControl",
+  0x2441: "bidi",
+  0x246d: "contextualSpacing",
+};
 const FONTS = { 0x4a4f: "w:ascii", 0x4a50: "w:eastAsia", 0x4a51: "w:hAnsi", 0x4a5e: "w:cs" };
 const STYLE_OF_WORDS = 0x4a30;
 const NO_STYLE = 65;
@@ -160,7 +261,10 @@ export class OldWordFormats {
     if (!this.#properties.has(key)) {
       const base = (code) => this.#toggle(id, code) !== (own !== undefined && this.#toggle(own, code));
       const { children, ...rest } = this.#wordsOf(format, base);
-      this.#properties.set(key, { ...rest, children: own === undefined ? children : [value("rStyle", own), ...children] });
+      this.#properties.set(key, {
+        ...rest,
+        children: own === undefined ? children : [value("rStyle", own), ...children],
+      });
     }
     return this.#properties.get(key);
   }
@@ -224,7 +328,9 @@ export class OldWordFormats {
     if (format.has(0x2640)) found.push(value("outlineLvl", format.get(0x2640)[0]));
     const shade = shadeOf(format.get(0xc64d), format.get(0x442d));
     if (shade) found.push(shade);
-    const sides = BORDERS.map(({ side, code, old }) => borderOf(side, format.get(code), format.get(old))).filter(Boolean);
+    const sides = BORDERS.map(({ side, code, old }) => borderOf(side, format.get(code), format.get(old))).filter(
+      Boolean,
+    );
     if (sides.length > 0) found.push(element("pBdr", {}, sides));
     const tabs = [...tabsOf(format.get(0xc60d), 2), ...tabsOf(format.get(0xc615), 4)];
     if (tabs.length > 0) found.push(element("tabs", {}, tabs));
@@ -235,8 +341,13 @@ export class OldWordFormats {
     const format = this.#file.section(data);
     const read = (code, other) => `${format.get(code)?.readInt16LE(0) ?? other}`;
     const margins = {
-      "w:top": read(0x9023, 1440), "w:bottom": read(0x9024, 1440), "w:left": read(0xb021, 1800), "w:right": read(0xb022, 1800),
-      "w:gutter": read(0xb025, 0), "w:header": read(0xb017, 720), "w:footer": read(0xb018, 720),
+      "w:top": read(0x9023, 1440),
+      "w:bottom": read(0x9024, 1440),
+      "w:left": read(0xb021, 1800),
+      "w:right": read(0xb022, 1800),
+      "w:gutter": read(0xb025, 0),
+      "w:header": read(0xb017, 720),
+      "w:footer": read(0xb018, 720),
     };
     const number = format.get(0x7044)?.readUInt32LE(0) ?? format.get(0x501c)?.readUInt16LE(0) ?? 0;
     const numbers = isSet(format, 0x3011) ? [element("pgNumType", { "w:start": `${number}` })] : [];
@@ -360,10 +471,13 @@ function tabsOf(bytes, size) {
   const added = bytes[start] ?? 0;
   if (start + 1 + added * 3 > bytes.length) return [];
   const tabs = [];
-  for (let index = 0; index < removed; index++) tabs.push(element("tab", { "w:pos": `${bytes.readInt16LE(2 + index * 2)}`, "w:val": "clear" }));
+  for (let index = 0; index < removed; index++)
+    tabs.push(element("tab", { "w:pos": `${bytes.readInt16LE(2 + index * 2)}`, "w:val": "clear" }));
   for (let index = 0; index < added; index++) {
     const kind = bytes[start + 1 + added * 2 + index] & 7;
-    tabs.push(element("tab", { "w:pos": `${bytes.readInt16LE(start + 1 + index * 2)}`, "w:val": TABS[kind] ?? "left" }));
+    tabs.push(
+      element("tab", { "w:pos": `${bytes.readInt16LE(start + 1 + index * 2)}`, "w:val": TABS[kind] ?? "left" }),
+    );
   }
   return tabs;
 }

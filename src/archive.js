@@ -15,7 +15,8 @@ export function isArchive({ readObject, top }) {
   return isOf("string", $archiver) && isOf("array", $objects) && isOf("dict", $top);
 }
 
-const partsOf = ({ type, value }) => Object.assign(Object.create(null), type === "dict" ? Object.fromEntries(value) : {});
+const partsOf = ({ type, value }) =>
+  Object.assign(Object.create(null), type === "dict" ? Object.fromEntries(value) : {});
 
 // `readObject(index)` gives { type, value }, where the value of a list or dictionary has the indexes of others.
 export const archiveLines = ({ readObject, top }) => new Archive(readObject, top).lines();
@@ -149,7 +150,10 @@ class Archive {
       if (!Number.isNaN(date.getTime())) return date.toISOString();
     }
     if (name === "NS.uuidbytes" && type === "data" && value.length === 16) {
-      return value.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-").toUpperCase();
+      return value
+        .toString("hex")
+        .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-")
+        .toUpperCase();
     }
     return showSimple(object);
   }

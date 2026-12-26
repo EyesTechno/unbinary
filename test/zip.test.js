@@ -13,7 +13,12 @@ test("reads parts, and finds them without regard to case or slashes", () => {
 });
 
 test("prefers the part with the exact name", () => {
-  const zip = new Zip(makeZip([["a", "one"], ["A", "two"]]));
+  const zip = new Zip(
+    makeZip([
+      ["a", "one"],
+      ["A", "two"],
+    ]),
+  );
   assert.equal(zip.read("a").toString(), "one");
   assert.equal(zip.read("A").toString(), "two");
 });

@@ -325,7 +325,7 @@ function readStyles(bytes) {
   if (bytes.length === 0) return [];
   const styles = [];
   const base = bytes.readUInt16LE(4);
-  for (let at = 2 + bytes.readUInt16LE(0); at + 2 <= bytes.length; ) {
+  for (let at = 2 + bytes.readUInt16LE(0); at + 2 <= bytes.length;) {
     const size = bytes.readUInt16LE(at);
     styles.push(readStyle(bytes.subarray(at + 2, at + 2 + size), base));
     at += 2 + size;
@@ -352,7 +352,7 @@ function readStyle(bytes, base) {
   const name = bytes.toString("utf16le", base + 2, from - 2);
   // First the changes for the paragraph, after a number, and then the ones for its words.
   const parts = [];
-  for (let at = from; at + 2 <= bytes.length && parts.length < 2; ) {
+  for (let at = from; at + 2 <= bytes.length && parts.length < 2;) {
     const part = bytes.subarray(at + 2, at + 2 + bytes.readUInt16LE(at));
     parts.push(part);
     // Each one starts at an even place.
@@ -384,7 +384,7 @@ function readFonts(bytes) {
 // Texts with their length before them.
 function readTexts(bytes) {
   const texts = [];
-  for (let at = 0; at + 2 <= bytes.length; ) {
+  for (let at = 0; at + 2 <= bytes.length;) {
     const end = at + 2 + bytes.readUInt16LE(at) * 2;
     texts.push(bytes.toString("utf16le", at + 2, end));
     at = end;

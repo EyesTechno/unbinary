@@ -25,7 +25,8 @@ const checked = (format) => ({
     let isDescription = false;
     for (const line of format.lines(file)) {
       if (String(line).startsWith("== ")) isDescription = /^== (Formats|Styles|Normal format|Protection)\b/.test(line);
-      else if (isDescription && line !== "" && !(line instanceof Phrase)) throw new Unreadable(`without a phrase: ${line}`);
+      else if (isDescription && line !== "" && !(line instanceof Phrase))
+        throw new Unreadable(`without a phrase: ${line}`);
       if (line instanceof Phrase) check(line);
       yield line;
     }
@@ -36,8 +37,10 @@ function check(value) {
   if (value instanceof Phrase) {
     const id = value.id.trim();
     // A name of the file can be any, and then it stays as it is.
-    if (!(value instanceof Word) && /[a-z]/i.test(id.replace(/\{\d+\}/g, "")) && !Object.hasOwn(phrases, id)) throw new Unreadable(`without a translation: ${id}`);
+    if (!(value instanceof Word) && /[a-z]/i.test(id.replace(/\{\d+\}/g, "")) && !Object.hasOwn(phrases, id))
+      throw new Unreadable(`without a translation: ${id}`);
     value.values.forEach(check);
     if (isList(value)) check(value.between);
-  } else if (Object.hasOwn(phrases, String(value))) throw new Unreadable(`in the words of unbinary, and not a phrase: ${value}`);
+  } else if (Object.hasOwn(phrases, String(value)))
+    throw new Unreadable(`in the words of unbinary, and not a phrase: ${value}`);
 }

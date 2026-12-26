@@ -93,7 +93,10 @@ export class Moves {
     if (own === NAMES) return inName(line, change);
     // A format, a filter and the like lose the cells of a row that is gone.
     const withoutGone = (places) => places.replace(/ [^ ]+/g, (place) => this.#withoutGone(own, place));
-    return inPlaces(line.replace(PLACES, (_, kind, places) => kind + withoutGone(places)), change);
+    return inPlaces(
+      line.replace(PLACES, (_, kind, places) => kind + withoutGone(places)),
+      change,
+    );
   }
 
   // A place without the rows at its start and its end that are gone, or nothing if all are.
@@ -157,7 +160,8 @@ function inFormula(formula, change) {
 function inRow(line, change) {
   if (!line.includes("=")) return line;
   // One in three parts is what is in a cell.
-  const changePart = (part, index) => (index % 3 === 0 ? part.replace(FORMULA, (text) => inFormula(text, change)) : part);
+  const changePart = (part, index) =>
+    index % 3 === 0 ? part.replace(FORMULA, (text) => inFormula(text, change)) : part;
   return line.split(COLUMN).map(changePart).join("");
 }
 

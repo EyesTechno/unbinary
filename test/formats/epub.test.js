@@ -9,7 +9,9 @@ const page = (body) =>
 
 // Each chapter is [name, body, attributes of its place in the order].
 function makeBook(chapters, { metadata = "", items = "", parts = {} } = {}) {
-  const list = chapters.map(([name], index) => `<item id="c${index}" href="${encodeURI(name)}" media-type="application/xhtml+xml"/>`);
+  const list = chapters.map(
+    ([name], index) => `<item id="c${index}" href="${encodeURI(name)}" media-type="application/xhtml+xml"/>`,
+  );
   const order = chapters.map(([, , attributes = ""], index) => `<itemref idref="c${index}" ${attributes}/>`);
   const pages = chapters.filter(([, body]) => body !== undefined).map(([name, body]) => [`OPS/${name}`, page(body)]);
   return makeZip({
@@ -27,7 +29,12 @@ const textOf = async (t, body) => (await contentOf(t, makeBook([["a.xhtml", body
 test("shows the chapters in the order of the book", async (t) => {
   const items = '<item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>';
   const parts = { "OPS/nav.xhtml": page('<nav><ol><li><a href="b.xhtml">One</a></li></ol></nav>') };
-  const chapters = [["b.xhtml", "<h1>One</h1>"], ["a ñ.xhtml", "<p>Two</p>", 'linear="no"'], ["gone.xhtml"], ["empty.xhtml", ""]];
+  const chapters = [
+    ["b.xhtml", "<h1>One</h1>"],
+    ["a ñ.xhtml", "<p>Two</p>", 'linear="no"'],
+    ["gone.xhtml"],
+    ["empty.xhtml", ""],
+  ];
   assert.deepEqual(await contentOf(t, makeBook(chapters, { items, parts })), [
     "== Contents (OPS/nav.xhtml)",
     "- [One](b.xhtml)",
@@ -103,14 +110,24 @@ test("shows the metadata, but not what changes on every save", async (t) => {
 });
 
 test("still shows the other chapters if one is damaged", async (t) => {
-  assert.deepEqual(await contentOf(t, makeBook([["a.xhtml", "<p>"], ["b.xhtml", "&foo;"], ["c.xhtml", "Fine"]])), [
-    "== Chapter (OPS/a.xhtml)",
-    "(not shown: its XML is damaged)",
-    "",
-    "== Chapter (OPS/b.xhtml)",
-    "(not shown: its XML has an unknown entity)",
-    "",
-    "== Chapter (OPS/c.xhtml)",
-    "Fine",
-  ]);
+  assert.deepEqual(
+    await contentOf(
+      t,
+      makeBook([
+        ["a.xhtml", "<p>"],
+        ["b.xhtml", "&foo;"],
+        ["c.xhtml", "Fine"],
+      ]),
+    ),
+    [
+      "== Chapter (OPS/a.xhtml)",
+      "(not shown: its XML is damaged)",
+      "",
+      "== Chapter (OPS/b.xhtml)",
+      "(not shown: its XML has an unknown entity)",
+      "",
+      "== Chapter (OPS/c.xhtml)",
+      "Fine",
+    ],
+  );
 });

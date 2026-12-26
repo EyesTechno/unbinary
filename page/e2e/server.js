@@ -13,7 +13,9 @@ createServer(async (request, response) => {
   const path = normalize(new URL(request.url, "http://localhost").pathname.replace(/^\/unbinary\//, "/"));
   try {
     const body = await readFile(join(site, path.endsWith("/") ? `${path}index.html` : path));
-    response.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "text/html", "Cache-Control": "no-store" }).end(body);
+    response
+      .writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "text/html", "Cache-Control": "no-store" })
+      .end(body);
   } catch {
     response.writeHead(404).end();
   }

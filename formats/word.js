@@ -17,7 +17,13 @@ import { WordFormats } from "../src/word-formats.js";
 import { styleLines } from "../src/word-styles.js";
 
 const NOTES = { footnotes: "w:footnote", endnotes: "w:endnote" };
-const TITLES = { header: "Header", footer: "Footer", footnotes: "Footnotes", endnotes: "Endnotes", comments: "Comments" };
+const TITLES = {
+  header: "Header",
+  footer: "Footer",
+  footnotes: "Footnotes",
+  endnotes: "Endnotes",
+  comments: "Comments",
+};
 const SKIP = new Set(["w:pPr", "w:rPr", "w:tblPr", "w:tcPr", "w:sectPr", "w:sdtPr", "w:instrText", "w:delInstrText"]);
 const TEXT = new Set(["w:t", "w:delText", "m:t"]);
 const BREAKS = new Set(["w:br", "w:cr"]);
@@ -80,7 +86,8 @@ function* partLines(type, root, context) {
   } else yield* blocks(root, context);
 }
 
-const noteLabel = (type, { attributes }) => (type === "footnotes" ? say`[footnote ${attributes["w:id"]}]` : say`[endnote ${attributes["w:id"]}]`);
+const noteLabel = (type, { attributes }) =>
+  type === "footnotes" ? say`[footnote ${attributes["w:id"]}]` : say`[endnote ${attributes["w:id"]}]`;
 
 // Paragraphs and tables, wherever they are inside an element.
 function* blocks(element, context) {

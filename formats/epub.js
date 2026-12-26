@@ -45,7 +45,9 @@ function* bookLines(zip) {
   const chapters = (child(book, "opf:spine")?.children ?? []).filter(({ name }) => name === "opf:itemref");
   const used = new Set(chapters.map(({ attributes }) => attributes.idref));
 
-  const contents = [...items.values()].find(({ id, properties = "" }) => !used.has(id) && properties.split(/\s+/).includes("nav"));
+  const contents = [...items.values()].find(
+    ({ id, properties = "" }) => !used.has(id) && properties.split(/\s+/).includes("nav"),
+  );
   if (contents) yield* chapterLines(zip, "Contents", contents);
   for (const { attributes } of chapters) {
     const title = attributes.linear === "no" ? "Chapter outside the main order" : "Chapter";
@@ -73,8 +75,12 @@ function chapterLines(zip, title, { part, "media-type": type }) {
 // "title: Moby Dick", in the order of the file. Properties about another one go after it, like "creator, role: aut".
 function propertyLines(metadata) {
   const lines = [];
-  const all = [...(metadata?.children ?? [])].flatMap((item) => (/^opf:(dc|x)-metadata$/.test(item.name) ? item.children : item));
-  const names = new Map(all.filter(({ attributes }) => attributes?.id).map((item) => [`#${item.attributes.id}`, item.name]));
+  const all = [...(metadata?.children ?? [])].flatMap((item) =>
+    /^opf:(dc|x)-metadata$/.test(item.name) ? item.children : item,
+  );
+  const names = new Map(
+    all.filter(({ attributes }) => attributes?.id).map((item) => [`#${item.attributes.id}`, item.name]),
+  );
   for (const { name, attributes, children } of all) {
     if (!name) continue;
     let key = name.replace(/^\w+:/, "");

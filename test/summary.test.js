@@ -64,17 +64,24 @@ test("the text and the names cannot add Markdown or HTML", async (t) => {
   const shown = process.platform === "win32" ? "a&amp;b.docx" : "&lt;b&gt;&amp;\\n\\n# b.docx";
   assert.equal(heading, `<h3><code>${shown}</code></h3>`);
   assert.equal(fence, "``````diff");
-  assert.equal(lines.findIndex((line) => line.includes("``````")), lines.length - 1);
+  assert.equal(
+    lines.findIndex((line) => line.includes("``````")),
+    lines.length - 1,
+  );
 });
 
 test("leaves out files that are text, which GitHub shows", async (t) => {
-  const folder = makeRepository(t, { "a.plist": "<plist>1</plist>\n" }, (write) => write("a.plist", "<plist>2</plist>\r\n"));
+  const folder = makeRepository(t, { "a.plist": "<plist>1</plist>\n" }, (write) =>
+    write("a.plist", "<plist>2</plist>\r\n"),
+  );
   assert.deepEqual(await summarize(folder, "HEAD^1"), { files: 0, markdown: "" });
 });
 
 test("stays below the size that GitHub takes", async (t) => {
   const long = Array.from({ length: 200 }, (_, index) => `Línea ${index}`);
-  const folder = makeRepository(t, {}, (write) => ["a", "b", "c"].forEach((name) => write(`${name}.docx`, word(name, ...long))));
+  const folder = makeRepository(t, {}, (write) =>
+    ["a", "b", "c"].forEach((name) => write(`${name}.docx`, word(name, ...long))),
+  );
   const { files, markdown } = await summarize(folder, "HEAD^1", { file: 1000, total: 2000 });
   assert.equal(files, 1);
   assert.match(markdown, /\n``` *\n\n<p>This is only the start\./);
@@ -99,8 +106,17 @@ test("the files of the first commit are new, unless the history is not complete"
 test("the action writes the summary and the count, and explains a missing commit", (t) => {
   const folder = makeRepository(t, { "a.docx": word("1") }, (write) => write("a.docx", word("2")));
   const run = (base) => {
-    const env = { ...process.env, GITHUB_STEP_SUMMARY: join(folder, "summary"), GITHUB_OUTPUT: join(folder, "output"), INPUT_BASE: base };
-    return spawnSync(process.execPath, [join(import.meta.dirname, "..", "action", "main.js")], { cwd: folder, env, encoding: "utf8" });
+    const env = {
+      ...process.env,
+      GITHUB_STEP_SUMMARY: join(folder, "summary"),
+      GITHUB_OUTPUT: join(folder, "output"),
+      INPUT_BASE: base,
+    };
+    return spawnSync(process.execPath, [join(import.meta.dirname, "..", "action", "main.js")], {
+      cwd: folder,
+      env,
+      encoding: "utf8",
+    });
   };
   assert.deepEqual([run("").status, readFileSync(join(folder, "output"), "utf8")], [0, "files=1\n"]);
   assert.match(readFileSync(join(folder, "summary"), "utf8"), /^-1\n\+2$/m);

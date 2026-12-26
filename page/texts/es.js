@@ -5,7 +5,8 @@ const plural = (count, one, many) => `${count.toLocaleString("es")} ${count === 
 export default {
   pageTitle: "Compara dos archivos de Word, Excel o PDF sin subirlos",
   locale: "es_ES",
-  description: "Mira qué cambió entre dos versiones de un archivo de Word, Excel, PowerPoint, PDF u OpenDocument. Gratis, sin cuenta, y los archivos no salen de tu navegador.",
+  description:
+    "Mira qué cambió entre dos versiones de un archivo de Word, Excel, PowerPoint, PDF u OpenDocument. Gratis, sin cuenta, y los archivos no salen de tu navegador.",
   shareAlt: "Un contrato con la línea antigua en rojo y la nueva en verde, y las palabras que cambiaron marcadas",
   noScript: "Esta página necesita JavaScript para leer los archivos en tu navegador.",
   title: "Mira qué cambió entre dos archivos",
@@ -34,7 +35,8 @@ export default {
 
   identical: "Los dos archivos son idénticos.",
   sameText: "El texto es el mismo, pero los archivos no.",
-  sameAll: "Todo lo que esta página sabe leer es igual. Los archivos no son idénticos, algo normal si uno se volvió a guardar.",
+  sameAll:
+    "Todo lo que esta página sabe leer es igual. Los archivos no son idénticos, algo normal si uno se volvió a guardar.",
   changes: ({ changed, added, removed, moved }) => {
     const parts = [
       changed && plural(changed, "línea cambiada", "líneas cambiadas"),
@@ -52,7 +54,8 @@ export default {
   removed: "Quitado: ",
   added: "Nuevo: ",
   moved: "Movido: ",
-  left: (count, isUp) => `${plural(count, "línea se movió", "líneas se movieron")} de aquí hacia ${isUp ? "arriba" : "abajo"}`,
+  left: (count, isUp) =>
+    `${plural(count, "línea se movió", "líneas se movieron")} de aquí hacia ${isUp ? "arriba" : "abajo"}`,
   arrived: (isUp) => `Movido aquí desde más ${isUp ? "abajo" : "arriba"}`,
   equal: (count) => plural(count, "línea sin cambios", "líneas sin cambios"),
   show: "Mostrar",
@@ -67,10 +70,14 @@ export default {
   cut: (count) => `Hay más cambios. Aquí solo están las primeras ${count.toLocaleString("es")} líneas.`,
   madeWith: "Hecho con",
 
-  partsTitle: (count) => `Detalles técnicos: ${plural(count, "parte de dentro del archivo es distinta", "partes de dentro del archivo son distintas")}`,
-  partsText: "Un archivo de Word, Excel o PowerPoint es un paquete de archivos pequeños. Estos cambiaron. Algunos cambian cada vez que alguien guarda el archivo.",
-  pagesTitle: (count) => `Detalles técnicos: ${plural(count, "página del PDF está dibujada de otra forma", "páginas del PDF están dibujadas de otra forma")}`,
-  pagesText: "Aquí están las que tienen cambios en el texto, y también cambios que el texto no muestra, como una línea o un color.",
+  partsTitle: (count) =>
+    `Detalles técnicos: ${plural(count, "parte de dentro del archivo es distinta", "partes de dentro del archivo son distintas")}`,
+  partsText:
+    "Un archivo de Word, Excel o PowerPoint es un paquete de archivos pequeños. Estos cambiaron. Algunos cambian cada vez que alguien guarda el archivo.",
+  pagesTitle: (count) =>
+    `Detalles técnicos: ${plural(count, "página del PDF está dibujada de otra forma", "páginas del PDF están dibujadas de otra forma")}`,
+  pagesText:
+    "Aquí están las que tienen cambios en el texto, y también cambios que el texto no muestra, como una línea o un color.",
   page: (number) => `Página ${number}`,
   partKinds: { changed: "", added: " (nueva)", removed: " (quitada)" },
   partNames: {
@@ -90,11 +97,15 @@ export default {
     macros: () => "las macros",
   },
   alsoDifferent: (names) => `También es distinto: ${names.join(", ")}. La página no muestra qué cambió ahí.`,
-  looks: (pages) => `${pages.length === 1 ? "La página" : "Las páginas"} ${pages.slice(0, 20).join(", ")}${pages.length > 20 ? "…" : ""} ${pages.length === 1 ? "tiene otro aspecto" : "tienen otro aspecto"} con el mismo texto. Puede ser una línea, un color o una fuente.`,
-  onlySaved: "Solo cambiaron las propiedades o los ajustes, como la fecha. Es normal si alguien abrió el archivo y lo volvió a guardar.",
-  onlyLook: "Cambió algo que esta página no muestra. Puede ser dónde está algo en la página, un formato en un tipo de archivo en el que la página no los muestra, o algo pequeño que el programa escribe al guardar.",
+  looks: (pages) =>
+    `${pages.length === 1 ? "La página" : "Las páginas"} ${pages.slice(0, 20).join(", ")}${pages.length > 20 ? "…" : ""} ${pages.length === 1 ? "tiene otro aspecto" : "tienen otro aspecto"} con el mismo texto. Puede ser una línea, un color o una fuente.`,
+  onlySaved:
+    "Solo cambiaron las propiedades o los ajustes, como la fecha. Es normal si alguien abrió el archivo y lo volvió a guardar.",
+  onlyLook:
+    "Cambió algo que esta página no muestra. Puede ser dónde está algo en la página, un formato en un tipo de archivo en el que la página no los muestra, o algo pequeño que el programa escribe al guardar.",
   tracked: { added: "añadido", deleted: "borrado" },
-  hasTracked: ([before, after]) => `${before && after ? "Las dos versiones tienen" : `La versión ${before ? "antigua" : "nueva"} tiene`} control de cambios. Lo que añade está subrayado y lo que borra está tachado.`,
+  hasTracked: ([before, after]) =>
+    `${before && after ? "Las dos versiones tienen" : `La versión ${before ? "antigua" : "nueva"} tiene`} control de cambios. Lo que añade está subrayado y lo que borra está tachado.`,
   heading: (level) => `Título ${level}`,
   item: "Lista",
   phrases,
@@ -103,10 +114,16 @@ export default {
   reasons: [
     [/^the ZIP directory is (missing|damaged)$/, "está dañado o incompleto. Vuelve a copiarlo o a descargarlo"],
     [/^it is encrypted$/, "necesita una contraseña. Ábrelo, guarda una copia sin ella y elige esa copia"],
-    [/^it is of a kind that only/, "esta página no lee bases de datos SQLite ni fuentes WOFF2, pero la línea de comandos sí"],
+    [
+      /^it is of a kind that only/,
+      "esta página no lee bases de datos SQLite ni fuentes WOFF2, pero la línea de comandos sí",
+    ],
     [/^it is encrypted, damaged or/, "no es uno de los tipos de archivo que conoce la página, o está dañado"],
     [/^it is too large$/, "tiene más de 100 MB"],
-    [/^the browser could not open it$/, "el navegador no pudo abrirlo. Si está en otro ordenador o en la nube, descárgalo primero"],
+    [
+      /^the browser could not open it$/,
+      "el navegador no pudo abrirlo. Si está en otro ordenador o en la nube, descárgalo primero",
+    ],
     [/^it is of a version of Word that is too old$/, "es de una versión de Word demasiado antigua"],
     [/^it is of a version of Excel that is too old$/, "es de una versión de Excel demasiado antigua"],
     [/too large once unpacked$/, "tiene más de 150 MB una vez descomprimido"],
@@ -119,7 +136,10 @@ export default {
     [/^(.*) overlaps with another part$/s, "$1 ocupa el mismo sitio que otra parte"],
     [/^(.*) has another name inside the ZIP$/s, "$1 tiene otro nombre dentro del ZIP"],
     [/^(.*) uses a compression that is not supported$/s, "$1 usa una compresión que no se puede leer"],
-    [/^it is not a module of version 1|not supported$|that unbinary does not know$|has an unknown (encoding|entity)$/, "es de un tipo que la página no sabe leer"],
+    [
+      /^it is not a module of version 1|not supported$|that unbinary does not know$|has an unknown (encoding|entity)$/,
+      "es de un tipo que la página no sabe leer",
+    ],
     [/^(?!the |its |it |a )(.*) is damaged$/s, "$1 está dañado"],
     [/^(.*) is missing$/s, "le falta una parte"],
     [/damaged$/, "está dañado"],
@@ -191,7 +211,9 @@ export default {
     ],
     [
       "Para archivos en git",
-      ["La línea de comandos de unbinary muestra lo mismo en git diff, y además lee bases de datos SQLite. También es gratis: mira el enlace a GitHub de abajo."],
+      [
+        "La línea de comandos de unbinary muestra lo mismo en git diff, y además lee bases de datos SQLite. También es gratis: mira el enlace a GitHub de abajo.",
+      ],
     ],
   ],
   foot: "Gratis y de código abierto, con la licencia MIT.",

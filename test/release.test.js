@@ -17,7 +17,10 @@ test("the files of a release agree", async () => {
   assert.equal(server.packages.length, 1);
   const [bundle] = server.packages;
   assert.deepEqual([manifest.version, server.version, bundle.version], [version, version, version]);
-  assert.deepEqual([manifest.name, manifest.license, manifest.compatibility.runtimes.node], [name, license, engines.node]);
+  assert.deepEqual(
+    [manifest.name, manifest.license, manifest.compatibility.runtimes.node],
+    [name, license, engines.node],
+  );
   // The registry tells capital letters apart, and takes 100 characters at most.
   assert.equal(server.name, `io.github.EyesTechno/${name}`);
   assert.equal(server.description, manifest.description);
@@ -25,7 +28,10 @@ test("the files of a release agree", async () => {
   assert.equal(server.repository.url, REPOSITORY);
   assert.equal(bundle.identifier, `${REPOSITORY}/releases/download/v${version}/${name}.mcpb`);
   const { list } = await makeTools(new Folders([ROOT]));
-  assert.deepEqual(manifest.tools.map((tool) => tool.name), list.map((tool) => tool.name));
+  assert.deepEqual(
+    manifest.tools.map((tool) => tool.name),
+    list.map((tool) => tool.name),
+  );
 });
 
 test("the examples and the notes are for this version", () => {

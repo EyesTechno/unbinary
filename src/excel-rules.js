@@ -18,7 +18,12 @@ const OPERATORS = {
   greaterThanOrEqual: ">=",
   lessThanOrEqual: "<=",
 };
-const VALIDATIONS = { whole: say`whole number`, decimal: say`number`, textLength: say`text length`, custom: say`formula` };
+const VALIDATIONS = {
+  whole: say`whole number`,
+  decimal: say`number`,
+  textLength: say`text length`,
+  custom: say`formula`,
+};
 const CONDITIONS = {
   duplicateValues: say`duplicate`,
   uniqueValues: say`unique`,
@@ -54,7 +59,11 @@ export function ruleLines(elements, styles) {
 const local = ({ name = "" }) => name.replace(/^(s|x14|xm):/, "");
 const find = (element, name) => element?.children.find((item) => local(item) === name);
 const all = (element, name) => element?.children.filter((item) => local(item) === name) ?? [];
-const text = (element) => element?.children.map((item) => (typeof item === "string" ? item : text(item))).join("").trim() ?? "";
+const text = (element) =>
+  element?.children
+    .map((item) => (typeof item === "string" ? item : text(item)))
+    .join("")
+    .trim() ?? "";
 const cellsOf = (element) => {
   const cells = element.attributes.sqref ?? text(find(element, "sqref"));
   return sortRanges(cells.split(/\s+/)).join(" ");

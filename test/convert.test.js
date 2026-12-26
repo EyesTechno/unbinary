@@ -19,7 +19,11 @@ test("ends with the checksum of the file", async (t) => {
 });
 
 test("leaves text as it is, such as a Git LFS pointer", async (t) => {
-  for (const text of ["", "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a\nsize 12345\n", "ñ\r\n\x1b[31m"]) {
+  for (const text of [
+    "",
+    "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a\nsize 12345\n",
+    "ñ\r\n\x1b[31m",
+  ]) {
     assert.equal((await convertBytes(t, text)).text, text);
   }
 });
@@ -27,7 +31,11 @@ test("leaves text as it is, such as a Git LFS pointer", async (t) => {
 test("shows text in the encodings of old programs, which some save as .xls or .doc", async (t) => {
   const text = "Año\t10 €\r\nJosé\t20\r\n";
   const swapped = Buffer.from(`\ufeff${text}`, "utf16le").swap16();
-  for (const bytes of [Buffer.from(text.replace("€", "\x80"), "latin1"), Buffer.from(`\ufeff${text}`, "utf16le"), swapped]) {
+  for (const bytes of [
+    Buffer.from(text.replace("€", "\x80"), "latin1"),
+    Buffer.from(`\ufeff${text}`, "utf16le"),
+    swapped,
+  ]) {
     const end = `== File\n${bytes.length} bytes, sha256 ${sha256(bytes)}\n`;
     assert.equal((await convertBytes(t, bytes)).text, `Año\t10 €\nJosé\t20\n(all the lines end in CRLF)\n\n${end}`);
   }
@@ -55,7 +63,10 @@ test("shows one line with the reason, the size and the checksum when it cannot r
   for (const [bytes, reason, limits] of cases) {
     const { text, problem } = await convertBytes(t, bytes, limits);
     assert.equal(problem, reason);
-    assert.equal(text, `unbinary could not read this file: ${reason}. ${bytes.length} bytes, sha256 ${sha256(bytes)}\n`);
+    assert.equal(
+      text,
+      `unbinary could not read this file: ${reason}. ${bytes.length} bytes, sha256 ${sha256(bytes)}\n`,
+    );
   }
 });
 
@@ -96,7 +107,9 @@ test("keeps the same limits in a thread, for clients where it cannot start a pro
   };
   const large = makeWord(paragraph("a").repeat(300_000));
   assert.match((await run(makeWord(paragraph("a")))).text, /^a\n/);
-  assert.deepEqual(await run(Buffer.from([0, 1, 2])), { problem: "it is encrypted, damaged or in a format that unbinary does not know" });
+  assert.deepEqual(await run(Buffer.from([0, 1, 2])), {
+    problem: "it is encrypted, damaged or in a format that unbinary does not know",
+  });
   assert.deepEqual(await run(large, { fileBytes: 10 }), { problem: "it is too large" });
   assert.deepEqual(await run(large, { seconds: 0.05 }), { problem: "it took more than 0.05 seconds" });
   assert.deepEqual(await run(large, { memoryMegabytes: 20 }), { problem: "it needs too much memory" });
@@ -111,7 +124,11 @@ test("deletes its temporary files", async (t) => {
   const folder = temporaryFolder(t);
   const names = ["TMPDIR", "TEMP", "TMP"];
   const before = names.map((name) => process.env[name]);
-  t.after(() => names.forEach((name, index) => before[index] === undefined ? delete process.env[name] : (process.env[name] = before[index])));
+  t.after(() =>
+    names.forEach((name, index) =>
+      before[index] === undefined ? delete process.env[name] : (process.env[name] = before[index]),
+    ),
+  );
   for (const name of names) process.env[name] = folder;
   const path = join(folder, "file.db");
   const database = new DatabaseSync(path);

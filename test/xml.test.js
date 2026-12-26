@@ -20,20 +20,21 @@ test("reads elements, attributes, text and CDATA", () => {
 });
 
 test("names elements by their namespace, not by the prefix of the file", () => {
-  const xml = '<a xmlns="urn:one" xmlns:k="urn:two" k:x="1"><k:b xmlns:k="urn:one"/><k:c y="2"/><b xmlns="urn:new"/><z:d/></a>';
+  const xml =
+    '<a xmlns="urn:one" xmlns:k="urn:two" k:x="1"><k:b xmlns:k="urn:one"/><k:c y="2"/><b xmlns="urn:new"/><z:d/></a>';
   const events = read(xml, { "urn:one": "p", "urn:two": "q" }).filter(({ open }) => open);
-  assert.deepEqual(events.map(({ open, attributes }) => [open, ...Object.keys(attributes)]), [
-    ["p:a", "q:x"],
-    ["p:b"],
-    ["q:c", "y"],
-    ["?:b"],
-    ["?:d"],
-  ]);
+  assert.deepEqual(
+    events.map(({ open, attributes }) => [open, ...Object.keys(attributes)]),
+    [["p:a", "q:x"], ["p:b"], ["q:c", "y"], ["?:b"], ["?:d"]],
+  );
 });
 
 test("reads UTF-16 and other encodings", () => {
   assert.equal(readXmlTree(Buffer.from("\ufeff<a>ñ</a>", "utf16le")).children[0], "ñ");
-  assert.equal(readXmlTree(Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?><a>ñ</a>', "latin1")).children[0], "ñ");
+  assert.equal(
+    readXmlTree(Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?><a>ñ</a>', "latin1")).children[0],
+    "ñ",
+  );
   const quotes = Buffer.from('<?xml version="1.0" encoding="windows-1252"?><a>\x93\x80\x94</a>', "latin1");
   assert.equal(readXmlTree(quotes).children[0], "“€”");
 });
@@ -66,6 +67,7 @@ test("rejects damaged XML", () => {
 
 test("takes a time that grows with the size, not more", () => {
   const started = performance.now();
-  for (const piece of ["a", " ", "a=", "<", "&", '"']) assert.throws(() => read(`<a ${piece.repeat(500_000)}`), /damaged/);
+  for (const piece of ["a", " ", "a=", "<", "&", '"'])
+    assert.throws(() => read(`<a ${piece.repeat(500_000)}`), /damaged/);
   assert.ok(performance.now() - started < 5000);
 });

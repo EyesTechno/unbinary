@@ -157,7 +157,7 @@ function compositeFont(pdf, dict, letters) {
   return {
     isVertical: /-V$/.test(name) || Boolean(own?.isVertical),
     *codes(bytes) {
-      for (let at = 0; at < bytes.length; ) {
+      for (let at = 0; at < bytes.length;) {
         const size = own ? own.sizeAt(bytes, at) : sizeOfLetter(asian, bytes[at]);
         const part = bytes.subarray(at, at + size);
         at += part.length;
@@ -184,7 +184,7 @@ function sizeOfLetter(encoding, first) {
 function readWidths(pdf, font) {
   const widths = new Map();
   const list = pdf.list(font, "W");
-  for (let at = 0; at + 1 < list.length; ) {
+  for (let at = 0; at + 1 < list.length;) {
     const [first, second, width] = list.slice(at, at + 3);
     if (Array.isArray(second)) {
       second.forEach((item, index) => widths.set(first + index, pdf.get(item)));

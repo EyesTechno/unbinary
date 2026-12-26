@@ -43,7 +43,10 @@ export class Ole {
   }
 
   #find(name) {
-    return this.#streams.get(name) ?? this.#streams.get(this.names.find((other) => other.toUpperCase() === name.toUpperCase()));
+    return (
+      this.#streams.get(name) ??
+      this.#streams.get(this.names.find((other) => other.toUpperCase() === name.toUpperCase()))
+    );
   }
 
   read(name) {
@@ -63,11 +66,12 @@ export class Ole {
     // The list of sectors with the table is in the header, and goes on in others if it does not fit.
     const tableSectors = [];
     const add = (from, to) => {
-      for (let at = from; at < to; at += 4) if (bytes.readUInt32LE(at) <= LAST_SECTOR) tableSectors.push(bytes.readUInt32LE(at));
+      for (let at = from; at < to; at += 4)
+        if (bytes.readUInt32LE(at) <= LAST_SECTOR) tableSectors.push(bytes.readUInt32LE(at));
     };
     add(76, 512);
     const seen = new Set();
-    for (let next = bytes.readUInt32LE(68); next <= LAST_SECTOR; ) {
+    for (let next = bytes.readUInt32LE(68); next <= LAST_SECTOR;) {
       if (seen.has(next)) throw damaged();
       seen.add(next);
       const start = this.#positionOf(next);
@@ -150,7 +154,11 @@ export class Ole {
   #followSmall(start, size) {
     if (typeof this.#small === "function") this.#small = this.#small();
     const pieces = [];
-    for (let next = start; next <= LAST_SECTOR && pieces.length * 64 < size; next = this.#smallTable[next] ?? Infinity) {
+    for (
+      let next = start;
+      next <= LAST_SECTOR && pieces.length * 64 < size;
+      next = this.#smallTable[next] ?? Infinity
+    ) {
       pieces.push(this.#small.subarray(next * 64, (next + 1) * 64));
     }
     return Buffer.concat(pieces);
@@ -172,9 +180,25 @@ export function* listStreams(ole) {
 }
 
 const CODE_PAGES = {
-  874: "windows-874", 932: "shift_jis", 936: "gbk", 949: "euc-kr", 950: "big5", 1200: "utf-16le", 10000: "macintosh",
-  10007: "x-mac-cyrillic", 20127: "windows-1252", 20866: "koi8-r", 21866: "koi8-u", 28592: "iso-8859-2", 28595: "iso-8859-5", 54936: "gb18030",
-  65001: "utf-8", 866: "ibm866", 367: "windows-1252", 32768: "macintosh", 32769: "windows-1252",
+  874: "windows-874",
+  932: "shift_jis",
+  936: "gbk",
+  949: "euc-kr",
+  950: "big5",
+  1200: "utf-16le",
+  10000: "macintosh",
+  10007: "x-mac-cyrillic",
+  20127: "windows-1252",
+  20866: "koi8-r",
+  21866: "koi8-u",
+  28592: "iso-8859-2",
+  28595: "iso-8859-5",
+  54936: "gb18030",
+  65001: "utf-8",
+  866: "ibm866",
+  367: "windows-1252",
+  32768: "macintosh",
+  32769: "windows-1252",
 };
 
 // Decodes text in a code page of Windows. If Node does not know it, only the letters of ASCII are certain.
@@ -186,7 +210,16 @@ export function decoderOf(page) {
   }
 }
 
-const SUMMARY = { 2: "Title", 3: "Subject", 4: "Author", 14: "Manager", 15: "Company", 102: "Category", 5: "Keywords", 6: "Description" };
+const SUMMARY = {
+  2: "Title",
+  3: "Subject",
+  4: "Author",
+  14: "Manager",
+  15: "Company",
+  102: "Category",
+  5: "Keywords",
+  6: "Description",
+};
 const SUMMARY_NAME = "\x05SummaryInformation";
 const DOCUMENT_NAME = "\x05DocumentSummaryInformation";
 
@@ -220,7 +253,8 @@ function propertySets(bytes) {
 function readSet(set) {
   const places = new Map();
   const count = set.readUInt32LE(4);
-  for (let index = 0; index < count; index++) places.set(set.readUInt32LE(8 + index * 8), set.readUInt32LE(12 + index * 8));
+  for (let index = 0; index < count; index++)
+    places.set(set.readUInt32LE(8 + index * 8), set.readUInt32LE(12 + index * 8));
   const page = places.has(1) ? set.readUInt16LE(places.get(1) + 4) : 1252;
   const decoder = decoderOf(page);
 
@@ -243,7 +277,10 @@ function readSet(set) {
 }
 
 const untilZero = (text) => text.replace(/\0.*/s, "");
-const oneLine = (text) => untilZero(text).trim().replace(/\s*[\r\n]\s*/g, "<br>");
+const oneLine = (text) =>
+  untilZero(text)
+    .trim()
+    .replace(/\s*[\r\n]\s*/g, "<br>");
 
 function part(bytes, from, length) {
   if (from + length > bytes.length) throw new RangeError();

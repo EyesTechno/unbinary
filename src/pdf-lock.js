@@ -117,7 +117,11 @@ function longKey(values) {
 function isRight(key, revision, user, id) {
   if (revision < 3) return rc4(key, PADDING).equals(user.subarray(0, 32));
   let check = rc4(key, md5(PADDING, id));
-  for (let count = 1; count <= 19; count++) check = rc4(key.map((byte) => byte ^ count), check);
+  for (let count = 1; count <= 19; count++)
+    check = rc4(
+      key.map((byte) => byte ^ count),
+      check,
+    );
   return check.equals(user.subarray(0, 16));
 }
 

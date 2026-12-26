@@ -13,7 +13,10 @@ const PARAGRAPH = {
   rtl: [["rtl"], ({ rtl }) => (rtl ? say`right to left` : say`left to right`)],
   left: [["left"], ({ left }) => say`indent left ${left}`],
   right: [["right"], ({ right }) => say`indent right ${right}`],
-  first: [["first"], ({ first }) => (first.startsWith("-") ? say`hanging ${first.slice(1)}` : say`first line ${first}`)],
+  first: [
+    ["first"],
+    ({ first }) => (first.startsWith("-") ? say`hanging ${first.slice(1)}` : say`first line ${first}`),
+  ],
   before: [["before"], ({ before }) => say`space before ${before}`],
   after: [["after"], ({ after }) => say`space after ${after}`],
   line: [["line"], ({ line }) => say`line ${line}`],
@@ -37,11 +40,17 @@ const TEXT = {
   size: [["size"], ({ size }) => size],
   bold: onOff("bold", say`bold`, say`not bold`),
   italic: onOff("italic", say`italic`, say`not italic`),
-  underline: [["underline"], ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${underline}`)],
+  underline: [
+    ["underline"],
+    ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${underline}`),
+  ],
   strike: [["strike", "strikeType"], ({ strike, strikeType }) => strikeText(strike, strikeType)],
   script: [["script"], ({ script }) => (script === "none" ? say`not superscript or subscript` : script)],
   color: [["color"], ({ color }) => say`color ${color}`],
-  highlight: [["highlight"], ({ highlight }) => (highlight === "none" ? say`no highlight` : say`highlight ${highlight}`)],
+  highlight: [
+    ["highlight"],
+    ({ highlight }) => (highlight === "none" ? say`no highlight` : say`highlight ${highlight}`),
+  ],
   caps: [["caps"], ({ caps }) => (caps === "none" ? say`not all caps` : caps)],
   small: onOff("small caps", say`small caps`, say`not small caps`),
   hidden: onOff("hidden", say`hidden`, say`not hidden`),
@@ -51,10 +60,41 @@ const TEXT = {
   shadow: onOff("shadow", say`shadow`, say`not shadow`),
 };
 const DEFAULTS = {
-  align: "start", rtl: false, left: "0 cm", right: "0 cm", first: "0 cm", before: "0 cm", after: "0 cm", line: "1", top: "none", bottom: "none",
-  borderLeft: "none", borderRight: "none", fill: "none", tabs: say`no tabs`, next: false, together: false, breakBefore: "no", breakAfter: "no",
-  font: "Liberation Serif", size: "12 pt", bold: false, italic: false, underline: "none", strike: "none", strikeType: "single", script: "none",
-  color: "000000", highlight: "none", caps: "none", "small caps": false, hidden: false, spacing: "0 pt", scale: "100%", outline: false, shadow: false,
+  align: "start",
+  rtl: false,
+  left: "0 cm",
+  right: "0 cm",
+  first: "0 cm",
+  before: "0 cm",
+  after: "0 cm",
+  line: "1",
+  top: "none",
+  bottom: "none",
+  borderLeft: "none",
+  borderRight: "none",
+  fill: "none",
+  tabs: say`no tabs`,
+  next: false,
+  together: false,
+  breakBefore: "no",
+  breakAfter: "no",
+  font: "Liberation Serif",
+  size: "12 pt",
+  bold: false,
+  italic: false,
+  underline: "none",
+  strike: "none",
+  strikeType: "single",
+  script: "none",
+  color: "000000",
+  highlight: "none",
+  caps: "none",
+  "small caps": false,
+  hidden: false,
+  spacing: "0 pt",
+  scale: "100%",
+  outline: false,
+  shadow: false,
 };
 
 // "start" and "end" depend on the direction of the text.
@@ -87,8 +127,20 @@ const WRITTEN_BY_PROGRAM = new Set(
     .map((name) => `text:${name}`),
 );
 const SKIP = new Set([
-  "dc:creator", "dc:date", "office:annotation", "officeooo:annotation", "office:binary-data", "office:event-listeners", "office:forms", "svg:desc",
-  "svg:title", "text:note-citation", "text:ruby-text", "text:script", "text:tracked-changes", "presentation:notes",
+  "dc:creator",
+  "dc:date",
+  "office:annotation",
+  "officeooo:annotation",
+  "office:binary-data",
+  "office:event-listeners",
+  "office:forms",
+  "svg:desc",
+  "svg:title",
+  "text:note-citation",
+  "text:ruby-text",
+  "text:script",
+  "text:tracked-changes",
+  "presentation:notes",
 ]);
 const BLOCKS = new Set(["text:p", "text:h", "text:list", "table:table"]);
 const SIGNS = { "text:tab": " ", "text:line-break": " ", "text:s": " " };
@@ -172,7 +224,9 @@ export class OpenDocumentFormats {
       const text = pageText(this.#layoutOf(master));
       return text ? { name: nameOf(master.attributes), text } : [];
     });
-    const shown = pages.map(({ name, text }) => (pages.length === 1 ? say`Page: ${text}` : say`Page (${name}): ${text}`));
+    const shown = pages.map(({ name, text }) =>
+      pages.length === 1 ? say`Page: ${text}` : say`Page (${name}): ${text}`,
+    );
     return [...shown, ...this.#found.sections().flatMap(({ lines }) => lines)];
   }
 

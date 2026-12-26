@@ -61,17 +61,46 @@ const START = Buffer.from("0061736d01000000", "hex");
 const text = (value) => [value.length, ...Buffer.from(value)];
 
 test("shows the programs that made it, and functions without a name", async (t) => {
-  const producers = [...text("producers"), 1, ...text("language"), 2, ...text("Rust"), ...text("1.80"), ...text("C"), 0];
-  const sections = [[0, producers.length, ...producers], [1, 4, 1, 0x60, 0, 0], [3, 2, 1, 0], [10, 4, 1, 2, 0, 0x0b], [20, 1, 5]];
+  const producers = [
+    ...text("producers"),
+    1,
+    ...text("language"),
+    2,
+    ...text("Rust"),
+    ...text("1.80"),
+    ...text("C"),
+    0,
+  ];
+  const sections = [
+    [0, producers.length, ...producers],
+    [1, 4, 1, 0x60, 0, 0],
+    [3, 2, 1, 0],
+    [10, 4, 1, 2, 0, 0x0b],
+    [20, 1, 5],
+  ];
   const lines = await contentOf(t, Buffer.concat([START, Buffer.from(sections.flat())]));
-  assert.deepEqual(lines.slice(0, 5), ["== Module", "Made with, language: Rust 1.80, C", "", "== Functions", "(no name) () -> (): 2 bytes"]);
+  assert.deepEqual(lines.slice(0, 5), [
+    "== Module",
+    "Made with, language: Rust 1.80, C",
+    "",
+    "== Functions",
+    "(no name) () -> (): 2 bytes",
+  ]);
   assert.match(lines.at(-1), /^type 20 1 bytes /);
 });
 
 test("says when one is damaged or a component", async (t) => {
   const file = Buffer.from(MODULE, "base64");
-  const damaged = [[2, 200], [3, 5, 0xff, 0xff, 0xff, 0xff, 0x0f], [2, 1, 9], [1, 12, ...Array(12).fill(0xff)]];
-  for (const bytes of [file.subarray(0, -9), ...damaged.map((section) => Buffer.concat([START, Buffer.from(section)]))]) {
+  const damaged = [
+    [2, 200],
+    [3, 5, 0xff, 0xff, 0xff, 0xff, 0x0f],
+    [2, 1, 9],
+    [1, 12, ...Array(12).fill(0xff)],
+  ];
+  for (const bytes of [
+    file.subarray(0, -9),
+    ...damaged.map((section) => Buffer.concat([START, Buffer.from(section)])),
+  ]) {
     assert.equal((await convertBytes(t, bytes)).problem, "the WebAssembly module is damaged");
   }
   assert.match((await convertBytes(t, Buffer.from("0061736d0d000100", "hex"))).problem, /can be a component/);

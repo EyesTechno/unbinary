@@ -49,7 +49,11 @@ function readEdges(lines) {
     if (meaning.includes("<other>")) continue;
     // With the number of the page, a few pages are enough, because each chapter can have its own.
     const isEdge = count >= pages.length / 2 || (count > 2 && meaning.includes("<page>"));
-    if (isEdge) edges.set(meaning, found.map(({ line }) => line));
+    if (isEdge)
+      edges.set(
+        meaning,
+        found.map(({ line }) => line),
+      );
   }
   return edges;
 }

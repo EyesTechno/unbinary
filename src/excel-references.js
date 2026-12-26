@@ -22,8 +22,7 @@ const PIECE = new RegExp([...NOT_REFERENCES.map(({ source }) => source), ...REFE
 export function moveFormula(formula, rows, columns) {
   if (rows === 0 && columns === 0) return formula;
   const moveRow = (mark, row) => (mark ? `$${row}` : wrap(Number(row) + rows, MOST_ROWS));
-  const moveColumn = (mark, name) =>
-    mark ? `$${name}` : columnName(wrap(columnNumber(name) + columns, MOST_COLUMNS));
+  const moveColumn = (mark, name) => (mark ? `$${name}` : columnName(wrap(columnNumber(name) + columns, MOST_COLUMNS)));
   return formula.replace(PIECE, (whole, ...rest) => {
     const found = rest.at(-1);
     if (found.column1) return `${moveColumn(found.mark1, found.column1)}:${moveColumn(found.mark2, found.column2)}`;

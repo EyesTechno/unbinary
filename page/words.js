@@ -64,7 +64,10 @@ function joinCutWords(words, known) {
     const whole = `${word.text}-${rest.text}`;
     const [[line, start]] = word.places;
     const [[, , end]] = hyphen.places;
-    joined.push({ text: known.has(whole) ? whole : word.text + rest.text, places: [[line, start, end], ...rest.places] });
+    joined.push({
+      text: known.has(whole) ? whole : word.text + rest.text,
+      places: [[line, start, end], ...rest.places],
+    });
     at += 3;
   }
   return joined;

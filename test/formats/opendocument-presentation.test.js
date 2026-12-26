@@ -4,7 +4,10 @@ import { contentOf, convertBytes, makeZip } from "../helpers.js";
 
 const NAMESPACES = ["office", "text", "table", "style", "presentation"]
   .map((name) => `xmlns:${name}="urn:oasis:names:tc:opendocument:xmlns:${name}:1.0"`)
-  .concat('xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"', 'xmlns:xlink="http://www.w3.org/1999/xlink"')
+  .concat(
+    'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"',
+    'xmlns:xlink="http://www.w3.org/1999/xlink"',
+  )
   .concat('xmlns:dc="http://purl.org/dc/elements/1.1/"', 'xmlns:officeooo="http://openoffice.org/2009/office"')
   .join(" ");
 const make = (kind, body, styles = "") =>
@@ -15,7 +18,8 @@ const make = (kind, body, styles = "") =>
   });
 
 const p = (text) => `<text:p>${text}</text:p>`;
-const box = (content, attributes = "") => `<draw:frame ${attributes}><draw:text-box>${content}</draw:text-box></draw:frame>`;
+const box = (content, attributes = "") =>
+  `<draw:frame ${attributes}><draw:text-box>${content}</draw:text-box></draw:frame>`;
 const title = (text) => box(p(text), 'presentation:class="title"');
 const pageStyle = (name, attributes) =>
   `<style:style style:name="${name}"><style:drawing-page-properties ${attributes}/></style:style>`;
@@ -41,8 +45,10 @@ test("shows each slide with its title, text, tables and images", async (t) => {
 
 test("shows hidden slides, footers, notes and comments", async (t) => {
   const styles =
-    pageStyle("dp1", 'presentation:visibility="hidden" presentation:display-footer="true"') + pageStyle("dp2", 'presentation:display-footer="false"');
-  const comment = (kind) => `<${kind}:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date>${p("Why?")}${p("How?")}</${kind}:annotation>`;
+    pageStyle("dp1", 'presentation:visibility="hidden" presentation:display-footer="true"') +
+    pageStyle("dp2", 'presentation:display-footer="false"');
+  const comment = (kind) =>
+    `<${kind}:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date>${p("Why?")}${p("How?")}</${kind}:annotation>`;
   const notes = `<presentation:notes><draw:page-thumbnail/>${box(p("Be quick"), 'presentation:class="notes"')}</presentation:notes>`;
   const empty = `<presentation:notes>${box("", 'presentation:class="notes" presentation:placeholder="true"')}</presentation:notes>`;
   const body = `<presentation:footer-decl presentation:name="ftr1">Acme</presentation:footer-decl>
@@ -75,7 +81,9 @@ test("shows the pages of a drawing, with their name if they have one", async (t)
 });
 
 test("says when it is damaged", async (t) => {
-  const file = makeZip({ "content.xml": `<office:document-content ${NAMESPACES}><office:body><office:presentation><draw:page>` });
+  const file = makeZip({
+    "content.xml": `<office:document-content ${NAMESPACES}><office:body><office:presentation><draw:page>`,
+  });
   assert.equal((await convertBytes(t, file)).problem, "its XML is damaged");
   const groups = make("drawing", `<draw:page>${"<draw:g>".repeat(600)}${"</draw:g>".repeat(600)}</draw:page>`);
   assert.equal((await convertBytes(t, groups)).problem, "its XML is nested too deeply");

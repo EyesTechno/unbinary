@@ -50,11 +50,15 @@ function checkRepository(folders, git, folder, path) {
 function findBlob(git, name, path, revision) {
   let commit;
   try {
-    commit = git(["rev-parse", "--verify", "--end-of-options", `${revision}^{commit}`]).toString().trim();
+    commit = git(["rev-parse", "--verify", "--end-of-options", `${revision}^{commit}`])
+      .toString()
+      .trim();
   } catch {
     throw new Refused(`There is no commit ${revision} in the repository of ${path}. It never downloads any.`);
   }
-  const [entry] = git(["ls-tree", "-z", commit, "--", `./${name}`]).toString().split("\0");
+  const [entry] = git(["ls-tree", "-z", commit, "--", `./${name}`])
+    .toString()
+    .split("\0");
   if (!entry) return undefined;
   // "100644 blob <id>", a tab and the name.
   const [mode, , id] = entry.split("\t")[0].split(" ");

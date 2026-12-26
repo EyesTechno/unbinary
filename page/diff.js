@@ -181,7 +181,8 @@ function slide(change, last, next, before, after) {
 
 // The words of a text, with the spaces and signs between them. Numbers and dates stay in one piece, and languages that
 // do not put spaces between words go letter by letter.
-const WORDS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}\p{N}_]+|\s+|./gsu;
+const WORDS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}\p{N}_]+|\s+|./gsu;
 const isWord = (piece) => /[\p{L}\p{N}]/u.test(piece);
 const LONGEST_LINE = 50_000;
 const MOST_PAIRS = 10_000;

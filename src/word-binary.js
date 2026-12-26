@@ -3,23 +3,61 @@ import { Unreadable } from "./limits.js";
 
 // Where each table is in the header of the file, as positions in its list of pairs.
 const TABLES = {
-  styles: 1, footnoteMarks: 2, footnotes: 3, commentMarks: 4, comments: 5, sections: 6, headers: 11, characters: 12, paragraphs: 13,
-  fonts: 15, pieces: 33, authors: 36, endnoteMarks: 46, endnotes: 47, boxes: 56, headerBoxes: 58,
+  styles: 1,
+  footnoteMarks: 2,
+  footnotes: 3,
+  commentMarks: 4,
+  comments: 5,
+  sections: 6,
+  headers: 11,
+  characters: 12,
+  paragraphs: 13,
+  fonts: 15,
+  pieces: 33,
+  authors: 36,
+  endnoteMarks: 46,
+  endnotes: 47,
+  boxes: 56,
+  headerBoxes: 58,
 };
 const FIRST_PAIR = 154;
 // The parts of the text, one after the other, by where the header says how long they are.
 const STORIES = [
-  ["main", 76], ["footnotes", 80], ["headers", 84], ["macros", 88], ["comments", 92], ["endnotes", 96], ["boxes", 100], ["headerBoxes", 104],
+  ["main", 76],
+  ["footnotes", 80],
+  ["headers", 84],
+  ["macros", 88],
+  ["comments", 92],
+  ["endnotes", 96],
+  ["boxes", 100],
+  ["headerBoxes", 104],
 ];
 
 // What the changes of format in the file are about.
 export const FORMAT = {
-  deleted: 0x0800, inserted: 0x0801, isData: 0x0806, isSpecial: 0x0855, symbol: 0x6a09,
-  style: 0x4600, inTable: 0x2416, rowEnd: 0x2417, depth: 0x6649, innerCell: 0x244b, innerRowEnd: 0x244c, level: 0x260a, list: 0x460b,
+  deleted: 0x0800,
+  inserted: 0x0801,
+  isData: 0x0806,
+  isSpecial: 0x0855,
+  symbol: 0x6a09,
+  style: 0x4600,
+  inTable: 0x2416,
+  rowEnd: 0x2417,
+  depth: 0x6649,
+  innerCell: 0x244b,
+  innerRowEnd: 0x244c,
+  level: 0x260a,
+  list: 0x460b,
 };
 const LARGE = new Set([0x6645, 0x6646]);
 // Pieces of text can have one change of format in a short way.
-const SHORT = { 0x0e: FORMAT.level, 0x18: FORMAT.inTable, 0x19: FORMAT.rowEnd, 0x41: FORMAT.deleted, 0x42: FORMAT.inserted };
+const SHORT = {
+  0x0e: FORMAT.level,
+  0x18: FORMAT.inTable,
+  0x19: FORMAT.rowEnd,
+  0x41: FORMAT.deleted,
+  0x42: FORMAT.inserted,
+};
 // Letters of one byte are the ones of Windows in the West, also in files of other countries.
 const LATIN = new Decoder("windows-1252");
 
@@ -135,7 +173,13 @@ export class WordFile {
       const code = SHORT[(change >> 1) & 0x7f];
       const own = code && Buffer.from([code & 255, code >> 8, change >> 8]);
       const place = start & 0x3fffffff;
-      return { from, to, width: isShort ? 1 : 2, start: isShort ? place / 2 : place, changes: change & 1 ? lists[change >> 1] : own };
+      return {
+        from,
+        to,
+        width: isShort ? 1 : 2,
+        start: isShort ? place / 2 : place,
+        changes: change & 1 ? lists[change >> 1] : own,
+      };
     });
   }
 
@@ -147,7 +191,11 @@ export class WordFile {
       const count = page[511];
       if ((count + 1) * 4 > 511) throw damaged();
       for (let index = 0; index < count; index++) {
-        formats.push({ from: page.readUInt32LE(index * 4), to: page.readUInt32LE(index * 4 + 4), value: read(page, index, count) });
+        formats.push({
+          from: page.readUInt32LE(index * 4),
+          to: page.readUInt32LE(index * 4 + 4),
+          value: read(page, index, count),
+        });
       }
     }
     return formats.sort((a, b) => a.from - b.from);
@@ -182,7 +230,11 @@ function placesOf(bytes, size) {
   const places = [];
   for (let index = 0; index < count; index++) {
     const start = (count + 1) * 4 + index * size;
-    places.push({ from: bytes.readUInt32LE(index * 4), to: bytes.readUInt32LE(index * 4 + 4), data: bytes.subarray(start, start + size) });
+    places.push({
+      from: bytes.readUInt32LE(index * 4),
+      to: bytes.readUInt32LE(index * 4 + 4),
+      data: bytes.subarray(start, start + size),
+    });
   }
   return places;
 }

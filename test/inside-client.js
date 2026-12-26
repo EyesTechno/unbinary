@@ -7,7 +7,22 @@ process.execPath = "not-node";
 
 const input = process.stdin.pipe(new PassThrough());
 const stdin = new Readable({ read() {} });
-for (const name of ["read", "push", "unshift", "pause", "resume", "pipe", "unpipe", "on", "once", "removeListener", "removeAllListeners", "setEncoding", "destroy", "isPaused"]) {
+for (const name of [
+  "read",
+  "push",
+  "unshift",
+  "pause",
+  "resume",
+  "pipe",
+  "unpipe",
+  "on",
+  "once",
+  "removeListener",
+  "removeAllListeners",
+  "setEncoding",
+  "destroy",
+  "isPaused",
+]) {
   stdin[name] = input[name].bind(input);
 }
 Object.defineProperty(process, "stdin", { value: stdin });

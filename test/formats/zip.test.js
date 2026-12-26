@@ -14,7 +14,12 @@ async function partsOf(t, bytes) {
 
 test("lists the files by name, whatever their order in the ZIP", async (t) => {
   const files = { "b.txt": "two", "META-INF/MANIFEST.MF": "Manifest-Version: 1.0\n", "dir/": "", "../ñ\n": "" };
-  const expected = ["== Parts", line("../ñ\\n", ""), line("META-INF/MANIFEST.MF", files["META-INF/MANIFEST.MF"]), line("b.txt", "two")];
+  const expected = [
+    "== Parts",
+    line("../ñ\\n", ""),
+    line("META-INF/MANIFEST.MF", files["META-INF/MANIFEST.MF"]),
+    line("b.txt", "two"),
+  ];
   assert.deepEqual(await partsOf(t, makeZip(files)), expected);
   assert.deepEqual(await partsOf(t, makeZip(Object.entries(files).reverse())), expected);
 });
@@ -24,7 +29,10 @@ test("reads one without files", async (t) => {
 });
 
 test("leaves the documents to their own formats", async (t) => {
-  assert.match((await convertBytes(t, makeWord("<w:p><w:r><w:t>Hello</w:t></w:r></w:p>"))).text, /^Hello\n\n== Parts\n/);
+  assert.match(
+    (await convertBytes(t, makeWord("<w:p><w:r><w:t>Hello</w:t></w:r></w:p>"))).text,
+    /^Hello\n\n== Parts\n/,
+  );
   const damaged = makeZip({ ...wordParts(""), "word/document.xml": "<w:document" });
   assert.equal((await convertBytes(t, damaged)).problem, "its XML is damaged");
 });
