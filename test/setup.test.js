@@ -296,4 +296,11 @@ test("explains wrong uses", async (t) => {
   }
   assert.equal((await run(folder)).code, 0);
   assert.match((await run(folder, "show", "no-file")).error, /ENOENT/);
+  // Without the command, or with one that does not exist.
+  writeFileSync(join(folder, "a.docx"), word("In 30 days."));
+  for (const args of [["a.docx"], ["other"], ["other", "a.docx"]]) {
+    const { code, out, error } = await run(folder, ...args);
+    assert.deepEqual({ code, out }, { code: 2, out: "" }, args.join(" "));
+    assert.match(error, /^Readable git diff for/, args.join(" "));
+  }
 });
