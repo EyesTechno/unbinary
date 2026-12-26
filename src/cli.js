@@ -63,8 +63,8 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
     stdout.write(HELP);
     return 0;
   }
-  const expected = Object.hasOwn(COMMANDS, command) && COMMANDS[command];
-  if ((expected.files ?? files.length) !== files.length || Object.keys(values).some((name) => !expected.options.includes(name))) {
+  const expected = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
+  if (!expected || (expected.files ?? files.length) !== files.length || Object.keys(values).some((name) => !expected.options.includes(name))) {
     stderr.write(HELP);
     return 2;
   }
