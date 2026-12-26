@@ -1,7 +1,7 @@
 import { child, listParts, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readParts, repeated, tableItems } from "../src/opendocument.js";
 import { say } from "../src/phrase.js";
-import { columnName, emptyRows, quoteText, showNumber } from "../src/sheet.js";
+import { columnName, emptyRows, quoteText, showNumber, withoutAuthor } from "../src/sheet.js";
 
 const NAMES = new Set(["table:named-range", "table:named-expression"]);
 // The ones that are read at once. Some are only here to leave out what they have inside.
@@ -93,7 +93,7 @@ class Sheet {
   #addComment(comment, cell) {
     const author = child(comment, "dc:creator")?.children.join("") ?? "";
     // One line, like the comments of Excel.
-    const text = [...this.#reader.blocks(comment)].join("\n");
+    const text = withoutAuthor([...this.#reader.blocks(comment)].join("\n"), author);
     this.comments.push(...withLabel(say`[comment ${cell}] ${author}: `, [text]));
   }
 

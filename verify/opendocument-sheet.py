@@ -64,7 +64,7 @@ def sheet_lines(sheet):
                 author = find(comment, "dc:creator")
                 author = "".join(node.data for node in author.childNodes) if author else ""
                 text = "\n".join(Text().blocks(comment)).lstrip()
-                comments.append(f"[comment {get_column_letter(column)}{number}] {author}: {text}")
+                comments.append(f"[comment {get_column_letter(column)}{number}] {author}: {common.without_author(text, author)}")
             column += int(attribute(cell, TABLENS, "number-columns-repeated", 1))
         total = int(attribute(row, TABLENS, "number-rows-repeated", 1))
         number += total

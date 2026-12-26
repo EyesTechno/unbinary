@@ -96,7 +96,7 @@ def sheet_lines(path, sheet, values):
     for cell in comments:
         author = cell.comment.author or ""
         if not (author.startswith("tc=") and cell.coordinate in cells):
-            yield f"[comment {cell.coordinate}] {author}: {cell.comment.text}"
+            yield f"[comment {cell.coordinate}] {author}: {common.without_author(cell.comment.text, author)}"
     for cell, author, text in threads:
         yield f"[comment {cell}] {author}: {text}"
 

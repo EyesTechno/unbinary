@@ -33,6 +33,10 @@ export function showNumber(text) {
   return String(number);
 }
 
+// Excel starts each note with the name of its author in a line of its own, which is said already.
+export const withoutAuthor = (text, author) =>
+  author && text.startsWith(`${author}:\n`) ? text.slice(author.length + 2) : text;
+
 const MOST_RANGES = 50;
 
 // Joins cells with the same text into ranges. Cells have to come row by row.

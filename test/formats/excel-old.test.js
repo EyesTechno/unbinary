@@ -209,8 +209,8 @@ test("shows links, comments, and what is merged, hidden, frozen or protected", a
     link(2, 0x0b, Buffer.from("e0c9ea79f9bace118c8200aa004ba90b", "hex"), u32(url.length), url, text("top")),
     link(0, 0x08, text("Other!A1")),
     record(0x5d, u16(0x15, 0x12, 0x19, 7)),
-    record(0x1b6, Buffer.alloc(10), u16(5, 0), u32(0)),
-    record(0x3c, letters("Why?\n")),
+    record(0x1b6, Buffer.alloc(10), u16(10, 0), u32(0)),
+    record(0x3c, letters("Ann:\nWhy?\n")),
     record(0x3c, u32(0)),
     record(0x1c, u16(1, 1, 0, 7, 3), letters("Ann")),
     // A chart has its own start and end inside the sheet, and its cells are not of this one.

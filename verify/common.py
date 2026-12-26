@@ -33,6 +33,11 @@ def number(value):
     return re.sub(r"E([+-])", r"e\1", f"{digits:E}")
 
 
+def without_author(text, author):
+    """The text of a note, without the line with its author that Excel puts first."""
+    return text.removeprefix(f"{author}:\n") if author else text
+
+
 def zip_parts(path):
     with zipfile.ZipFile(path) as file:
         names = sorted({name for name in file.namelist() if not name.endswith("/")}, key=lambda n: n.encode("utf-16-be"))

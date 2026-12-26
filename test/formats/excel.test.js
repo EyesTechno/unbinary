@@ -134,6 +134,22 @@ test("shows comments with replies, and not the copy for old versions of Excel", 
   ]);
 });
 
+test("shows the author of a note once, although Excel writes it in the text too", async (t) => {
+  const note = (cell, text) => `<comment ref="${cell}" authorId="0"><text><r><t>${text}</t></r></text></comment>`;
+  const notes = `<authors><author>Ann</author></authors>
+    <commentList>${note("A1", "Ann:</t></r><r><t>\nCheck")}${note("A2", "Ann: no")}${note("A3", "Ben:\nYes")}</commentList>`;
+  const parts = {
+    "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["comments", "../comments1.xml"] }),
+    "xl/comments1.xml": xml("comments", notes),
+  };
+  const lines = await contentOf(t, makeExcel("", { parts }));
+  assert.deepEqual(lines.slice(1), [
+    "[comment A1] Ann: Check",
+    "[comment A2] Ann: Ann: no",
+    "[comment A3] Ann: Ben:\\nYes",
+  ]);
+});
+
 test("shows hidden sheets, names and comments", async (t) => {
   const workbook = `<sheets><sheet name="A" r:id="rId1" state="veryHidden"/><sheet name="Gone" r:id="rId9"/></sheets>
     <definedNames><definedName name="Tax">0.21</definedName><definedName name="Area" localSheetId="0">A!$A$1</definedName></definedNames>`;

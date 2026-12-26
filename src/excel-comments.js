@@ -1,6 +1,7 @@
 import { RichText } from "./excel-text.js";
 import { readOfficeXml, relationships } from "./office.js";
 import { say } from "./phrase.js";
+import { withoutAuthor } from "./sheet.js";
 
 // The comments of a sheet. `people` has the names of who wrote the newer ones, by their id.
 export function* commentLines(zip, sheet, people) {
@@ -32,7 +33,8 @@ function readNotes(zip, part) {
     else if (open === "s:comment") {
       note = { cell: attributes.ref, author: authors[Number(attributes.authorId)] ?? "", content: new RichText() };
     } else if (close === "s:comment") {
-      notes.push({ cell: note.cell, author: note.author, text: note.content.text });
+      const { cell, author, content } = note;
+      notes.push({ cell, author, text: withoutAuthor(content.text, author) });
       note = undefined;
     } else note?.content.add(event);
   }
