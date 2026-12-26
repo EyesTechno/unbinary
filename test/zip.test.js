@@ -53,3 +53,18 @@ test("stops when the content is too large, whatever size the file declares", (t)
   LIMITS.zipEntries = 1;
   assert.throws(() => new Zip(bomb), /more than 1 parts/);
 });
+
+test("does not read parts with two names or on top of others, where programs see different things", () => {
+  const bytes = makeZip({ "a.txt": "text", "b.txt": "other" });
+  assert.equal(String(new Zip(bytes).read("a.txt")), "text");
+
+  const renamed = Buffer.from(bytes);
+  renamed.write("c.txt", renamed.indexOf("a.txt"));
+  assert.throws(() => new Zip(renamed).read("a.txt"), { message: "a.txt has another name inside the ZIP" });
+
+  const longer = Buffer.from(bytes);
+  const size = longer.lastIndexOf("a.txt") - 46 + 20;
+  longer.writeUInt32LE(longer.readUInt32LE(size) + 1, size);
+  assert.throws(() => new Zip(longer).read("a.txt"), { message: "a.txt overlaps with another part" });
+  assert.equal(String(new Zip(longer).read("b.txt")), "other");
+});

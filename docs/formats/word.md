@@ -55,14 +55,14 @@ Compared line by line with python-docx 1.2.0, on the 160 files of the [test coll
 | Equal | 2378 |
 | Different | 7 |
 | Only python-docx could read it | 1 |
-| Only unbinary could read it | 60 |
-| Neither could | 31 |
+| Only unbinary could read it | 58 |
+| Neither could | 33 |
 
 - 2 of the different ones, both called `unicode-path.docx`, have an extra ZIP field that gives one part the name of another. Python follows it and unbinary does not.
 - 3 have lists with more than 9 levels, which Word does not allow. unbinary shows them as level 9.
 - The other 2 are damaged: one uses the same id for two parts, and the other has an attribute without its prefix.
 - python-docx has no functions for charts and SmartArt, so the script takes their text from the XML.
 - `ExternalEntityInText.docx` has a DOCTYPE, which unbinary does not read for safety.
-- Of the 60, some are templates and files with macros, which python-docx does not open, and most of the others lack a part. Those have not been compared.
+- Of the 58, some are templates and files with macros, which python-docx does not open, and most of the others lack a part. Those have not been compared.
 
 To repeat it, see [verify](../../verify/README.md).
