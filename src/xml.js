@@ -6,8 +6,10 @@ const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 // Yields what the XML has, in order: { open: name, attributes }, { close: name } and { text }.
 // `prefixes` maps namespace URIs to the prefix to use in names, whatever the file uses.
-// A DOCTYPE is an error, so there are no entities to expand or files to include.
-export function* readXml(bytes, prefixes = {}) {
+// A DOCTYPE is an error, so there are no entities to expand or files to include. With `entities`, which has more names
+// of characters and their text, it is skipped without reading what it declares.
+export function* readXml(bytes, prefixes = {}, entities = undefined) {
+  const unescape = (text) => replaceEntities(text, entities);
   const xml = decode(bytes);
   const open = [];
   let scope = { xml: "xml" };
@@ -24,6 +26,8 @@ export function* readXml(bytes, prefixes = {}) {
     else if (xml.startsWith("<![CDATA[", tag)) {
       at = after(xml, "]]>", tag + 9);
       yield { text: xml.slice(tag + 9, at - 3) };
+    } else if (entities && open.length === 0 && xml.startsWith("<!DOCTYPE", tag)) {
+      at = afterDoctype(xml, tag);
     } else if (xml.startsWith("<!", tag)) {
       throw new Unreadable("its XML has a DOCTYPE, which is not read for safety");
     } else if (xml[tag + 1] === "/") {
@@ -83,10 +87,10 @@ export function* readXmlParts(bytes, prefixes, whole) {
 }
 
 // The whole document as { name, attributes, children }, where each child is another element or a string.
-export function readXmlTree(bytes, prefixes) {
+export function readXmlTree(bytes, prefixes, entities) {
   const top = { children: [] };
   const open = [top];
-  for (const event of readXml(bytes, prefixes)) {
+  for (const event of readXml(bytes, prefixes, entities)) {
     if (event.open) {
       const element = { name: event.open, attributes: event.attributes, children: [] };
       open.at(-1).children.push(element);
@@ -116,12 +120,13 @@ function decode(bytes) {
   return text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text;
 }
 
-function unescape(text) {
+function replaceEntities(text, more = {}) {
   if (!text.includes("&")) return text;
   return text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (_, decimal, hex, name) => {
     if (name) {
-      if (!Object.hasOwn(ENTITIES, name)) throw new Unreadable("its XML has an unknown entity");
-      return ENTITIES[name];
+      if (Object.hasOwn(ENTITIES, name)) return ENTITIES[name];
+      if (Object.hasOwn(more, name)) return more[name];
+      throw new Unreadable("its XML has an unknown entity");
     }
     const code = decimal ? Number(decimal) : Number.parseInt(hex, 16);
     if (code > 0x10ffff) throw damaged();
@@ -139,6 +144,23 @@ function after(xml, end, from) {
   const at = xml.indexOf(end, from);
   if (at === -1) throw damaged();
   return at + end.length;
+}
+
+// A ">" inside quotes or brackets is not the end.
+function afterDoctype(xml, from) {
+  const special = /["'[>]/g;
+  special.lastIndex = from;
+  for (let match = special.exec(xml); match; match = special.exec(xml)) {
+    if (match[0] === ">") return special.lastIndex;
+    if (match[0] === "[") {
+      const end = /\]\s*>/g;
+      end.lastIndex = special.lastIndex;
+      if (end.test(xml)) return end.lastIndex;
+      throw damaged();
+    }
+    special.lastIndex = after(xml, match[0], special.lastIndex);
+  }
+  throw damaged();
 }
 
 const damaged = () => new Unreadable("its XML is damaged");

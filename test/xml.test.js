@@ -42,6 +42,18 @@ test("does not accept a DOCTYPE or unknown entities", () => {
   assert.throws(() => read("<a>&constructor;</a>"), /unknown entity/);
 });
 
+test("skips a DOCTYPE if there is a list of names of characters, without reading it", () => {
+  const readPage = (xml) => readXmlTree(Buffer.from(xml), {}, { nbsp: "\u00a0" }).children[0];
+  const doctype = '<!DOCTYPE html PUBLIC "-//W3C//DTD >" "http://x/x.dtd"';
+  assert.equal(readPage(`${doctype}><a>1&nbsp;&lt;</a>`), "1\u00a0<");
+  assert.equal(readPage(`${doctype} [<!ENTITY nbsp "no"> <!-- [] -->]><a>&nbsp;</a>`), "\u00a0");
+  assert.throws(() => readPage('<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><a>&x;</a>'), /unknown entity/);
+  assert.throws(() => readPage("<a><!DOCTYPE a></a>"), /DOCTYPE/);
+  for (const start of ["<!DOCTYPE ", "<!DOCTYPE [", '<!DOCTYPE "', "<!DOCTYPE []"]) {
+    assert.throws(() => readPage(start + " a".repeat(5_000_000)), /damaged/);
+  }
+});
+
 test("rejects damaged XML", () => {
   for (const xml of ["<a>", "<a></b>", "</a>", "<a b></a>", '<a b="1', "<a", "< a/>", "<!-- ", "<a>&#x110000;</a>"]) {
     assert.throws(() => read(xml), /damaged/, xml);
