@@ -31,7 +31,7 @@ The lines are like the ones of [`.docx` files](word.md):
 
 - The formats of comments and of the styles themselves, the ones of cells and whole tables, and the indents of lists. You only see that a part changed, not how.
 - The formats of documents with more than a million parts with their own format, or 200,000 lines of formats.
-- The numbers of lists, and fields such as page numbers beyond their last result.
+- The numbers of lists, what somebody chose in the check boxes and lists of forms, and fields such as page numbers beyond their last result.
 - Which picture is in each place, and the text of charts and embedded files. The code of macros has its own parts.
 - The author and date of tracked changes, and the ones of whole rows.
 - The properties that change on every save: dates, the last user, and counts of words or versions.

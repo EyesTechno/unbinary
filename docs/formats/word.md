@@ -24,6 +24,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
   ```
 
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`, and a new one, which cuts a paragraph in two, is `{+¶+}`.
+- What somebody chose in the check boxes and lists of forms: `☒`, `☐` or the text of the list.
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
 - Links, and the names of images, charts, SmartArt and embedded files.
 - The titles, labels and values of charts, and the text of SmartArt as a list, under their name:

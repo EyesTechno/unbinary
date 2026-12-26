@@ -3,6 +3,7 @@ import { LARGEST_WITH_FORMATS, TOO_LARGE } from "../src/formatting.js";
 import { graphicLines } from "../src/graphics.js";
 import { withMerged } from "../src/merged-cells.js";
 import {
+  checkBox,
   child,
   contents,
   findMainPart,
@@ -153,6 +154,7 @@ function inline(element, context, boxes) {
     else if (BREAKS.has(name)) text += "\n";
     else if (name === "w:noBreakHyphen") text += "\u2011";
     else if (name === "w:sym") text += `[symbol ${attributes["w:font"]} ${attributes["w:char"]}]`;
+    else if (name === "w:ffData") text += formField(item);
     else if (name === "w:footnoteReference") text += noteLabel("footnotes", item);
     else if (name === "w:endnoteReference") text += noteLabel("endnotes", item);
     else if (name === "w:commentReference") text += `[comment ${attributes["w:id"]}]`;
@@ -171,6 +173,19 @@ function inline(element, context, boxes) {
     }
   }
   return text;
+}
+
+// The check boxes and lists of old forms. The document only has what somebody chose, and not as text.
+function formField(element) {
+  const valueOf = (item) => item?.attributes["w:val"];
+  const box = child(element, "w:checkBox");
+  if (box) {
+    const state = child(box, "w:checked") ?? child(box, "w:default");
+    return checkBox(state !== undefined && !["0", "false", "off"].includes(valueOf(state)));
+  }
+  const list = child(element, "w:ddList");
+  const chosen = Number(valueOf(child(list, "w:result") ?? child(list, "w:default")) ?? 0);
+  return valueOf(list?.children.filter(({ name }) => name === "w:listEntry")[chosen]) ?? "";
 }
 
 const marked = (text, [start, end]) => (text ? start + text + end : "");

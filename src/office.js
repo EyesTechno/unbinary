@@ -212,6 +212,9 @@ export function* withLabel(label, lines) {
 
 const joinLabel = (label, text) => (label instanceof Phrase ? say`${label}${text}` : label + text);
 
+// The same characters as the check boxes of new versions of Word, which are part of the text.
+export const checkBox = (isChecked) => (isChecked ? "☒" : "☐");
+
 // Files say yes in two ways.
 export const isTrue = (value) => value === "1" || value === "true";
 

@@ -9,6 +9,7 @@ const NAMESPACES = ["office", "text", "table", "style"]
     'xmlns:xlink="http://www.w3.org/1999/xlink"',
   )
   .concat('xmlns:dc="http://purl.org/dc/elements/1.1/"')
+  .concat('xmlns:field="urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:field:1.0"')
   .join(" ");
 const makeText = (body, parts = {}) =>
   makeZip({
@@ -282,5 +283,31 @@ test("shows the size and margins of the pages that the text uses, with their hea
     "Page (Wide page): A4 landscape, margins top 2 cm, bottom 2 cm, left 3 cm, right 2 cm",
     '"Text": bold',
     '"Acme": italic',
+  ]);
+});
+
+test("shows what somebody chose in the check boxes and lists of forms", async (t) => {
+  const field = (type, values) => {
+    const params = values.map(([name, value]) => `<field:param field:name="${name}" field:value="${value}"/>`);
+    const mark = `<field:fieldmark field:type="vnd.oasis.opendocument.field.${type}">${params.join("")}</field:fieldmark>`;
+    return p(`Paid: ${mark}`);
+  };
+  const list = [
+    ["Dropdown_ListEntry", "By card"],
+    ["Dropdown_ListEntry", "In cash"],
+  ];
+  const body = [
+    field("FORMCHECKBOX", [["Checkbox_Checked", "true"]]),
+    field("FORMCHECKBOX", []),
+    field("FORMDROPDOWN", [...list, ["Dropdown_Selected", "1"]]),
+    field("FORMDROPDOWN", list),
+    field("FORMDATE", []),
+  ].join("");
+  assert.deepEqual(await contentOf(t, makeText(body)), [
+    "Paid: ☒",
+    "Paid: ☐",
+    "Paid: In cash",
+    "Paid: By card",
+    "Paid: ",
   ]);
 });

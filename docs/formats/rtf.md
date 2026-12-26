@@ -24,7 +24,7 @@ RTF is text, so git compares it on its own, but among hundreds of codes such as 
 ## What it does not show
 
 - Fonts, colors, styles and the rest of the formats, except which paragraphs are headings. Only the checksum of the file changes.
-- The numbers of lists, and embedded files other than their picture.
+- The numbers of lists, what somebody chose in the check boxes and lists of forms, and embedded files other than their picture.
 - The structure of formulas: only their text.
 - Symbols of fonts such as Wingdings, which show as the letter with the same number.
 - The properties that change on every save: dates, the last user, and counts of words or versions.

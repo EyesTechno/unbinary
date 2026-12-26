@@ -1,6 +1,6 @@
 import { Unreadable } from "./limits.js";
 import { withMerged } from "./merged-cells.js";
-import { child, isZip, showProperties, withLabel } from "./office.js";
+import { checkBox, child, isZip, showProperties, withLabel } from "./office.js";
 import { readTable } from "./opendocument-tables.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
@@ -15,6 +15,7 @@ const PREFIXES = {
   "http://openoffice.org/2009/office": "officeooo",
   "http://www.w3.org/1999/xlink": "xlink",
   "http://purl.org/dc/elements/1.1/": "dc",
+  "urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:field:1.0": "field",
 };
 
 const SKIP = new Set([
@@ -98,6 +99,18 @@ export function* propertyLines(zip) {
       item.name === "meta:user-defined" ? { ...item, custom: item.attributes["meta:name"] ?? "" } : item,
     );
   });
+}
+
+// The check boxes and lists of forms that come from Word. The document only has what somebody chose, and not as text.
+function formField({ attributes, children }) {
+  const valuesOf = (wanted) =>
+    children
+      .filter((item) => item.attributes?.["field:name"] === wanted)
+      .map((item) => item.attributes["field:value"] ?? "");
+  const type = attributes["field:type"] ?? "";
+  if (type.endsWith(".FORMCHECKBOX")) return checkBox(valuesOf("Checkbox_Checked")[0] === "true");
+  if (!type.endsWith(".FORMDROPDOWN")) return undefined;
+  return valuesOf("Dropdown_ListEntry")[Number(valuesOf("Dropdown_Selected")[0] ?? 0)] ?? "";
 }
 
 // Reads the text inside an element, such as the body of a document or a cell.
@@ -282,6 +295,7 @@ export class Reader {
       const author = child(item, "dc:creator")?.children.join("") ?? "";
       return `[comment ${author}: ${this.#joined(item)}]`;
     }
+    if (name === "field:fieldmark") return formField(item);
     return undefined;
   }
 

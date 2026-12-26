@@ -517,3 +517,30 @@ test("shows equations in one line, without losing their shape", async (t) => {
   const body = Object.values(equations).map((equation) => `<w:p><m:oMath ${math}>${equation}</m:oMath></w:p>`);
   assert.deepEqual(await contentOf(t, makeWord(body.join(""))), Object.keys(equations));
 });
+
+test("shows what somebody chose in the check boxes and lists of old forms", async (t) => {
+  const field = (data) =>
+    `<w:p><w:r><w:t xml:space="preserve">Paid: </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="F"/>${data}</w:ffData></w:fldChar></w:r>
+     <w:r><w:instrText> FORM </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+  const box = (content) => field(`<w:checkBox><w:sizeAuto/>${content}</w:checkBox>`);
+  const list = (content) =>
+    field(`<w:ddList>${content}<w:listEntry w:val="By card"/><w:listEntry w:val="In cash"/></w:ddList>`);
+  const body = [
+    box('<w:default w:val="0"/><w:checked/>'),
+    box('<w:default w:val="1"/><w:checked w:val="0"/>'),
+    box('<w:default w:val="1"/>'),
+    box(""),
+    list('<w:result w:val="1"/>'),
+    list(""),
+    field("<w:textInput/>"),
+  ].join("");
+  assert.deepEqual(await contentOf(t, makeWord(body)), [
+    "Paid: ☒",
+    "Paid: ☐",
+    "Paid: ☒",
+    "Paid: ☐",
+    "Paid: In cash",
+    "Paid: By card",
+    "Paid: ",
+  ]);
+});
