@@ -30,8 +30,10 @@ test("keeps a hyphen that is part of a word", () => {
 });
 
 test("compares a PDF with the document that it comes from", () => {
-  const word = ["# Terms", "The client pays each invoice within 14 days by bank transfer.", "- One more thing", "", "== Styles", "Normal: font Arial"];
+  const word = ["# Terms", "The client pays each invoice within 14 days by bank transfer.", "- One more thing", "", "== Formats", '"14 days": bold', "", "== Styles", "Normal: font Arial"];
   assert.deepEqual(show(compare(["== Page", "Terms", "The client pays each invoice within", "30 days by bank transfer.", "• One more thing"], word, "word")), ["- <30> days by bank transfer.", "+ The client pays each invoice within <14> days by bank transfer."]);
+  const slides = ["== Slide 1: Terms", "The client pays", "", "== Formats of the slide 1: Terms", '"client": italic', "", "== Slide 2", "One more thing"];
+  assert.deepEqual(show(compare(["== Page", "The client pays", "", "== Page", "One more thing"], slides, "powerpoint")).filter((line) => line.includes("italic")), []);
 });
 
 test("finds the words that changed in random texts with other line and page ends", () => {

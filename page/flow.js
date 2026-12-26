@@ -6,7 +6,7 @@ import { findMoved } from "./moved.js";
 const WORDS = /(?:[.·_…-] ?){4,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|[\p{L}\p{M}\p{N}]+(?:['’.,:/@_-][\p{L}\p{M}\p{N}]+)*|\S/gu;
 // The signs of a heading or of a list at the start of a line, which are not the same in a PDF and in a Word file.
 const MARK = /^\s*(?:#{1,6} |[-•◦▪‣] )?/;
-const DESCRIPTIONS = /^== (Styles|Properties|Bookmarks|Attachments|Normal format)$/;
+const DESCRIPTIONS = /^== (Styles|Properties|Bookmarks|Attachments|Normal format|Formats( of the .*)?)$/;
 const HYPHEN = /^[-\u2010\u00ad]$/;
 const isWord = (text) => /[\p{L}\p{N}]/u.test(text);
 // A text of this many words that is in another place counts as moved, if at least the first number of them are together
