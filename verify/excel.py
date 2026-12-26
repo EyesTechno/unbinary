@@ -99,6 +99,25 @@ def sheet_lines(path, sheet, values):
             yield f"[comment {cell.coordinate}] {author}: {common.without_author(cell.comment.text, author)}"
     for cell, author, text in threads:
         yield f"[comment {cell}] {author}: {text}"
+    for text in shape_texts(path, sheet):
+        yield f"[shape] {text}"
+
+
+def shape_texts(path, sheet):
+    """From the XML, because openpyxl does not keep the shapes."""
+    drawing, text = (f"{{http://schemas.openxmlformats.org/drawingml/2006/{name}}}" for name in ("spreadsheetDrawing", "main"))
+    parts = [rel.Target.lstrip("/") for rel in sheet._rels if rel.Type.endswith("/drawing")]
+    with zipfile.ZipFile(path) as file:
+        for part in parts:
+            for body in ElementTree.fromstring(file.read(part)).iter(f"{drawing}txBody"):
+                lines = [paragraph_text(item, text) for item in body.iterfind(f"{text}p")]
+                if any(lines):
+                    yield "<br>".join(lines)
+
+
+def paragraph_text(paragraph, space):
+    parts = (item for item in paragraph.iter() if item.tag in (f"{space}t", f"{space}br"))
+    return "".join("<br>" if item.tag == f"{space}br" else item.text or "" for item in parts).strip()
 
 
 def read_threads(path, sheet):

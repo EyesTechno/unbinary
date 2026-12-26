@@ -53,6 +53,7 @@ def name_lines(node, sheet):
 
 def sheet_lines(sheet):
     empty, number, comments, merged = 0, 1, [], []
+    shapes = [text for item in items(sheet, "table:shapes") for text in shape_texts(item)]
     hidden = hidden_ranges(items(sheet, "table:table-column"), "columns", get_column_letter)
     hidden += hidden_ranges(items(sheet, "table:table-row"), "rows", str)
     for row in items(sheet, "table:table-row"):
@@ -67,6 +68,7 @@ def sheet_lines(sheet):
                 author = "".join(node.data for node in author.childNodes) if author else ""
                 text = "\n".join(Text().blocks(comment)).lstrip()
                 comments.append(f"[comment {get_column_letter(column)}{number}] {author}: {common.without_author(text, author)}")
+            shapes += shape_texts(cell)
             wide, high = (int(attribute(cell, TABLENS, f"number-{what}-spanned", 1)) for what in ("columns", "rows"))
             if wide > 1 or high > 1:
                 end = f"{get_column_letter(column + wide - 1)}{number + high - 1}"
@@ -88,6 +90,17 @@ def sheet_lines(sheet):
         more = f" and {len(hidden) - 50} more" if len(hidden) > 50 else ""
         yield f"[hidden] {' '.join(hidden[:50])}{more}"
     yield from comments
+    yield from (f"[shape] {text}" for text in shapes)
+
+
+def shape_texts(node):
+    found = []
+    for item in elements(node):
+        if name(item).startswith("draw:"):
+            lines = [line for part in elements(item) if name(part).startswith("text:") for line in Text().block(part)]
+            found += ["<br>".join(lines)] if any(line.strip() for line in lines) else []
+            found += shape_texts(item)
+    return found
 
 
 def hidden_ranges(found, what, show):

@@ -1,5 +1,4 @@
-import { Unreadable } from "./limits.js";
-import { child, descendants, drawingLinks, readOfficeTree, textOf } from "./office.js";
+import { child, descendants, drawingLinks, linesOrReason, readOfficeTree, textOf } from "./office.js";
 import { showNumber } from "./sheet.js";
 
 // The text of the charts and SmartArt that a drawing links to, which is in other parts.
@@ -7,14 +6,7 @@ export function* graphicLines(zip, drawing, links) {
   for (const { type, part } of drawingLinks(drawing, links)) {
     const read = { chart: chartLines, chartEx: chartLines, diagramData: diagramLines }[type];
     if (!read || !part || !zip.has(part)) continue;
-    let lines;
-    try {
-      lines = [...read(readOfficeTree(zip, part))];
-    } catch (error) {
-      // The rest of the document can still be read.
-      if (!(error instanceof Unreadable)) throw error;
-      lines = [`(not shown: ${error.message})`];
-    }
+    const lines = linesOrReason(() => read(readOfficeTree(zip, part)));
     yield* lines.map((line) => `  ${line}`);
   }
 }
@@ -111,7 +103,7 @@ function* diagramLines(root) {
   for (const id of points.keys()) if (!inside.has(id)) yield* show(id, 0);
 }
 
-function paragraphText(element) {
+export function paragraphText(element) {
   let text = "";
   for (const { name, children } of descendants(element)) {
     if (name === "a:t") text += children.filter((item) => typeof item === "string").join("");

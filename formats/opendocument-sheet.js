@@ -42,6 +42,7 @@ export default {
       } else if (open === "table:table-column") {
         sheet?.addColumns(attributes);
       } else if (element?.name === "table:table-row" && sheet) yield* sheet.row(element);
+      else if (element?.name === "table:shapes") sheet?.addShapes(element);
       else if (element?.name === "style:style") {
         const properties = child(element, "style:table-properties");
         if (properties?.attributes["table:display"] === "false") hidden.add(element.attributes["style:name"]);
@@ -64,6 +65,7 @@ const HIDDEN = new Set(["collapse", "filter"]);
 
 class Sheet {
   #comments = [];
+  #shapes = [];
   #merged = [];
   #hidden = new Ranges();
   #column = 1;
@@ -88,6 +90,19 @@ class Sheet {
     if (this.#merged.length > 0) yield say`[merged] ${this.#merged.join(" ")}`;
     for (const [ranges] of this.#hidden.all()) yield say`[hidden] ${ranges}`;
     yield* this.#comments;
+    for (const text of this.#shapes) yield say`[shape] ${text}`;
+  }
+
+  // The text of the shapes inside an element, also if they are in groups.
+  addShapes(element) {
+    for (const shape of element.children) {
+      if (!shape.name?.startsWith("draw:")) continue;
+      const own = shape.children.filter(({ name }) => name?.startsWith("text:"));
+      const lines = [...this.#reader.blocks({ children: own })];
+      // Every shape has a paragraph, even if nobody wrote in it.
+      if (lines.some((line) => line.trim())) this.#shapes.push(lines.join("<br>"));
+      this.addShapes(shape);
+    }
   }
 
   *row(element) {
@@ -96,6 +111,7 @@ class Sheet {
     for (const cell of tableItems(element, "table:table-cell", "table:covered-table-cell")) {
       const comment = child(cell, "office:annotation");
       if (comment) this.#addComment(comment, `${columnName(column)}${this.#row}`);
+      this.addShapes(cell);
       const shown = this.#showCell(cell);
       this.#addMerged(cell, column);
       const { times, note, count } = repeated(cell, "columns");

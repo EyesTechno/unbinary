@@ -46,6 +46,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
   +[protected] with a password, allows to select locked cells, select unlocked cells, sort
   ```
 
+- The text of shapes and text boxes, such as `[shape] Do not edit`, after the comments of each sheet.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. If only a chart changes, its part is what you see.
 

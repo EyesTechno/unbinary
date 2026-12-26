@@ -105,18 +105,20 @@ test("shows merged cells, and hidden rows and columns", async (t) => {
   ]);
 });
 
-test("shows hidden sheets, names and comments, but not shapes", async (t) => {
+test("shows hidden sheets, names and comments, and the text of shapes", async (t) => {
   const comment =
     "<office:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date><text:p>Ann:</text:p><text:p>Check</text:p><text:p>it</text:p></office:annotation>";
   const names = (list) => `<table:named-expressions>${list}</table:named-expressions>`;
   const local = names('<table:named-range table:name="Area" table:cell-range-address="$B.$A$1:.$B$2"/>');
-  const first = `<table:shapes><draw:rect><text:p>no</text:p></draw:rect></table:shapes>${row(cell("") + cell("", `${comment}<draw:rect><text:p>no</text:p></draw:rect>`))}`;
+  const first = `<table:shapes><draw:g><draw:rect><text:p>Do not</text:p><text:p>edit</text:p></draw:rect></draw:g><draw:rect><text:p/></draw:rect></table:shapes>${row(cell("") + cell("", `${comment}<draw:frame><draw:text-box><text:p>Draft</text:p></draw:text-box></draw:frame>`))}`;
   const file = makeSheets(`<table:table table:name="A">${first}</table:table>
     <table:table table:name="B" table:style-name="ta2">${row(number("1"))}${local}</table:table>
     ${names('<table:named-expression table:name="Tax" table:expression="of:=[.A1]*2"/>')}`);
   assert.deepEqual(await contentOf(t, file), [
     "== Sheet: A",
     "[comment B1] Ann: Check\\nit",
+    "[shape] Do not<br>edit",
+    "[shape] Draft",
     "",
     "== Sheet: B (hidden)",
     "A: 1",
