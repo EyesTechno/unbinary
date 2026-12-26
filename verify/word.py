@@ -44,11 +44,19 @@ def reference(path):
     yield from zip_parts(path)
 
 
+def signs_of(element, properties, *changes):
+    """The signs of the first of these changes that the properties of an element have."""
+    for change in changes:
+        if element.xpath(f"{properties}/{change}"):
+            return ("[-", "-]") if change in ("w:del", "w:moveFrom") else ("{+", "+}")
+    return None
+
+
 class Reader:
     def __init__(self, document, part):
         self.styles = {style.get(qn("w:styleId")): style for style in document.styles.element.style_lst}
         self.rels = part.rels
-        self.deleted_rows = 0
+        self.row_signs = None
         self.folder = posixpath.dirname(str(part.partname))
 
     def section(self, kind, root):
@@ -96,16 +104,11 @@ class Reader:
         widest = max((cells for _, cells in rows), key=len, default=[])
         for row, places in rows:
             middles = [(start + end) / 2 for _, start, end in widest] if len(places) < len(widest) else []
-            is_deleted = bool(row.xpath("./w:trPr/w:del"))
-            self.deleted_rows += is_deleted
+            outer, self.row_signs = self.row_signs, signs_of(row, "./w:trPr", "w:ins", "w:del")
+            start, end = self.row_signs or ("", "")
             cells = [" ".join(filter(None, (merged(*place, middles), "<br>".join(self.blocks(place[0]))))) for place in places]
-            self.deleted_rows -= is_deleted
-            line = "| " + " | ".join(cells) + " |"
-            if row.xpath("./w:trPr/w:ins"):
-                line = "{+" + line + "+}"
-            elif is_deleted:
-                line = "[-" + line + "-]"
-            yield line
+            self.row_signs = outer
+            yield start + "| " + " | ".join(cells) + " |" + end
 
     def places(self, row):
         start = int(next(iter(row.xpath("./w:trPr/w:gridBefore/@w:val")), 0))
@@ -117,8 +120,10 @@ class Reader:
     def paragraph(self, element):
         boxes = []
         text = self.prefix(element) + self.inline(element, boxes)
-        if not self.deleted_rows and element.xpath("./w:pPr/w:rPr[w:del or w:moveFrom]"):
-            text = f"{text[:-2]}¶-]" if text.endswith("-]") else f"{text}[-¶-]"
+        signs = signs_of(element, "./w:pPr/w:rPr", "w:del", "w:moveFrom", "w:ins", "w:moveTo")
+        if signs and signs != self.row_signs:
+            start, end = signs
+            text = f"{text[:-2]}¶{end}" if text.endswith(end) else f"{text}{start}¶{end}"
         yield from text.split("\n")
         yield from boxes
 

@@ -67,6 +67,11 @@ test("shows a deleted paragraph mark, which joins two paragraphs", async (t) => 
   assert.deepEqual(await linesOf(t, body), ["One[-¶-]", "two", "[-Old.¶-]", "Last"]);
 });
 
+test("shows a new paragraph mark, which cuts a paragraph in two", async (t) => {
+  const body = "One{\\revised\\par}two\\par{\\revised New.\\par}Last";
+  assert.deepEqual(await linesOf(t, body), ["One{+¶+}", "two", "{+New.¶+}", "Last"]);
+});
+
 test("shows a text box after its paragraph, also if the paragraph has line breaks", async (t) => {
   const body = "{\\shp{\\*\\shpinst{\\shptxt Box\\par}}}One\\line two\\par Three";
   assert.deepEqual(await linesOf(t, body), ["One", "two", "Box", "Three"]);

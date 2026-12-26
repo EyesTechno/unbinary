@@ -23,7 +23,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
   +| [2 columns] Total | 350 |
   ```
 
-- Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`.
+- Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`, and a new one, which cuts a paragraph in two, is `{+¶+}`.
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
 - Links, and the names of images, charts, SmartArt and embedded files.
 - The titles, labels and values of charts, and the text of SmartArt as a list, under their name:
@@ -69,7 +69,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - What styles say about the menus of Word.
 - The numbers of lists, and fields such as page numbers beyond their last result.
 - The formats and shapes added to charts, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
-- The author and date of tracked changes, and which paragraph marks are inserted.
+- The author and date of tracked changes.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
 - Files with a password. Old `.doc` files have [their own page](word-old.md).
 

@@ -64,7 +64,8 @@ class Text:
     START, END = "\ue000", "\ue001"
 
     def __init__(self, body=None):
-        self.changes, self.open = {}, set()
+        # The insertions that are open here, and the ones around the note, the box or the cell of this text.
+        self.changes, self.open, self.around = {}, set(), set()
         tracked = find(body, "text:tracked-changes") if body is not None else None
         for region in tracked.childNodes if tracked is not None else []:
             if name(region) == "text:changed-region":
@@ -73,6 +74,13 @@ class Text:
 
     def blocks(self, node, level=0):
         return [line for item in elements(node) for line in self.block(item, level)]
+
+    def inside(self, read, node):
+        """Reads what has its own paragraphs. An insertion around it does not count for their marks."""
+        before, self.around = self.around, set(self.open)
+        lines = read(node)
+        self.around = before
+        return lines
 
     @staticmethod
     def deleted(node):
@@ -88,7 +96,7 @@ class Text:
         kind = name(item)
         if kind in ("text:p", "text:h"):
             depth = min(9, int(attribute(item, ns.TEXTNS, "outline-level", 1))) if kind == "text:h" else 0
-            text, boxes = self.line(item.childNodes)
+            text, boxes = self.line(item.childNodes, is_paragraph=True)
             return [*(("#" * depth + " " if depth else "") + text).split("\n"), *boxes]
         if kind == "text:list":
             return self.list(item, level)
@@ -126,15 +134,17 @@ class Text:
             cells = []
             for cell in items(row, "table:table-cell", "table:covered-table-cell"):
                 count, note = times(cell, "columns")
-                cells += ["<br>".join(self.blocks(cell)) + note] * count
+                cells += ["<br>".join(self.inside(self.blocks, cell)) + note] * count
             count, note = times(row, "rows")
             lines += ["| " + " | ".join(cells) + " |" + note] * count
         return lines
 
-    def line(self, nodes):
+    def line(self, nodes, is_paragraph=False):
         """The text of a paragraph, and the paragraphs of the text boxes in it."""
         boxes = []
         text = "".join(self.pieces(nodes, boxes))
+        if is_paragraph and self.open - self.around:
+            text += self.mark("¶")
         # A space after another one, or at the start, does not count. Tabs and other elements do.
         text = re.sub("^((?:[\ue000\ue001]|\ue004[^\ue005]*\ue005)*)\ue003", r"\1", text)
         while (shorter := re.sub("([\ue003])((?:[\ue000\ue001]|\ue004[^\ue005]*\ue005)*)\ue003", r"\1\2", text)) != text:
@@ -169,11 +179,11 @@ class Text:
                 text = "\n".join(f"[-{line}-]" if line else "" for line in lines)
                 yield f"\ue004{text}\ue005" if text else ""
             elif kind == "text:note":
-                yield self.mark(f"[{attribute(node, ns.TEXTNS, 'note-class')}: {'<br>'.join(self.blocks(node))}]")
+                yield self.mark(f"[{attribute(node, ns.TEXTNS, 'note-class')}: {'<br>'.join(self.inside(self.blocks, node))}]")
             elif kind == "office:annotation":
                 author = find(node, "dc:creator")
                 author = "".join(item.data for item in author.childNodes) if author is not None else ""
-                yield self.mark(f"[comment {author}: {'<br>'.join(self.blocks(node))}]")
+                yield self.mark(f"[comment {author}: {'<br>'.join(self.inside(self.blocks, node))}]")
             elif kind in ("text:a", "draw:a"):
                 url = attribute(node, ns.XLINKNS, "href", "")
                 text = "".join(self.pieces(node.childNodes, boxes))
@@ -181,7 +191,7 @@ class Text:
             elif kind == "draw:frame":
                 yield from self.pieces([item for item in node.childNodes if name(item).startswith(("draw:", "table:table"))][:1], boxes)
             elif kind in ("text:p", "text:h", "text:list", "table:table"):
-                lines = self.block(node)
+                lines = self.inside(self.block, node)
                 boxes += lines if any(line.strip() for line in lines) else []
             else:
                 href = attribute(node, ns.XLINKNS, "href")

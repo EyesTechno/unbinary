@@ -111,6 +111,8 @@ export function* propertyLines(zip) {
 export class Reader {
   #deleted = new Map();
   #inserted = new Set();
+  // The insertions around the note, the box or the cell that is being read.
+  #insertedAround = new Set();
   #kinds = new Map();
   // If a space here would be ignored, because it is at the start or after another one.
   #ignoreSpace = true;
@@ -177,7 +179,7 @@ export class Reader {
       const cells = [];
       for (const cell of tableItems(row, "table:table-cell", "table:covered-table-cell")) {
         const { times, note } = repeated(cell, "columns");
-        const text = [...this.blocks(cell)].join("<br>") + note;
+        const text = this.#enclosed(() => [...this.blocks(cell)]).join("<br>") + note;
         for (let index = 0; index < times; index++) cells.push(text);
       }
       const { times, note } = repeated(row, "rows");
@@ -188,8 +190,22 @@ export class Reader {
   *#paragraph(element, prefix = "") {
     // Text boxes hold their own paragraphs, which go after this one.
     const boxes = [];
-    yield* (prefix + this.#inside(() => this.#inline(element.children, boxes))).split("\n");
+    yield* (prefix + this.#inside(() => this.#inline(element.children, boxes, true))).split("\n");
     yield* boxes;
+  }
+
+  // Reads what has its own paragraphs inside others. If somebody inserted all of it, the marks of these say nothing.
+  #enclosed(read) {
+    const around = this.#insertedAround;
+    this.#insertedAround = new Set(this.#inserted);
+    const result = this.#inside(read);
+    this.#insertedAround = around;
+    return result;
+  }
+
+  // If an insertion goes on after a paragraph, its mark is new too.
+  #isMarkInserted() {
+    return [...this.#inserted].some((id) => !this.#insertedAround.has(id));
   }
 
   // For the spaces, a paragraph starts again even if it is inside another.
@@ -201,7 +217,7 @@ export class Reader {
     return result;
   }
 
-  #inline(items, boxes) {
+  #inline(items, boxes, isParagraph = false) {
     const pieces = [];
     const add = (text, inserted = this.#inserted.size > 0) => {
       if (!text) return;
@@ -215,6 +231,7 @@ export class Reader {
       }
     };
     read(items);
+    if (isParagraph && this.#isMarkInserted()) add("¶");
     return pieces.map(({ text, inserted }) => (inserted ? `{+${text}+}` : text)).join("");
   }
 
@@ -242,7 +259,7 @@ export class Reader {
       const content = children.find((part) => part.name?.startsWith("draw:") || part.name === "table:table");
       if (content) read([content]);
     } else if (PARAGRAPHS.has(name) || name === "text:list" || name === "table:table") {
-      const lines = this.#inside(() => [...this.blocks({ children: [item] })]);
+      const lines = this.#enclosed(() => [...this.blocks({ children: [item] })]);
       // Every shape has a paragraph, even if nobody wrote in it.
       if (lines.some((line) => line.trim())) boxes.push(...lines);
     } else {
@@ -277,7 +294,7 @@ export class Reader {
   }
 
   #joined(element) {
-    return this.#inside(() => [...this.blocks(element)].join("<br>"));
+    return this.#enclosed(() => [...this.blocks(element)].join("<br>"));
   }
 
   // The text is not here, but at the start of the document.
