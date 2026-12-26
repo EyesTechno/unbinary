@@ -56,7 +56,7 @@ export async function summarize(folder, base, sizes = SIZES) {
     for (const side of change) texts.push(side && (await readBlob(git, side)));
     // GitHub already shows the changes of files that are text.
     if (texts.every((side) => !side || side.isPlain)) continue;
-    const { isDifferent, output } = diffTexts(texts);
+    const { isDifferent, output } = await diffTexts(texts);
     // A file that only has a new name.
     if (!isDifferent) continue;
     sections.push(formatSection(title, output, sizes.file));
@@ -84,7 +84,8 @@ function readChanges(output) {
   return changes;
 }
 
-async function readBlob(git, { name, id }) {
+// The text of a file in git, as a side for diffTexts. `options` are the ones of convert.
+export async function readBlob(git, { name, id }, options) {
   const folder = join(tmpdir(), `unbinary-${randomUUID()}`);
   mkdirSync(folder, { mode: 0o700 });
   try {
@@ -95,7 +96,7 @@ async function readBlob(git, { name, id }) {
     } finally {
       closeSync(file);
     }
-    const { text } = await convert(path);
+    const { text } = await convert(path, {}, options);
     const isPlain = statSync(path).size <= LIMITS.fileBytes && plainText(readFileSync(path)) === text;
     // Only the last part of the name, because it is used to write a file.
     return { name: posix.basename(name).replaceAll("\\", "_"), text, isPlain };

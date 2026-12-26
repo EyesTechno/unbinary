@@ -11,20 +11,22 @@ import { LIMITS } from "./limits.js";
 const CHILD = fileURLToPath(new URL("child.js", import.meta.url));
 
 // Returns { text }, or { text, problem } if the file could not be read. Then the text is one line that says why.
-export async function convert(name, limits = {}) {
-  const path = followPointer(name);
+// `folder` and `allows` are for files of Git LFS, as in lfs.js, and `signal` stops it.
+export async function convert(name, limits = {}, { folder: repository, allows, signal } = {}) {
+  const path = followPointer(name, repository, allows);
   const folder = join(tmpdir(), `unbinary-${randomUUID()}`);
-  const { text, problem } = await runChild({ path, folder, limits }, { ...LIMITS, ...limits });
+  const { text, problem } = await runChild({ path, folder, limits }, { ...LIMITS, ...limits }, signal);
   rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+  signal?.throwIfAborted();
 
   if (!problem) return { text };
   return { problem, text: `unbinary could not read this file: ${problem}. ${describeFile(path)}\n` };
 }
 
 // Another process can be stopped at any point if a file takes too much time or memory, even in native code.
-function runChild(request, { seconds, memoryMegabytes }) {
+function runChild(request, { seconds, memoryMegabytes }, signal) {
   const args = [`--max-old-space-size=${memoryMegabytes}`, "--disable-warning=ExperimentalWarning", CHILD];
-  const options = { timeout: seconds * 1000, killSignal: "SIGKILL", maxBuffer: Infinity, windowsHide: true };
+  const options = { timeout: seconds * 1000, killSignal: "SIGKILL", maxBuffer: Infinity, windowsHide: true, signal };
   return new Promise((resolve) => {
     execFile(process.execPath, [...args, JSON.stringify(request)], options, (error, stdout, stderr) => {
       if (!error) resolve({ text: stdout });

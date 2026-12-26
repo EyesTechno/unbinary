@@ -1,0 +1,11 @@
+{
+  "name": "unbinary-mcp-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test client.spec.js"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0"
+  }
+}

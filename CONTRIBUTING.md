@@ -52,6 +52,10 @@ unbinary adds the checksum of the file at the end, escapes control characters an
 - `page/head.js` makes the page of each language and what search engines and link previews read. If the result looks different, make their pictures again: with the server on, `node page/share.js`.
 - The page can never connect to anything. Keep `connect-src 'none'`.
 
+## The MCP server
+
+`src/mcp.js` has the protocol, `src/mcp-tools.js` the tools and `src/mcp-folders.js` what they can read. It has no dependencies, so `npm test` checks its messages without any. To test it with the official client: `cd mcp`, `npm ci` and `npm test`.
+
 ## What makes a good format
 
 - The same file always gives the same text: nothing that depends on the time, the computer or the order in which the file was saved.

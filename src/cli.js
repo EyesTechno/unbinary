@@ -14,6 +14,7 @@ const HELP = `Readable git diff for Office files, PDFs, databases and other file
   unbinary status                Say if it is on, for which files, and if it works
   unbinary show <file>           Print a file the way git diff will see it
   unbinary compare <old> <new>   Show the diff of two files, in a repository or not
+  unbinary mcp [folder...]       Start an MCP server that reads files in this folder, or in others
 
 Options:
   --global           With setup, remove and status: for all your repositories
@@ -30,6 +31,7 @@ const COMMANDS = {
   status: { files: 0, options: ["global"] },
   show: { files: 1, options: [] },
   compare: { files: 2, options: ["word-diff"] },
+  mcp: { options: [] },
   // The one that git runs.
   textconv: { files: 1, options: [] },
 };
@@ -62,7 +64,7 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
     return 0;
   }
   const expected = Object.hasOwn(COMMANDS, command) && COMMANDS[command];
-  if (files.length !== expected.files || Object.keys(values).some((name) => !expected.options.includes(name))) {
+  if ((expected.files ?? files.length) !== files.length || Object.keys(values).some((name) => !expected.options.includes(name))) {
     stderr.write(HELP);
     return 2;
   }
@@ -72,6 +74,12 @@ export async function main(args, stdout, stderr, folder = process.cwd()) {
     if (command === "remove") return remove(folder, values, stdout);
     if (command === "status") return showStatus(folder, values, stdout);
     if (command === "compare") return (await compare(files, { wordDiff: values["word-diff"] }, stdout)) ? 1 : 0;
+    if (command === "mcp") {
+      // Only here, because git runs this program for each file.
+      const { serve } = await import("./mcp.js");
+      await serve(files.length > 0 ? files : [folder], process.stdin, stdout);
+      return 0;
+    }
     const { text, problem } = await convert(files[0]);
     if (command === "textconv") {
       writeAll(1, text);

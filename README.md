@@ -91,6 +91,31 @@ jobs:
 
 The summary has up to 100 kB for each file and 900 kB in total. To compare with another commit, set `base`, and `fetch-depth: 0` in the checkout.
 
+## MCP server
+
+Any MCP client can read and compare these files with it. It has three tools, which only read:
+
+| Tool | What it does |
+| --- | --- |
+| `read_binary_file` | Returns a file as text |
+| `compare_binary_files` | Returns the diff of two files |
+| `compare_binary_file_revisions` | Returns the diff of a file between two git commits, or a commit and the file on disk |
+
+```json
+{
+  "mcpServers": {
+    "unbinary": {
+      "command": "npx",
+      "args": ["-y", "github:EyesTechno/unbinary", "mcp", "/path/to/folder"]
+    }
+  }
+}
+```
+
+It only reads inside the folders at the end of `args`, or the current one if there are none, and does not follow links out of them. To compare commits, the `.git` of the repository has to be inside too. It never uses the network. Long results come in pages of 20,000 characters.
+
+The text of a file can try to give orders to the client. The server marks where that text starts and ends and says that it is data, but it cannot stop a client from following it. Be careful with files you do not trust.
+
 ## What it does not do
 
 - **It does not change GitHub.** The page with the changes, and the ones of other services, still say that the file is binary.
