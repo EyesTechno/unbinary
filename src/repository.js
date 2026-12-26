@@ -70,7 +70,7 @@ export function openRepository(folder) {
       if (!found || !isSetUp()) return undefined;
       const path = join(program, "bin", "node-path");
       return {
-        patterns: lines.filter((line) => line !== ONLY).map((line) => line.split(" ")[0]),
+        extensions: lines.filter((line) => line !== ONLY).map(readExtension),
         only: lines.includes(ONLY),
         node: existsSync(path) ? readFileSync(path, "utf8").trim() : "",
         isCurrent: hasSameFiles(PROGRAM, program),
@@ -98,8 +98,13 @@ export function openRepository(folder) {
 // The comment is for `status`, because a short list can also be the one of an older version.
 const attributeLines = (extensions, only) => [
   ...(only ? [ONLY] : []),
-  ...extensions.map((extension) => `*.${extension} diff=unbinary`),
+  ...extensions.map((extension) => `*.${anyCase(extension)} diff=unbinary`),
 ];
+
+// On Linux, attributes tell REPORT.DOCX from report.docx.
+const anyCase = (extension) => extension.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+
+const readExtension = (line) => line.split(" ")[0].slice(2).replace(/\[(.).\]/g, "$1");
 
 // What is around the lines that setup added.
 function readAttributes(path) {

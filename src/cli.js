@@ -124,7 +124,7 @@ function showStatus(folder, stdout) {
     stdout.write('It is off in this repository. To turn it on, use "setup".\n');
     return 1;
   }
-  const { patterns, only, node, isCurrent } = status;
+  const { extensions, only, node, isCurrent } = status;
   // The same choice as in textconv.sh.
   const version = readVersion(node);
   const other = version ? undefined : readVersion("node");
@@ -132,10 +132,10 @@ function showStatus(folder, stdout) {
     ? `${node} ${version}`
     : `${node || "the one of setup"} is not there. ${other ? `It uses "node" instead, ${other}` : "There is no other"}`;
   const works = isSupported(version ?? other);
-  const setup = only ? `setup --only ${patterns.map((pattern) => pattern.slice(2)).join(",")}` : "setup";
+  const setup = only ? `setup --only ${extensions.join(",")}` : "setup";
   stdout.write(
     [
-      `It is on in this repository, for ${patterns.join(" ")}`,
+      `It is on in this repository, for ${extensions.map((extension) => `*.${extension}`).join(" ")}`,
       `Program: ${repository.program}, ${isCurrent ? "the same as this one" : "not the same version as this one"}`,
       `Node.js: ${nodeLine}${works ? "" : ". It needs 22.13 or later"}`,
       ...(isCurrent && works ? [] : [`To update it, use "${setup}" again.`]),
