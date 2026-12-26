@@ -31,7 +31,7 @@ The lines are like the ones of [`.docx` files](word.md):
 - The properties that change on every save: dates, the last user, and counts of words or versions.
 - Files with a password, and the ones of Word 95 and before.
 
-Some files with this name are web pages, RTF or `.docx` files. unbinary looks at the content, so it shows the last two as [RTF](rtf.md) and [Word](word.md).
+Some files with this name are web pages, RTF or `.docx` files. unbinary looks at the content, so it shows the last two as [RTF](rtf.md) and [Word](word.md), and web pages as text.
 
 Word can save in another order what did not change, so the checksums of the parts can change even if you only save the file.
 

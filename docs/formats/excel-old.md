@@ -33,7 +33,7 @@ The lines are like the ones of [`.xlsx` files](excel.md):
 - The properties that change on every save: dates, the last user, and counts of words or versions.
 - Files with a password, and the ones of Excel 4 and before.
 
-Some files with this name are web pages, text or `.xlsx` files. unbinary looks at the content, so it shows the last ones as [Excel](excel.md). The others are not in a format that it knows.
+Some files with this name are web pages, text or `.xlsx` files. unbinary looks at the content, so it shows the last ones as [Excel](excel.md) and the others as text.
 
 Excel writes the date and the last user on every save, so some checksums change even if you only save the file.
 
