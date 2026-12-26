@@ -125,7 +125,7 @@ class Reader:
     def linked(self, drawing):
         found = []
         for item in drawing.iterdescendants("*"):
-            for name in ("r:embed", "r:link", "r:id"):
+            for name in ("r:embed", "r:link", "r:id", "r:dm"):
                 rel = self.rels.get(item.get(qn(name)))
                 if rel is not None:
                     found.append(rel.target_ref if rel.is_external else str(rel.target_part.partname)[1:])

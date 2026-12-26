@@ -1,0 +1,174 @@
+import {
+  child,
+  contents,
+  findMainPart,
+  linkedParts,
+  listParts,
+  readOfficeTree,
+  relationships,
+  withLabel,
+} from "../src/office.js";
+
+const SKIP = new Set(["a:pPr", "a:rPr", "a:endParaRPr", "a:tcPr", "a:tblPr"]);
+const TEXT = new Set(["a:t", "m:t"]);
+const TITLES = new Set(["title", "ctrTitle"]);
+// PowerPoint writes these again on its own, for example in all the slides after a new one.
+const SLIDE_NUMBER = "[slide number]";
+const DATE = "[date]";
+
+export default {
+  id: "powerpoint",
+  title: "PowerPoint",
+  extensions: ["pptx", "pptm", "potx", "potm", "ppsx", "ppsm"],
+
+  matches: (file) => findMainPart(file, "p:presentation") !== undefined,
+
+  *lines(file) {
+    const { zip } = file;
+    const main = findMainPart(file, "p:presentation");
+    const links = relationships(zip, main);
+    const authors = readAuthors(zip, links);
+    const slides = child(readOfficeTree(zip, main), "p:sldIdLst")?.children ?? [];
+
+    let first = true;
+    for (const { name, attributes } of slides) {
+      if (name !== "p:sldId") continue;
+      if (!first) yield "";
+      first = false;
+      const part = links.find(({ id }) => id === attributes["r:id"])?.part;
+      if (part && zip.has(part)) yield* slideLines(zip, part, authors);
+      else {
+        yield "== Slide";
+        yield "(its content is missing)";
+      }
+    }
+    yield* listParts(zip);
+  },
+};
+
+function* slideLines(zip, part, authors) {
+  const slide = readOfficeTree(zip, part);
+  const links = relationships(zip, part);
+  const content = child(slide, "p:cSld");
+  const shapes = [...shapesOf(child(content, "p:spTree"))];
+
+  // The title is in the first line, which git diff repeats after each "@@".
+  const title = shapes.find((shape) => TITLES.has(placeholder(shape)) && textOf(shape, links).length > 0);
+  const heading = title ? `: ${textOf(title, links).join("<br>")}` : "";
+  const hidden = ["0", "false"].includes(slide.attributes.show) ? " (hidden)" : "";
+  yield `== Slide${heading}${hidden}`;
+
+  const background = child(content, "p:bg");
+  const image = background ? linkedParts(background, links) : "";
+  if (image) yield image;
+  for (const shape of shapes) yield* shapeLines(shape, links, shape === title);
+
+  const partsOf = (type) => links.filter((link) => link.type === type && link.part && zip.has(link.part));
+  for (const { part: notes } of partsOf("notesSlide")) yield* notesLines(zip, notes);
+  for (const { part: comments } of partsOf("comments")) yield* commentLines(readOfficeTree(zip, comments), authors);
+}
+
+// Shapes in the order of the file, which goes from back to front, with the ones inside groups.
+function* shapesOf(element) {
+  if (!element) return;
+  for (const item of contents(element, SKIP)) {
+    if (item.name === "p:grpSp") yield* shapesOf(item);
+    else yield item;
+  }
+}
+
+const placeholder = ({ children }) => {
+  const properties = children.find(({ name }) => /^p:nv\w+Pr$/.test(name));
+  return child(child(properties, "p:nvPr"), "p:ph")?.attributes.type;
+};
+
+function* shapeLines(shape, links, isTitle = false) {
+  if (shape.name !== "p:sp") {
+    const linked = linkedParts(shape, links);
+    if (linked) yield linked;
+    yield* tableRows(shape, links);
+    return;
+  }
+  // Without the text, because its links are shown there.
+  const linked = linkedParts({ children: shape.children.filter(({ name }) => name !== "p:txBody") }, links);
+  if (linked) yield linked;
+  if (!isTitle) yield* textOf(shape, links);
+}
+
+function* tableRows(element, links) {
+  for (const item of contents(element, SKIP)) {
+    if (item.name === "a:tr") {
+      const cells = item.children.filter(({ name }) => name === "a:tc");
+      yield `| ${cells.map((cell) => [...paragraphs(cell, links)].join("<br>")).join(" | ")} |`;
+    } else yield* tableRows(item, links);
+  }
+}
+
+// The lines of a shape, or none if it is empty or only has the number of the slide or the date.
+function textOf(shape, links) {
+  const body = child(shape, "p:txBody");
+  const lines = body ? [...paragraphs(body, links)] : [];
+  return lines.some((line) => line.trim() && line !== SLIDE_NUMBER && line !== DATE) ? lines : [];
+}
+
+function* paragraphs(element, links) {
+  for (const item of contents(element, SKIP)) {
+    if (item.name === "a:p") {
+      const level = Math.min(8, Number(child(item, "a:pPr")?.attributes.lvl) || 0);
+      yield* ("  ".repeat(level) + inline(item, links)).split("\n");
+    } else yield* paragraphs(item, links);
+  }
+}
+
+function inline(element, links) {
+  // Text with one link can be in several pieces.
+  const pieces = [];
+  for (const item of contents(element, SKIP)) {
+    const { name, attributes } = item;
+    const type = attributes.type ?? "";
+    let text;
+    if (TEXT.has(name)) text = item.children.filter((part) => typeof part === "string").join("");
+    else if (name === "a:br") text = "\n";
+    else if (name === "a:fld" && type === "slidenum") text = SLIDE_NUMBER;
+    else if (name === "a:fld" && type.startsWith("datetime")) text = DATE;
+    else text = inline(item, links);
+    const link = child(child(item, "a:rPr"), "a:hlinkClick")?.attributes["r:id"];
+    const url = link && links.find(({ id }) => id === link)?.url;
+    if (text && url && pieces.at(-1)?.url === url) pieces.at(-1).text += text;
+    else if (text) pieces.push({ text, url });
+  }
+  return pieces.map(({ text, url }) => (url ? `[${text}](${url})` : text)).join("");
+}
+
+function* notesLines(zip, part) {
+  const links = relationships(zip, part);
+  const shapes = shapesOf(child(child(readOfficeTree(zip, part), "p:cSld"), "p:spTree"));
+  const lines = [...shapes].flatMap((shape) => [...shapeLines(shape, links)]);
+  if (lines.length > 0) yield* withLabel("[notes] ", lines);
+}
+
+// PowerPoint has two kinds of comments: the old ones, and the ones with replies.
+function readAuthors(zip, links) {
+  const authors = new Map();
+  for (const { type, part } of links) {
+    if (!["commentAuthors", "authors"].includes(type) || !part || !zip.has(part)) continue;
+    for (const { attributes } of readOfficeTree(zip, part).children) {
+      if (attributes) authors.set(attributes.id, attributes.name ?? "");
+    }
+  }
+  return authors;
+}
+
+function* commentLines(element, authors) {
+  for (const item of element.children) {
+    if (typeof item === "string") continue;
+    const kind = { "p:cm": "comment", "p188:cm": "comment", "p188:reply": "reply" }[item.name];
+    if (kind) {
+      const label = `[${kind}] ${authors.get(item.attributes.authorId) ?? ""}: `;
+      const old = child(item, "p:text");
+      const body = child(item, "p188:txBody");
+      yield* withLabel(label, old ? old.children.join("").split("\n") : body ? paragraphs(body, []) : []);
+    }
+    yield* commentLines(item, authors);
+  }
+}

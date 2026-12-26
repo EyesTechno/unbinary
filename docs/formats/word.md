@@ -15,7 +15,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - One line for each paragraph, with `#` for headings and `-` for lists.
 - One line for each table row, with `<br>` between the paragraphs of a cell.
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`.
-- Links, and the names of images, charts and embedded files.
+- Links, and the names of images, charts, SmartArt and embedded files.
 - Comments, footnotes, endnotes, headers and footers, each in its section.
 - Every part of the file with its size and checksum. If only the styles change, `word/styles.xml` is what you see.
 
