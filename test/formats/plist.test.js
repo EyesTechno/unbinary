@@ -8,6 +8,16 @@ const SAMPLE = `YnBsaXN0MDDYAQIDBAUGBwgJChMUFRYXGFRuYW1lUWJTYTEwUmE5VWVtcHR5VGRh
 YWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjYWJjgAOgCBkeICQnLTI2O0dQUltsdX6HiImSp6jn6QAAAAAAAAEBAAAAAAAAABkA
 AAAAAAAAAAAAAAAAAADq`;
 
+const ARCHIVE = `YnBsaXN0MDDUAQIDBAUGUlVZJGFyY2hpdmVyWCRvYmplY3RzVCR0b3BYJHZlcnNpb25fEA9OU0tleWVkQXJjaGl2ZXKvEBAHCCEnKC8yNjk6RUhJSktP
+VSRudWxs2wkKCwwNDg8QERITFBUWFxgZGhscHR5WJGNsYXNzU2FnZVRib3JuVGJvc3NXZnJpZW5kc1JpZFRpbmZvVG5hbWVUbm9uZVVwaG90b1RzaXpl
+gAIQKYAGgAGABIAOgAmAA4AATxAoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIfICM/+AAAAAAAAAnSIiMkJVgkY2xhc3Nl
+c1okY2xhc3NuYW1loiUmVlBlcnNvblhOU09iamVjdFNBbm7SCSkqK1pOUy5vYmplY3RzgAWjLC0ugAOABoAB0iIjMDGiMSZXTlNBcnJhedIJMzQ1V05T
+LnRpbWWAByM/0AAAAAAAANIiIzc4ojgmVk5TRGF0ZVZ1bnVzZWTTCTspPD1BV05TLmtleXOACqM+P0CAC4AMgAajQkNEgAOADYAD0iIjRkeiRyZcTlNE
+aWN0aW9uYXJ5UWJRYRAH0glMTU5cTlMudXVpZGJ5dGVzgA9PEBAAAQIDBAUGBwgJCgsMDQ4P0iIjUFGiUSZWTlNVVUlE0VNUVHJvb3SAARIAAYagAAgA
+EQAbACQAKQAyAEQAVwBdAHQAewB/AIQAiQCRAJQAmQCeAKMAqQCuALAAsgC0ALYAuAC6ALwAvgDAAOsA7gD3APgA/QEGAREBFAEbASQBKAEtATgBOgE+
+AUABQgFEAUkBTAFUAVkBYQFjAWwBcQF0AXsBggGJAZEBkwGXAZkBmwGdAaEBowGlAacBrAGvAbwBvgHAAcIBxwHUAdYB6QHuAfEB+AH7AgACAgAAAAAA
+AAIBAAAAAAAAAFYAAAAAAAAAAAAAAAAAAAIH`;
+
 // A property list from its objects, where the last one is on top. Every reference has one byte.
 function makePlist(objects) {
   const parts = [Buffer.from("bplist00")];
@@ -95,6 +105,47 @@ test("writes real numbers like C", async (t) => {
     lines.slice(4, -2).map((line) => line.trim().replace(/<\/?real>/g, "")).sort(),
     ["-0.5", "100", "1e+17", "64010633007109840", "0.0001", "9.9999999999999995e-08", "0.61664199829101562", "nan"].sort(),
   );
+});
+
+test("shows the objects of an archive one inside another", async (t) => {
+  assert.deepEqual(await contentOf(t, Buffer.from(ARCHIVE, "base64")), [
+    "== Archive of NSKeyedArchiver",
+    "root: Person",
+    "  age: 41",
+    "  born: NSDate 2001-01-01T00:00:00.250Z",
+    "  boss: Person, the same as root",
+    "  friends: NSArray",
+    "    - 'Ann'",
+    "    - NSDate, the same as root/born",
+    "    - Person, the same as root",
+    "  id: NSUUID 00010203-0405-0607-0809-0A0B0C0D0E0F",
+    "  info: NSDictionary",
+    "    a: 7",
+    "    b: 'Ann'",
+    "    Key: NSDate, the same as root/born",
+    "    Value: 'Ann'",
+    "  name: 'Ann'",
+    "  none: null",
+    "  photo: data of 40 bytes 2c34ce1df23b838c",
+    "  size: list",
+    "    - 1.5",
+    "    - true",
+    "Objects that nothing uses: 1",
+  ]);
+});
+
+test("says when an archive has numbers of objects that are not there", async (t) => {
+  const text = (value) => [0x50 + value.length, ...Buffer.from(value)];
+  const make = (object) =>
+    makePlist([
+      text("$archiver"), text("$objects"), text("$top"), text("x"), text("$class"),
+      [0xa2, 3, 6], object, [0x80, 1], [0xd1, 3, 7], [0x80, 9], [0xd3, 0, 1, 2, 3, 5, 8],
+    ]);
+  assert.deepEqual((await contentOf(t, make([0xd1, 3, 7]))).slice(1), ["x: dictionary", "  x: dictionary, the same as x"]);
+  // An object that is not in the list, a class that is not one, and a number that leads to another.
+  for (const object of [[0xd1, 3, 9], [0xd1, 4, 7], [0x80, 1]]) {
+    assert.equal((await convertBytes(t, make(object))).problem, "the archive in the property list is damaged");
+  }
 });
 
 test("leaves the ones that are already text as they are", async (t) => {

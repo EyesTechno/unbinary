@@ -1,3 +1,4 @@
+import { archiveLines, isArchive } from "../src/archive.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 
 const TRAILER = 32;
@@ -14,11 +15,15 @@ export default {
 
   // The same XML as `plutil -convert xml1`, so a file saved as XML before and as binary now is easy to compare.
   *lines({ bytes }) {
+    const plist = openPlist(bytes);
+    if (isArchive(plist)) {
+      yield* archiveLines(plist);
+      return;
+    }
     yield '<?xml version="1.0" encoding="UTF-8"?>';
     yield '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">';
     yield '<plist version="1.0">';
-    const { readObject, top } = openPlist(bytes);
-    yield* write(readObject, top, 0);
+    yield* write(plist.readObject, plist.top, 0);
     yield "</plist>";
   },
 };
@@ -94,8 +99,10 @@ function openPlist(bytes) {
       // Only the ones of 8 and 16 bytes have a sign.
       return { type: "integer", value: String(length < 8 ? value : BigInt.asIntN(length * 8, value)) };
     }
-    if (kind === 0x2 && size === 2) return { type: "real", value: formatReal(slice(at, 4).readFloatBE()) };
-    if (kind === 0x2 && size === 3) return { type: "real", value: formatReal(slice(at, 8).readDoubleBE()) };
+    if (kind === 0x2 && (size === 2 || size === 3)) {
+      const number = size === 2 ? slice(at, 4).readFloatBE() : slice(at, 8).readDoubleBE();
+      return { type: "real", value: formatReal(number), real: number };
+    }
     if (kind === 0x3 && size === 3) return { type: "date", value: formatDate(slice(at, 8).readDoubleBE()) };
     if (kind === 0x8) return { type: "uid", value: String(integer(at, size + 1)) };
 
