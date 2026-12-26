@@ -183,3 +183,35 @@ test("shows filters, conditional formats, validation rules and tables", async (t
     '[table Cities A1:B4] City ("Total") | Two\\nlines =[City]*2 (sum)',
   ]);
 });
+
+test("shows links, frozen rows and what a protected sheet allows", async (t) => {
+  const before = `<sheetViews><sheetView><pane xSplit="1" ySplit="2" topLeftCell="B9" state="frozen"/></sheetView></sheetViews>`;
+  const after = `<sheetProtection sheet="1" password="CAFE" objects="1" sort="0" selectLockedCells="1"/>
+    <protectedRanges><protectedRange sqref="C9 B2:B3" name="Prices" hashValue="c2VjcmV0"/></protectedRanges>
+    <hyperlinks><hyperlink ref="A10" location="Other!A1" display="no"/><hyperlink ref="A2" r:id="rId1" tooltip="Go_x000A_now"/>
+      <hyperlink ref="B2:B4" r:id="rId1" location="top"/><hyperlink ref="C1" r:id="rId9"/></hyperlinks>`;
+  const parts = { "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["hyperlink", "https://example.com/"] }) };
+  const workbook = `<workbookProtection workbookPassword="CAFE" lockStructure="1" lockWindows="0"/><sheets><sheet name="Budget" r:id="rId1"/></sheets>`;
+  const lines = await contentOf(t, makeExcel("", { before, after, parts, workbook }));
+  assert.deepEqual(lines, [
+    "== Sheet: Budget",
+    "[frozen] 2 rows and 1 column",
+    "[protected] with a password, allows to select unlocked cells, sort, edit scenarios",
+    "[can edit B2:B3 C9] Prices, with a password",
+    "[link C1] (its target is missing)",
+    '[link A2] https://example.com/, message "Go\\nnow"',
+    "[link B2:B4] https://example.com/#top",
+    "[link A10] Other!A1",
+    "",
+    "== Protection",
+    "Locked: the list of sheets, with a password",
+  ]);
+  assert.doesNotMatch(lines.join(), /CAFE|c2VjcmV0/);
+});
+
+test("does not show what is only split, or a protection that is off", async (t) => {
+  const before = '<sheetViews><sheetView><pane xSplit="1200" state="split"/></sheetView></sheetViews>';
+  const after = '<sheetProtection objects="1" formatCells="0"/>';
+  const workbook = '<workbookProtection/><sheets><sheet name="Budget" r:id="rId1"/></sheets>';
+  assert.deepEqual(await contentOf(t, makeExcel("", { before, after, workbook })), ["== Sheet: Budget"]);
+});

@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 import common
 import openpyxl
 from excel_rules import rule_lines
+from excel_settings import setting_lines, workbook_lines
 from excel_styles import format_lines, normal_format, other_lines
 from openpyxl.chartsheet import Chartsheet
 from openpyxl.worksheet._reader import WorksheetReader
@@ -38,6 +39,7 @@ def reference(path):
     names = list(name_lines(path))
     if names:
         yield from ["", "== Names", *names]
+    yield from workbook_lines(formulas)
     # Without styles, openpyxl uses its own.
     with zipfile.ZipFile(path) as file:
         has_styles = any(b"cellXfs" in file.read(name) for name in file.namelist() if name.lower().endswith("styles.xml"))
@@ -84,6 +86,7 @@ def sheet_lines(path, sheet, values):
             last = number
     yield from format_lines(sheet.parent, sheet)
     yield from other_lines(sheet)
+    yield from setting_lines(path, sheet)
     yield from rule_lines(path, sheet)
     comments = [cell for row in sheet.iter_rows() for cell in row if cell.comment]
     for cell in comments:

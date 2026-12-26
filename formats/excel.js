@@ -1,8 +1,10 @@
 import { decode, RULES, ruleLines, tableLines } from "../src/excel-rules.js";
+import { SETTINGS, settingLines, workbookLocks } from "../src/excel-settings.js";
 import { Styles } from "../src/excel-styles.js";
 import { findMainPart, listParts, propertyLines, readOfficeParts, readOfficeXml, relationships, section } from "../src/office.js";
 import { columnName, columnNumber, emptyRows, quoteText, Ranges, sortRanges } from "../src/sheet.js";
 
+const WHOLE = new Set([...RULES, ...SETTINGS]);
 const KINDS = {
   chartsheet: "chart",
   dialogsheet: "dialog",
@@ -22,7 +24,7 @@ export default {
     const main = findMainPart(file, "s:workbook");
     const links = relationships(zip, main);
     const partOf = (type) => links.find((link) => link.type === type && link.part && zip.has(link.part))?.part;
-    const { sheets, names, date1904 } = readWorkbook(zip, main);
+    const { sheets, names, locks, date1904 } = readWorkbook(zip, main);
     const book = {
       zip,
       date1904,
@@ -46,6 +48,7 @@ export default {
       yield* commentLines(zip, link.part);
     }
     yield* section("Names", names);
+    yield* section("Protection", locks);
     yield* section("Normal format", book.styles.normal ? [book.styles.normal] : []);
     yield* propertyLines(zip);
     yield* listParts(zip);
@@ -55,10 +58,12 @@ export default {
 function readWorkbook(zip, part) {
   const sheets = [];
   const names = [];
+  let locks = [];
   let date1904 = false;
   let name;
   for (const { open, close, attributes, text } of readOfficeXml(zip, part)) {
     if (open === "s:workbookPr") date1904 = isTrue(attributes.date1904);
+    else if (open === "s:workbookProtection") locks = workbookLocks(attributes);
     else if (open === "s:sheet") {
       sheets.push({ name: attributes.name, state: attributes.state ?? "visible", id: attributes["r:id"] });
     } else if (open === "s:definedName") {
@@ -69,7 +74,7 @@ function readWorkbook(zip, part) {
       name = undefined;
     } else if (text && name) name.formula += text;
   }
-  return { sheets, names, date1904 };
+  return { sheets, names, locks, date1904 };
 }
 
 function readStrings(zip, part) {
@@ -112,11 +117,11 @@ function* sheetLines({ zip, strings, styles, date1904 }, part) {
   const formats = new Ranges();
   const hidden = new Ranges();
   const merged = [];
-  const rules = [];
+  const others = [];
 
-  for (const event of readOfficeParts(zip, part, RULES)) {
+  for (const event of readOfficeParts(zip, part, WHOLE)) {
     const { open, close, attributes, text, element } = event;
-    if (element) rules.push(element);
+    if (element) others.push(element);
     else if (cell) {
       if (open === "s:v") target = "value";
       else if (open === "s:f") {
@@ -156,7 +161,8 @@ function* sheetLines({ zip, strings, styles, date1904 }, part) {
   for (const [ranges, text] of formats.all()) yield `[format ${ranges}] ${text}`;
   if (merged.length > 0) yield `[merged] ${sortRanges(merged).join(" ")}`;
   for (const [ranges] of hidden.all()) yield `[hidden] ${ranges}`;
-  yield* ruleLines(rules, styles);
+  yield* settingLines(others, zip, part);
+  yield* ruleLines(others, styles);
 
   function showCell(cell) {
     const value = showValue(cell);
