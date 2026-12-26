@@ -4,7 +4,7 @@ import { readLinkTarget } from "./excel-old-link.js";
 import { damaged, joinText, readRecords, RECORD } from "./excel-old-records.js";
 import { frozenLine } from "./excel-settings.js";
 import { say } from "./phrase.js";
-import { columnName, emptyRows, quoteText, Ranges, sortRanges, withoutAuthor } from "./sheet.js";
+import { columnName, emptyRows, quoteText, Ranges, showNumber, sortRanges, withoutAuthor } from "./sheet.js";
 
 const LAST_COLUMN = 256;
 
@@ -103,7 +103,7 @@ class Sheet {
 
   #showNumber(number, style) {
     const kind = this.book.dateKind(style);
-    return (kind && showDate(number, kind, this.book.date1904)) || String(number);
+    return (kind && showDate(number, kind, this.book.date1904)) || showNumber(String(number));
   }
 
   addFormula(data) {

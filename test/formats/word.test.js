@@ -254,7 +254,7 @@ test("shows the text and the values of a chart after its paragraph", async (t) =
     "[word/charts/chart1.xml] after",
     "  Sales",
     "  2023 (bar): North = 1.5 | South = 2",
-    "  2024 (bar): South = 0.30000000000000004",
+    "  2024 (bar): South = 0.3",
     "  Best",
     "  Dots (scatter): G / a = 5 | G / b = 6",
     "[word/charts/chart2.xml] after",

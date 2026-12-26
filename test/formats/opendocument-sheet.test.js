@@ -65,10 +65,10 @@ test("shows the value of each type, and not how the program writes it", async (t
   ]);
 });
 
-test("shows all the digits of long whole numbers", async (t) => {
-  assert.deepEqual(await contentOf(t, makeSheet(row(number("12345678901234567890")))), [
+test("shows all the digits of whole numbers and 15 of decimals", async (t) => {
+  assert.deepEqual(await contentOf(t, makeSheet(row(number("12345678901234567890") + number("303.40749999999997")))), [
     "== Sheet: Budget",
-    "A: 12345678901234567890",
+    "A: 12345678901234567890 | B: 303.4075",
   ]);
 });
 

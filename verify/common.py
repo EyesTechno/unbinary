@@ -1,6 +1,7 @@
 """Compares what unbinary prints with what another program reads from the same files."""
 
 import hashlib
+import math
 import re
 import signal
 import subprocess
@@ -31,6 +32,16 @@ def number(value):
     if value == 0 or -7 < digits.adjusted() < 21:
         return f"{digits:f}"
     return re.sub(r"E([+-])", r"e\1", f"{digits:E}")
+
+
+def number_from(text):
+    return int(text) if re.fullmatch(r"-?\d+", text) else float(text)
+
+
+def sheet_number(value):
+    """The number of a cell. Excel and LibreOffice show 15 digits of a decimal."""
+    is_decimal = isinstance(value, float) and math.isfinite(value) and not value.is_integer()
+    return number(float(f"{value:.15g}") if is_decimal else value)
 
 
 def without_author(text, author):

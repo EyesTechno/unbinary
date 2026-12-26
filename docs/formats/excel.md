@@ -16,7 +16,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 - One line for each row, with the letter of each column. It has no row numbers, so a new row is one new line and not a change in all the ones below. Empty rows are counted.
 - Formulas, with the last value that Excel saved after `->`.
 - Dates and times instead of the numbers that Excel stores.
-- All the digits of whole numbers, such as an account of 20, although Excel only shows 15.
+- All the digits of whole numbers, such as an account of 20, although Excel only shows 15. Decimals have 15, as in Excel, so `0.1+0.2` is `0.3` and not `0.30000000000000004`.
 - Text in quotes if it looks like something else, such as `"12"`.
 - Comments with their replies, notes, names, and which sheets are hidden, charts or have macros of Excel 4.
 - Formats after the rows of each sheet, with the cells that have them, merged cells, and hidden rows and columns. The format of the cells that have nothing special is at the end:
