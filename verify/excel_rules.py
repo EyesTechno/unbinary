@@ -31,7 +31,7 @@ def rule_lines(path, sheet):
         yield f"[filter {sheet.auto_filter.ref}]"
     rules = [(rule.priority, str(cells.sqref), rule, rule.dxf) for cells in sheet.conditional_formatting for rule in cells.rules]
     checks = [(str(check.sqref), check) for check in sheet.data_validations.dataValidation]
-    for element in newer(path, sheet):
+    for element in sheet_xml(path, sheet).findall(f"{MAIN}extLst"):
         for cells in element.iter(f"{NEW}conditionalFormatting"):
             for rule in cells.iter(f"{NEW}cfRule"):
                 if rule.get("type") != "dataBar":
@@ -72,7 +72,7 @@ class New:
         return value
 
 
-def newer(path, sheet):
+def sheet_xml(path, sheet):
     with zipfile.ZipFile(path) as file:
         book = next(name for name in file.namelist() if name.lower().endswith("workbook.xml"))
         links = ElementTree.fromstring(file.read(posixpath.join(posixpath.dirname(book), "_rels", posixpath.basename(book) + ".rels")))
@@ -81,7 +81,8 @@ def newer(path, sheet):
             if item.get("name") == sheet.title:
                 target = next(targets[value] for key, value in item.attrib.items() if key.endswith("}id"))
                 part = posixpath.normpath(posixpath.join("/", posixpath.dirname(book), target))[1:]
-                yield from ElementTree.fromstring(file.read(part)).findall(f"{MAIN}extLst")
+                return ElementTree.fromstring(file.read(part))
+    return ElementTree.Element("missing")
 
 
 def new_format(rule):

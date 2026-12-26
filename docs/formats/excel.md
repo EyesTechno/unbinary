@@ -36,15 +36,25 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
    [table Sales A1:C9] Region | Price | Total =[Price]*1.21 (sum)
   ```
 
+- Where the links of cells go, frozen rows and columns, and what is protected (from version 0.2.0):
+
+  ```diff
+  -[link A2] https://example.com/2024
+  +[link A2] https://example.com/2025
+   [frozen] 1 row
+  +[protected] with a password, allows to select locked cells, select unlocked cells, sort
+  ```
+
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
 - Every part of the file with its size and checksum. If only a chart changes, its part is what you see.
 
 ## What it does not show
 
-- Where the links of cells go, widths of columns, frozen rows, protection, charts, pivot tables, what a filter hides, and the details of data bars. You only see that a part changed, not how.
+- Widths of columns, windows that are split but not frozen, charts, pivot tables, what a filter hides, and the details of data bars. You only see that a part changed, not how.
 - Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
 - More than 50 groups of cells with the same format: it says how many are left. A new row moves the cells of the formats below it.
 - The code of macros.
+- The passwords of protected sheets, or if one changed. You only see that there is one.
 - How Excel would show a number: it is `0.21`, not `21 %`.
 - The new result of a formula, if the program that changed the file did not calculate it.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
@@ -70,6 +80,6 @@ Compared line by line with openpyxl 3.1.5, on the 372 files of the [test collect
 - `xlsx-corrupted.xlsx` has links between its parts that are damaged, so unbinary only lists the parts.
 - openpyxl finds no sheets in files of the Strict variant, so those count as files that only unbinary could read.
 - One of the equal ones takes openpyxl almost a minute, which is the limit of the script, so a slower computer can count it as one that only unbinary could read.
-- openpyxl does not say which sheets have macros or keep all the names, so those come from the XML. So do the rules that only Excel 2010 and later understand.
+- openpyxl does not say which sheets have macros or keep all the names, so those come from the XML. So do the rules that only Excel 2010 and later understand, and the ranges that can be edited in a protected sheet.
 
 To repeat it, see [verify](../../verify/README.md).

@@ -52,7 +52,7 @@ const all = (element, name) => element?.children.filter((item) => local(item) ==
 const text = (element) => element?.children.map((item) => (typeof item === "string" ? item : text(item))).join("").trim() ?? "";
 const cellsOf = (element) => sortRanges((element.attributes.sqref ?? text(find(element, "sqref"))).split(/\s+/)).join(" ");
 const isOn = (value) => value === "1" || value === "true";
-const quoted = (...parts) => `"${decode(parts.filter(Boolean).join(": "))}"`;
+export const quoted = (...parts) => `"${decode(parts.filter(Boolean).join(": "))}"`;
 
 function compare(operator, first, second) {
   const shown = OPERATORS[operator] ?? operator;
