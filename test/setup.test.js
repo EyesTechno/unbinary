@@ -45,7 +45,7 @@ test("setup makes git diff readable, and remove leaves everything as it was", as
 
   const { code, out } = await run(folder, "setup");
   assert.equal(code, 0);
-  for (const text of ["diff.unbinary.textconv = sh ", "*.docx diff=unbinary", ...files]) assert.ok(out.includes(text), text);
+  for (const text of ["diff.unbinary.textconv = sh ", "*.[dD][oO][cC][xX] diff=unbinary", ...files]) assert.ok(out.includes(text), text);
   assert.match(git(folder, "diff"), CHANGE);
   assert.equal(git(folder, "status", "--porcelain"), " M contract.docx\n");
 
@@ -85,11 +85,20 @@ test("--dry-run writes nothing", async (t) => {
   assert.equal(existsSync(join(folder, ".git", "unbinary")), false);
 });
 
+test("reads names in upper case, also where git tells them apart", async (t) => {
+  const folder = makeRepository(t);
+  await run(folder, "setup");
+  for (const ignoreCase of ["true", "false"]) {
+    const output = git(folder, "-c", `core.ignorecase=${ignoreCase}`, "check-attr", "diff", "A.DOCX", "a.Docx", "a.DB3", "a.docxx");
+    assert.deepEqual(output.match(/\w+$/gm), ["unbinary", "unbinary", "unbinary", "unspecified"]);
+  }
+});
+
 test("--only leaves the other files as they were", async (t) => {
   const folder = makeRepository(t);
   assert.equal((await run(folder, "setup", "--only", ".PLIST, docx")).code, 0);
   const attributes = join(folder, ".git", "info", "attributes");
-  assert.deepEqual(read(attributes).match(/^\*.*$/gm), ["*.plist diff=unbinary", "*.docx diff=unbinary"]);
+  assert.deepEqual(read(attributes).match(/^\*.*$/gm), ["*.[pP][lL][iI][sS][tT] diff=unbinary", "*.[dD][oO][cC][xX] diff=unbinary"]);
   assert.match(git(folder, "diff"), CHANGE);
   writeFileSync(join(folder, ".git", "unbinary", "src", "cli.js"), "older");
   assert.match((await run(folder, "status")).out, /use "setup --only plist,docx" again/);
