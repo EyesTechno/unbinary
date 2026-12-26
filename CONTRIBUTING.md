@@ -42,6 +42,15 @@ There are helpers in `src/xml.js`, and in `src/office.js` for the formats of Mic
 
 unbinary adds the checksum of the file at the end, escapes control characters and stops at the limits of `src/limits.js`.
 
+## The page
+
+[The page](https://eyestechno.github.io/unbinary/) runs the same formats in a browser. `page/build.js` copies them to `_site`, and only changes where the imports from Node.js go: `page/node` has the parts of `node:buffer`, `node:crypto`, `node:path` and `node:zlib` that they use. If a format needs another part, add it there. `npm test` runs the tests of the formats with those parts too, so it tells you.
+
+- `node page/e2e/server.js` builds the page and serves it on http://localhost:8125/unbinary/.
+- To test it in browsers: `cd page`, `npm ci`, `npx playwright install` and `npm test`.
+- Texts are in `page/texts`. A new reason for `Unreadable` needs its Spanish there.
+- The page can never connect to anything. Keep `connect-src 'none'`.
+
 ## What makes a good format
 
 - The same file always gives the same text: nothing that depends on the time, the computer or the order in which the file was saved.
