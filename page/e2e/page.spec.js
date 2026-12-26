@@ -80,7 +80,7 @@ test("cannot connect to anything, and works without a connection", async ({ page
     const results = await Promise.allSettled(tries.map((run) => run()));
     return results.map((result) => result.status);
   };
-  await expect.poll(() => addresses.some((address) => address.endsWith("/formats/zip.js"))).toBe(true);
+  await expect.poll(() => addresses.some((address) => address.endsWith("/page/examples.js"))).toBe(true);
   // Firefox does not let the tests run code in a worker, so there the next test is the only one.
   if (browserName !== "firefox") expect(await worker.evaluate(connect)).toEqual(["rejected", "rejected", "rejected"]);
   expect(await page.evaluate(connect)).toEqual(["rejected", "rejected", "rejected"]);
@@ -89,18 +89,19 @@ test("cannot connect to anything, and works without a connection", async ({ page
   addresses.length = 0;
   await choose(page, word("one"), word("two"));
   await expect(status(page)).toHaveText("1 line changed.");
+  // To choose another file stops the worker and starts a new one.
+  await choose(page, word("three"), word("three", "four"));
+  await expect(status(page)).toHaveText("1 new line.");
+  await page.getByRole("button", { name: "Excel" }).click();
+  await expect(status(page)).toHaveText("5 lines changed, 2 new.");
   // Some browsers count reading a file as a request.
   expect(addresses.filter((address) => !address.startsWith("blob:"))).toEqual([]);
 });
 
 test("gives the worker the rules of the page", async ({ page }) => {
   // The same rules, with a script that is only for this test.
-  await page.route("**/page/worker.js", (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: 'postMessage({ ready: true }); addEventListener("message", ({ data: { id } }) => fetch("https://example.com/").then(() => postMessage({ id, result: { kind: "identical" } }), (error) => postMessage({ id, error: String(error) })));',
-    }),
-  );
+  const code = 'postMessage({ ready: true }); addEventListener("message", ({ data: { id } }) => fetch("https://example.com/").then(() => postMessage({ id, result: { kind: "identical" } }), (error) => postMessage({ id, error: String(error) })));';
+  await page.route("**/page/worker-code.js", (route) => route.fulfill({ contentType: "text/javascript", body: `export default ${JSON.stringify(code)};` }));
   const reached = [];
   await page.route("https://example.com/**", (route) => {
     reached.push(route.request().url());

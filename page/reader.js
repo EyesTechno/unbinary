@@ -1,4 +1,5 @@
 // The part of the page that talks to the worker.
+import code from "./worker-code.js";
 
 // Each step has the same time as a file has in the command line.
 const SECONDS = 30;
@@ -10,8 +11,8 @@ let current;
 let last = 0;
 
 // The worker starts from an address that this page makes, because then the browser gives it the same rules as the page:
-// with its own address, the ones of index.html that block connections would not count for it.
-const code = `import ${JSON.stringify(new URL("worker.js", import.meta.url).href)};`;
+// with its own address, the ones of index.html that block connections would not count for it. All its code is here, so
+// that a new worker needs no connection.
 const address = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
 const policy = globalThis.trustedTypes?.createPolicy("unbinary", { createScriptURL: (url) => url });
 

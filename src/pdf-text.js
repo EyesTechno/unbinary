@@ -1,6 +1,7 @@
 import { LIMITS } from "./limits.js";
 import { readFont, UNKNOWN } from "./pdf-fonts.js";
-import { isDamage, Lexer, Name, Stream, Text, tooMuchText, Word } from "./pdf-objects.js";
+import { isDamage, Lexer, tooMuchText } from "./pdf-objects.js";
+import { Name, Stream, Text, Word } from "./pdf-values.js";
 
 // Six numbers that say how something is moved, turned and scaled.
 const STILL = [1, 0, 0, 1, 0, 0];

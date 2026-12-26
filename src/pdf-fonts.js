@@ -1,7 +1,8 @@
 import { Decoder } from "./encoding.js";
 import { eachCharacter, readTables } from "./font-tables.js";
 import { CFF_NAMES, DINGBAT_NAMES, DINGBATS, NAMES, STANDARD, SYMBOL, WIDTHS } from "./pdf-glyphs.js";
-import { isDamage, Lexer, Name, Stream, Text, Word } from "./pdf-objects.js";
+import { isDamage, Lexer } from "./pdf-objects.js";
+import { Name, Stream, Text, Word } from "./pdf-values.js";
 
 // For the letters that have a shape in the file and nothing that says which letter it is.
 export const UNKNOWN = "\ufffd";

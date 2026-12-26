@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +16,21 @@ export function temporaryFolder(t) {
 export async function convertBytes(t, bytes, limits) {
   const path = join(temporaryFolder(t), "file");
   writeFileSync(path, bytes);
+  // test/page/formats.test.js sets it, to run the same tests with the code of the page.
+  const { PAGE_CODE } = process.env;
+  if (PAGE_CODE) return convertInPage(PAGE_CODE, path, limits);
   return convert(path, limits);
+}
+
+function convertInPage(code, path, { seconds = 30, ...limits } = {}) {
+  const args = [join(import.meta.dirname, "page/child.js"), code, path, JSON.stringify(limits)];
+  try {
+    return JSON.parse(execFileSync(process.execPath, args, { timeout: seconds * 1000, killSignal: "SIGKILL", maxBuffer: Infinity }));
+  } catch (error) {
+    // The page also stops the worker from outside.
+    if (error.code === "ETIMEDOUT") return { problem: `it took more than ${seconds} seconds` };
+    throw error;
+  }
 }
 
 // The lines before the list of parts and the checksum of the file.

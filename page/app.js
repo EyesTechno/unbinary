@@ -53,8 +53,10 @@ function add(list, side) {
 
 const fromDisk = (list) => [...list].map((file) => ({ name: file.name, content: file, isSaved: true }));
 
+const loadExamples = () => import("./examples.js").catch(() => ({}));
+
 async function showExample(kind) {
-  const { default: examples } = await import("./examples.js").catch(() => ({}));
+  const { default: examples } = await loadExamples();
   if (!examples) return say(t.stopped.load);
   SIDES.forEach((side, index) => {
     const name = EXAMPLES[lang][kind].replace("#", index + 1);
@@ -315,3 +317,5 @@ $("lang").onchange = ({ target }) => {
 };
 showTexts();
 start();
+// To have them without a connection.
+loadExamples();

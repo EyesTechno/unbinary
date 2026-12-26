@@ -44,7 +44,7 @@ unbinary adds the checksum of the file at the end, escapes control characters an
 
 ## The page
 
-[The page](https://eyestechno.github.io/unbinary/) runs the same formats in a browser. `page/build.js` copies them to `_site`, and only changes where the imports from Node.js go: `page/node` has the parts of `node:buffer`, `node:crypto`, `node:path` and `node:zlib` that they use. If a format needs another part, add it there. `npm test` runs the tests of the formats with those parts too, so it tells you.
+[The page](https://eyestechno.github.io/unbinary/) runs the same formats in a browser. `page/build.js` joins them in one script for the worker, and only changes where the imports from Node.js go: `page/node` has the parts of `node:buffer`, `node:crypto`, `node:path` and `node:zlib` that they use. If a format needs another part, add it there. `npm test` runs the tests of the formats with the code of the page too, so it tells you.
 
 - `node page/e2e/server.js` builds the page and serves it on http://localhost:8125/unbinary/.
 - To test it in browsers: `cd page`, `npm ci`, `npx playwright install` and `npm test`.
