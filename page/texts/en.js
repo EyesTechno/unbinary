@@ -91,7 +91,7 @@ export default {
   alsoDifferent: (names) => `Also different: ${names.join(", ")}. The page does not show what changed there.`,
   looks: (pages) => `${pages.length === 1 ? "Page" : "Pages"} ${pages.slice(0, 20).join(", ")}${pages.length > 20 ? "…" : ""} ${pages.length === 1 ? "looks" : "look"} different, with the same text. It can be a line, a color or a font.`,
   onlySaved: "Only the properties or settings changed, such as the date. This is normal if somebody opened the file and saved it again.",
-  onlyLook: "Something that this page does not show changed. It can be a format, such as bold or a color, or a small thing that the program writes when it saves.",
+  onlyLook: "Something that this page does not show changed. It can be where something is on the page, a format in a kind of file where the page does not show them, or a small thing that the program writes when it saves.",
   tracked: { added: "added", deleted: "deleted" },
   hasTracked: ([before, after]) => `${before && after ? "Both versions have" : before ? "The old version has" : "The new version has"} tracked changes. What they add is underlined and what they delete is crossed out.`,
   heading: (level) => `Heading ${level}`,
@@ -127,8 +127,10 @@ export default {
     [
       "What the result has, and what it does not",
       [
-        "The text, line by line, and also what is easy to miss: footnotes, headers, comments, tracked changes, styles, formulas, formats of cells, hidden sheets and notes of slides.",
-        "It does not show how the pages look, or fonts and colors that are not in a style.",
+        "The text, line by line, and also what is easy to miss: footnotes, headers, comments, tracked changes, formulas, hidden sheets and notes of slides.",
+        "In Word (.docx and .doc), PowerPoint and OpenDocument text and slides, a section called Formats after the text has what someone gave to a part of it, such as bold, a font, a color or the alignment.",
+        "In .docx files you also see what each style sets, and in .xlsx files the formats of the cells. In .xls, .ods, RTF and EPUB files you do not see formats.",
+        "It does not show how the pages look, such as where an image is or the borders of a table in Word.",
         "In a PDF, it compares the words. If they only moved to another line or page, that is not a change.",
         "In Excel, each row is a line with its number and the letters of its columns. If you add or remove rows, the ones below and the formulas that follow them do not count as changes.",
         "Text that is now in another place is marked as moved, if it has more than a few words.",
