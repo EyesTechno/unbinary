@@ -98,7 +98,8 @@ def show_value(cell):
     if attribute(cell, CALCNS, "value-type") == "error":
         return text
     if kind in ("float", "percentage", "currency") and get("value") is not None:
-        return common.number(float(get("value")))
+        value = get("value")
+        return common.number(int(value) if re.fullmatch(r"-?\d+", value) else float(value))
     if kind == "date" and get("date-value"):
         date, _, time = get("date-value").partition("T")
         return f"{date} {trim(time)}" if time else date

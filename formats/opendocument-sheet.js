@@ -1,7 +1,7 @@
 import { child, listParts, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readParts, repeated, tableItems } from "../src/opendocument.js";
 import { say } from "../src/phrase.js";
-import { columnName, emptyRows, quoteText } from "../src/sheet.js";
+import { columnName, emptyRows, quoteText, showNumber } from "../src/sheet.js";
 
 const NAMES = new Set(["table:named-range", "table:named-expression"]);
 // The ones that are read at once. Some are only here to leave out what they have inside.
@@ -119,7 +119,7 @@ class Sheet {
       case "float":
       case "percentage":
       case "currency":
-        return showNumber(attributes["office:value"]) ?? words();
+        return attributes["office:value"] === undefined ? words() : showNumber(attributes["office:value"]);
       case "date":
         return showDate(attributes["office:date-value"]) ?? words();
       case "time":
@@ -130,12 +130,6 @@ class Sheet {
         return words();
     }
   }
-}
-
-function showNumber(value) {
-  if (value === undefined) return undefined;
-  const number = Number(value);
-  return value.trim() === "" || !Number.isFinite(number) ? value : String(number);
 }
 
 const withoutZeros = (seconds) =>

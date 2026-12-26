@@ -65,6 +65,13 @@ test("shows the value of each type, and not how the program writes it", async (t
   ]);
 });
 
+test("shows all the digits of long whole numbers", async (t) => {
+  assert.deepEqual(await contentOf(t, makeSheet(row(number("12345678901234567890")))), [
+    "== Sheet: Budget",
+    "A: 12345678901234567890",
+  ]);
+});
+
 test("shows formulas with their last value", async (t) => {
   const formula = `of:=SUM([.A1:.B$2];[$&apos;My .x&apos;.C3])&amp;"[.A1]"`;
   const cells =

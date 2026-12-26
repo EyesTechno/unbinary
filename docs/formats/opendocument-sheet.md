@@ -15,6 +15,7 @@ For `.ods` and `.ots` files, from LibreOffice and others.
 
 - One line for each row, with the letter of each column, the same as for [Excel](excel.md). It has no row numbers, so a new row is one new line and not a change in all the ones below. Empty rows are counted.
 - Formulas, with the last value that the program saved after `->`. References are like `A1:B2`, without the `[.A1:.B2]` of the file.
+- All the digits of whole numbers that the file has.
 - Text in quotes if it looks like something else, such as `"12"`.
 - Comments, names, hidden sheets, and the copies of sheets of other files that LibreOffice keeps for its links.
 - A row or a cell that is repeated more than 1000 times only once, with the number.
