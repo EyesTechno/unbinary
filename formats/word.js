@@ -16,6 +16,7 @@ import {
 import { say } from "../src/phrase.js";
 import { WordFormats } from "../src/word-formats.js";
 import { styleLines } from "../src/word-styles.js";
+import { readTable } from "../src/word-tables.js";
 
 const NOTES = { footnotes: "w:footnote", endnotes: "w:endnote" };
 const TITLES = {
@@ -118,24 +119,19 @@ function hasDeletedMark(element) {
 const withDeletedMark = (text) => (text.endsWith("-]") ? `${text.slice(0, -2)}¶-]` : `${text}[-¶-]`);
 
 function* table(element, context) {
-  for (const row of rowsOf(element, "w:tr")) {
-    const properties = child(row, "w:trPr");
+  for (const { properties, cells } of readTable(element)) {
     const isDeleted = child(properties, "w:del") !== undefined;
     const inRow = isDeleted ? { ...context, inDeletedRow: true } : context;
-    const cells = [...rowsOf(row, "w:tc")].map((cell) => [...blocks(cell, inRow)].join("<br>"));
-    const line = `| ${cells.join(" | ")} |`;
+    const line = `| ${cells.map((cell) => cellText(cell, inRow)).join(" | ")} |`;
     if (child(properties, "w:ins")) yield `{+${line}+}`;
     else if (isDeleted) yield `[-${line}-]`;
     else yield line;
   }
 }
 
-// Rows and cells can be inside others, such as content controls, but not inside another table.
-function* rowsOf(element, name) {
-  for (const item of contents(element, SKIP)) {
-    if (item.name === name) yield item;
-    else if (item.name !== "w:tbl" && item.name !== "w:p") yield* rowsOf(item, name);
-  }
+function cellText({ element, merged }, context) {
+  const text = [...blocks(element, context)].join("<br>");
+  return merged && text ? `${merged} ${text}` : merged || text;
 }
 
 function inline(element, context, boxes) {
