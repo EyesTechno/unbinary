@@ -52,6 +52,24 @@ test("shows the text of each slide, in the order of the presentation", async (t)
   ]);
 });
 
+test("says which cells of a table are merged", async (t) => {
+  const cell = (text, merge = "") => `<a:tc ${merge}><a:txBody>${p(text)}</a:txBody></a:tc>`;
+  const rows = [
+    cell("a", 'rowSpan="2"') + cell("b") + cell("c"),
+    cell("", 'vMerge="1"') + cell("d") + cell("e"),
+    cell("Total", 'gridSpan="2"') + cell("", 'hMerge="1"') + cell("f"),
+    cell("g", 'gridSpan="2"') + cell("left", 'hMerge="1"') + cell("h"),
+  ];
+  const table = `<p:graphicFrame><a:graphic><a:tbl>${rows.map((row) => `<a:tr>${row}</a:tr>`).join("")}</a:tbl></a:graphic></p:graphicFrame>`;
+  assert.deepEqual(await contentOf(t, makePowerPoint([[slide(table)]])), [
+    "== Slide",
+    "| a | b | c |",
+    "| [merged above] | d | e |",
+    "| [2 columns] Total | f |",
+    "| g | left | h |",
+  ]);
+});
+
 test("shows tables, images and links", async (t) => {
   const cell = (content) => `<a:tc><a:txBody>${content}</a:txBody></a:tc>`;
   const table = `<p:graphicFrame><a:graphic><a:tbl><a:tr>${cell(p("a") + p("b"))}${cell(p("c"))}</a:tr></a:tbl></a:graphic></p:graphicFrame>`;

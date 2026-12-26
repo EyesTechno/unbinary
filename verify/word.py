@@ -4,6 +4,7 @@ import posixpath
 
 import common
 import docx
+import tables
 from docx.oxml.ns import qn
 from equations import equation
 from graphics import graphic_lines
@@ -100,21 +101,21 @@ class Reader:
                 yield from self.find_all(item, tag)
 
     def table(self, element):
-        rows = [(row, list(self.places(row))) for row in self.find_all(element, qn("w:tr"))]
-        widest = max((cells for _, cells in rows), key=len, default=[])
-        for row, places in rows:
-            middles = [(start + end) / 2 for _, start, end in widest] if len(places) < len(widest) else []
+        rows, signs = [], []
+        for row in self.find_all(element, qn("w:tr")):
             outer, self.row_signs = self.row_signs, signs_of(row, "./w:trPr", "w:ins", "w:del")
-            start, end = self.row_signs or ("", "")
-            cells = [" ".join(filter(None, (merged(*place, middles), "<br>".join(self.blocks(place[0]))))) for place in places]
+            rows.append(list(self.cells(row)))
+            signs.append(self.row_signs or ("", ""))
             self.row_signs = outer
-            yield start + "| " + " | ".join(cells) + " |" + end
+        for (start, end), line in zip(signs, tables.show(rows)):
+            yield start + line + end
 
-    def places(self, row):
+    def cells(self, row):
         start = int(next(iter(row.xpath("./w:trPr/w:gridBefore/@w:val")), 0))
         for cell in self.find_all(row, qn("w:tc")):
             end = start + (int(next(iter(cell.xpath("./w:tcPr/w:gridSpan/@w:val")), 1)) or 1)
-            yield cell, start, end
+            is_below = bool(cell.xpath("./w:tcPr/w:vMerge[not(@w:val='restart')]"))
+            yield start, end, is_below, "<br>".join(self.blocks(cell))
             start = end
 
     def paragraph(self, element):
@@ -187,13 +188,6 @@ class Reader:
         if number in (None, "0"):
             return ""
         return "  " * int(first(paragraph, "./w:pPr/w:numPr/w:ilvl/@w:val") or 0) + "- "
-
-
-def merged(cell, start, end, middles):
-    """The columns are the cells of the widest row, by their middles."""
-    columns = sum(start < middle < end for middle in middles)
-    is_below = cell.xpath("./w:tcPr/w:vMerge[not(@w:val='restart')]")
-    return (f"[{columns} columns]" if columns > 1 else "") + ("[merged above]" if is_below else "")
 
 
 if __name__ == "__main__":

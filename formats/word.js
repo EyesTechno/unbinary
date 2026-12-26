@@ -1,6 +1,7 @@
 import { equation, isEquation } from "../src/equations.js";
 import { LARGEST_WITH_FORMATS, TOO_LARGE } from "../src/formatting.js";
 import { graphicLines } from "../src/graphics.js";
+import { withMerged } from "../src/merged-cells.js";
 import {
   child,
   contents,
@@ -130,7 +131,8 @@ function* table(element, context) {
   for (const { properties, cells } of readTable(element)) {
     const signs = signsOfRow(properties);
     const inRow = { ...context, signsOfRow: signs };
-    const line = `| ${cells.map((cell) => cellText(cell, inRow)).join(" | ")} |`;
+    const texts = cells.map(({ element, merged }) => withMerged(merged, cellText(element, inRow)));
+    const line = `| ${texts.join(" | ")} |`;
     yield signs ? marked(line, signs) : line;
   }
 }
@@ -140,10 +142,7 @@ function signsOfRow(properties) {
   return child(properties, "w:del") ? DELETED_SIGNS : undefined;
 }
 
-function cellText({ element, merged }, context) {
-  const text = [...blocks(element, context)].join("<br>");
-  return merged && text ? `${merged} ${text}` : merged || text;
-}
+const cellText = (element, context) => [...blocks(element, context)].join("<br>");
 
 function inline(element, context, boxes) {
   let text = "";

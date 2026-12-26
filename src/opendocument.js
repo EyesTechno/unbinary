@@ -1,5 +1,7 @@
 import { Unreadable } from "./limits.js";
+import { withMerged } from "./merged-cells.js";
 import { child, isZip, showProperties, withLabel } from "./office.js";
+import { readTable } from "./opendocument-tables.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
 const names = ["office", "text", "table", "style", "meta"];
@@ -14,9 +16,6 @@ const PREFIXES = {
   "http://www.w3.org/1999/xlink": "xlink",
   "http://purl.org/dc/elements/1.1/": "dc",
 };
-
-// A repeated row or cell says how many times. More than this are shown once, with the number.
-const MOST_REPEATED = 1000;
 
 const SKIP = new Set([
   "dc:creator",
@@ -60,12 +59,6 @@ export function hasBody(file, kind) {
     if (open === "office:body") inBody = true;
   }
   return false;
-}
-
-// How many times a row or cell is there, and what to add to it if they are too many to show.
-export function repeated({ attributes }, what) {
-  const count = Math.max(1, Math.floor(Number(attributes[`table:number-${what}-repeated`])) || 1);
-  return count > MOST_REPEATED ? { count, times: 1, note: ` (${count} times)` } : { count, times: count, note: "" };
 }
 
 // The headers and footers of each kind of page.
@@ -175,15 +168,14 @@ export class Reader {
   }
 
   *#table(table) {
-    for (const row of tableItems(table, "table:table-row")) {
-      const cells = [];
-      for (const cell of tableItems(row, "table:table-cell", "table:covered-table-cell")) {
-        const { times, note } = repeated(cell, "columns");
-        const text = this.#enclosed(() => [...this.blocks(cell)]).join("<br>") + note;
-        for (let index = 0; index < times; index++) cells.push(text);
+    for (const { cells, times, note } of readTable(table)) {
+      // A cell that is repeated is only read once.
+      const texts = new Map();
+      for (const { element } of cells) {
+        if (!texts.has(element)) texts.set(element, this.#enclosed(() => [...this.blocks(element)]).join("<br>"));
       }
-      const { times, note } = repeated(row, "rows");
-      for (let index = 0; index < times; index++) yield `| ${cells.join(" | ")} |${note}`;
+      const shown = cells.map((cell) => withMerged(cell.merged, texts.get(cell.element)) + cell.note);
+      for (let index = 0; index < times; index++) yield `| ${shown.join(" | ")} |${note}`;
     }
   }
 
@@ -324,15 +316,5 @@ export class Reader {
     if (this.#ignoreSpace) text = text.replace(/^ /, "");
     if (text) this.#ignoreSpace = text.endsWith(" ");
     return text;
-  }
-}
-
-const TABLE_GROUP = /^table:table-(header-)?(rows|columns|row-group|column-group)$/;
-
-// Rows and cells can be in groups, but the ones of a table inside a cell are not of this one.
-export function* tableItems(element, ...wanted) {
-  for (const item of element.children) {
-    if (wanted.includes(item.name)) yield item;
-    else if (TABLE_GROUP.test(item.name)) yield* tableItems(item, ...wanted);
   }
 }

@@ -2,6 +2,7 @@
 
 import common
 import pptx
+import tables
 from equations import equation
 from graphics import graphic_lines
 from lxml import etree
@@ -101,8 +102,18 @@ class Reader:
                 yield from self.text(shape)
         else:
             yield from self.linked([shape])
-            for row in shape.iter(qn("a:tr")):
-                yield "| " + " | ".join("<br>".join(self.paragraphs(cell)) for cell in row.findall(qn("a:tc"))) + " |"
+            for table in shape.iter(qn("a:tbl")):
+                yield from tables.show([list(self.cells(row)) for row in table.tr_lst])
+
+    def cells(self, row):
+        for column, cell in enumerate(row.tc_lst):
+            text = "<br>".join(self.paragraphs(cell))
+            # Under the one before it.
+            if cell.hMerge and column > 0 and not text:
+                continue
+            others = row.tc_lst[column + 1 :]
+            width = 1 + next((i for i, other in enumerate(others) if not other.hMerge or other.text.strip()), len(others))
+            yield column, column + width, cell.vMerge, text
 
     def linked(self, elements):
         found = []

@@ -1,5 +1,6 @@
 import { child, listParts, section, withLabel } from "../src/office.js";
-import { hasBody, propertyLines, Reader, readParts, repeated, tableItems } from "../src/opendocument.js";
+import { hasBody, propertyLines, Reader, readParts } from "../src/opendocument.js";
+import { repeated, tableItems } from "../src/opendocument-tables.js";
 import { say } from "../src/phrase.js";
 import { columnName, emptyRows, quoteText, showNumber, withoutAuthor } from "../src/sheet.js";
 
