@@ -6,6 +6,7 @@ import struct
 import common
 import olefile
 from ole import parts, poi, properties
+from word_old_formats import Formats, tidy
 
 HEADERS = ["header of even pages", "header", "footer of even pages", "footer", "header of the first page", "footer of the first page"]
 CHANGES = {"deleted": ("[-", "-]"), "inserted": ("{+", "+}"), "-": ("", "")}
@@ -218,9 +219,12 @@ def reference(path):
         lines = list(lines)
         if lines:
             yield from ["", f"== {title}", *lines]
+    lines = list(Formats(document).lines())
+    if lines:
+        yield from ["", "== Formats", *lines]
     yield from properties(document.lines)
     yield from parts(path)
 
 
 if __name__ == "__main__":
-    common.main(reference)
+    common.main(reference, tidy)
