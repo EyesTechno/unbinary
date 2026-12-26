@@ -16,3 +16,82 @@ export function quoteText(text) {
   const isPlain = /^[^\s="#{][^]*$/.test(text) && !/\s$/.test(text) && Number.isNaN(Number(text));
   return isPlain && !/^(TRUE|FALSE|-?\d+[-:]\d.*)$/.test(text) ? text : `"${text}"`;
 }
+
+const MOST_RANGES = 50;
+
+// Joins cells with the same text into ranges. Cells have to come row by row.
+export class Ranges {
+  #groups = new Map();
+  // The ones that end in the row before, and the ones that end in this one.
+  #above = new Map();
+  #current = new Map();
+  #row = 0;
+  #last;
+
+  add(text, row, column) {
+    if (row !== this.#row) {
+      this.#endRow();
+      if (row !== this.#row + 1) this.#above.clear();
+      this.#row = row;
+    }
+    if (this.#last?.text === text && this.#last.right === column - 1) this.#last.right = column;
+    else {
+      this.#endRange();
+      this.#last = { text, left: column, right: column };
+    }
+  }
+
+  // Whole columns or rows, such as { type: "row", from: 3, to: 3 }.
+  addWhole(text, type, from, to = from) {
+    if (!text) return;
+    const last = this.#group(text).findLast((range) => range.type === type);
+    if (last?.to === from - 1) last.to = to;
+    else this.#group(text).push({ type, from, to });
+  }
+
+  // The ranges of each text, and the text, in alphabetical order. The columns go first, then the rows and then the cells.
+  *all() {
+    this.#endRow();
+    const order = [...this.#groups].sort(([a], [b]) => (a < b ? -1 : 1));
+    for (const [text, ranges] of order) {
+      const sorted = ["column", "row", undefined].flatMap((type) => ranges.filter((range) => range.type === type));
+      const shown = sorted.slice(0, MOST_RANGES).map(showRange);
+      const more = ranges.length - shown.length;
+      yield [`${shown.join(" ")}${more > 0 ? ` and ${more} more` : ""}`, text];
+    }
+  }
+
+  #group(text) {
+    if (!this.#groups.has(text)) this.#groups.set(text, []);
+    return this.#groups.get(text);
+  }
+
+  #endRow() {
+    this.#endRange();
+    this.#above = this.#current;
+    this.#current = new Map();
+  }
+
+  #endRange() {
+    if (!this.#last) return;
+    const { text, left, right } = this.#last;
+    this.#last = undefined;
+    if (!text) return;
+    const key = `${left}:${right}:${text}`;
+    let range = this.#above.get(key);
+    if (range) range.bottom = this.#row;
+    else {
+      range = { left, right, top: this.#row, bottom: this.#row };
+      this.#group(text).push(range);
+    }
+    this.#current.set(key, range);
+  }
+}
+
+function showRange({ type, from, to, left, right, top, bottom }) {
+  if (type === "column") return `${columnName(from)}:${columnName(to)}`;
+  if (type === "row") return `${from}:${to}`;
+  const first = `${columnName(left)}${top}`;
+  const last = `${columnName(right)}${bottom}`;
+  return first === last ? first : `${first}:${last}`;
+}
