@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -101,6 +101,13 @@ test("git diff still works when the program does not", async (t) => {
   const lines = git(folder, "diff").match(/^[+-]unbinary could not run\. .* \d+ bytes, git hash [\da-f]{40}$/gm);
   assert.equal(lines.length, 2);
   assert.notEqual(lines[0].slice(1), lines[1].slice(1));
+});
+
+test("the command prints no warnings", () => {
+  const program = join(import.meta.dirname, "..", "bin", "unbinary.js");
+  const { stderr, stdout } = spawnSync(process.execPath, [program, "setup", "--dry-run"], { encoding: "utf8" });
+  assert.match(stdout, /^It would write:/);
+  assert.equal(stderr, "");
 });
 
 test("explains wrong uses", async (t) => {

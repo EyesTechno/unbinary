@@ -1,4 +1,3 @@
-import { DatabaseSync } from "node:sqlite";
 import { sha256 } from "../src/checksum.js";
 import { Unreadable } from "../src/limits.js";
 
@@ -13,6 +12,8 @@ export default {
   matches: ({ bytes }) => bytes.toString("latin1", 0, 16) === "SQLite format 3\0" && bytes.length >= 512,
 
   *lines(file) {
+    // Only here, because Node warns when it loads this module.
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
     // Git only stores the main file. In a copy with its journal mode turned off, SQLite reads just
     // that, and does not leave other files next to the original.
     const bytes = Buffer.from(file.bytes);
