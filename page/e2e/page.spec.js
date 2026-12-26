@@ -48,12 +48,12 @@ test("shows the example of Word with one click", async ({ page }) => {
 test("works in Spanish, and changes language with files open", async ({ page }) => {
   await page.goto("");
   await page.getByRole("button", { name: "Excel" }).click();
-  await expect(status(page)).toHaveText("5 lines changed, 2 new.");
+  await expect(status(page)).toHaveText("4 lines changed, 2 new.");
   await page.getByLabel("Language").selectOption("es");
   await expect(page).toHaveTitle(/^Compara dos archivos/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mira qué cambió entre dos archivos");
   await expect(rows(page, "title").first()).toHaveText("Hoja: Gastos");
-  await expect(status(page)).toHaveText("5 líneas cambiadas, 2 nuevas.");
+  await expect(status(page)).toHaveText("4 líneas cambiadas, 2 nuevas.");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await page.getByLabel("Versión antigua").setInputFiles({ name: "a.docx", mimeType: "", buffer: Buffer.from("PK\x03\x04 cut") });
@@ -93,7 +93,7 @@ test("cannot connect to anything, and works without a connection", async ({ page
   await choose(page, word("three"), word("three", "four"));
   await expect(status(page)).toHaveText("1 new line.");
   await page.getByRole("button", { name: "Excel" }).click();
-  await expect(status(page)).toHaveText("5 lines changed, 2 new.");
+  await expect(status(page)).toHaveText("4 lines changed, 2 new.");
   // Some browsers count reading a file as a request.
   expect(addresses.filter((address) => !address.startsWith("blob:"))).toEqual([]);
 });

@@ -41,6 +41,7 @@ export default {
   mainText: "main text",
   others: (count) => `${count} more`,
   result: "Changes",
+  row: "Row",
   removed: "Removed: ",
   added: "New: ",
   equal: (count) => plural(count, "line without changes", "lines without changes"),
@@ -97,7 +98,7 @@ export default {
       [
         "The text, line by line, and also what is easy to miss: footnotes, headers, comments, tracked changes, styles, formulas, formats of cells, hidden sheets and notes of slides.",
         "It does not show how the pages look, or fonts and colors that are not in a style.",
-        "In Excel, each row is a line with the letters of its columns. Rows have no number, so a new row does not look like a change in all the ones below.",
+        "In Excel, each row is a line with its number and the letters of its columns. If you add or remove rows, the ones below and the formulas that follow them do not count as changes.",
         "Text that moved shows as removed in one place and new in another.",
       ],
     ],

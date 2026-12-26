@@ -62,6 +62,8 @@ button, select, .button { font: inherit; font-weight: 600; min-height: 44px; pad
 .row del, .row ins { text-decoration: none; border-radius: 3px; padding: 1px 0; }
 .row del { background: var(--removed-word); }
 .row ins { background: var(--added-word); }
+.row .number { position: absolute; left: 26px; width: 42px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; font-size: 14px; line-height: 24px; user-select: none; }
+.numbered .row, .numbered .gap { padding-left: 80px; }
 .row .rest { color: var(--soft); }
 .gap { display: block; width: 100%; min-height: 40px; padding: 6px 12px 6px 30px; border: 0; border-block: 1px solid var(--line); border-radius: 0; background: var(--bg); color: var(--soft); font-weight: 400; font-size: 15px; text-align: start; }
 .gap:first-child { border-top: 0; }
@@ -85,4 +87,6 @@ footer nav a { display: inline-block; padding: 12px 16px 12px 0; }
   .row { padding-left: 26px; }
   .gap { padding-left: 26px; }
   .row::before { left: 9px; }
+  .numbered .row, .numbered .gap { padding-left: 64px; }
+  .row .number { left: 20px; width: 34px; font-size: 13px; }
 }

@@ -100,7 +100,7 @@ function show(result, names) {
     const problems = result.problems.flatMap((problem, index) => (problem ? [t.unreadable(names[index], escapeUnsafe(translateReason(problem)))] : []));
     return say(problems.join(" "));
   }
-  const { rows, isLast, sections, parts, diff } = result;
+  const { rows, isLast, hasNumbers, sections, parts, diff } = result;
   if (rows.length === 0) {
     say(parts.length > 0 ? t.sameText : t.sameAll);
     if (parts.length > 0) $("result").append(showParts(parts, true));
@@ -110,7 +110,7 @@ function show(result, names) {
   const list = sections.slice(0, MOST_SECTIONS).map(([title, count]) => `${title ? escapeUnsafe(translateTitle(title)) : t.mainText} (${count})`);
   if (sections.length > MOST_SECTIONS) list.push(t.others(sections.length - MOST_SECTIONS));
   const answer = make("span", { role: "status" });
-  const table = make("div", { className: "diff", role: "group", ariaLabel: t.result });
+  const table = make("div", { className: `diff ${hasNumbers ? "numbered" : ""}`, role: "group", ariaLabel: t.result });
   $("result").append(
     make("p", { className: "where", textContent: `${t.where}: ${list.join(", ")}` }),
     make(
@@ -145,10 +145,11 @@ function addRows(table, rows, isLast) {
 // If one of these changes, nobody could see what is different.
 const showCodes = (text) => text.replace(/[\u00a0\u00ad\u200b-\u200f\u2060]/g, (letter) => `\\u{${letter.charCodeAt(0).toString(16)}}`);
 
-function makeRow({ kind, pieces, hidden }) {
+function makeRow({ kind, number, pieces, hidden }) {
   const isTitle = kind === "title";
   const row = make(isTitle ? "h3" : "div", { className: `row ${kind}`, dir: "auto" });
   if (kind === "removed" || kind === "added") row.append(make("span", { className: "hidden", dir: "ltr", textContent: t[kind] }));
+  if (number) row.append(make("span", { className: "number", dir: "ltr" }, make("span", { className: "hidden", textContent: `${t.row} ` }), String(number), make("span", { className: "hidden", textContent: ": " })));
   if (isTitle) row.append(escapeUnsafe(translateTitle(pieces[0][0])));
   else {
     // The title of a section that is new, was removed or has another name.

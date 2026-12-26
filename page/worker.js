@@ -33,7 +33,7 @@ const actions = {
     if (sides.some(({ problem }) => problem)) return { kind: "unreadable", problems: sides.map(({ problem }) => problem) };
     tell({ step: "compare" });
     comparison = new Comparison(...sides);
-    return { kind: "compared", ...comparison.summary(), parts: comparison.parts, diff: new Blob([comparison.write(names)]), ...comparison.next(ROWS) };
+    return { kind: "compared", ...comparison.summary(), hasNumbers: comparison.hasNumbers, parts: comparison.parts, diff: new Blob([comparison.write(names)]), ...comparison.next(ROWS) };
   },
   more: () => comparison.next(ROWS),
   equal: ({ from, count }) => comparison.equalRows(from, count),
