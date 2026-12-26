@@ -80,6 +80,17 @@ test("shows the text of each page, in lines", async (t) => {
   ]);
 });
 
+test("does not add spaces to a text only because it moved", async (t) => {
+  const places = Array.from({ length: 40 }, (_, index) => `1 0 0 1 ${index * 7.3} ${800 - index * 12.7} Tm [(A) -150 (B) -160 (C)] TJ`);
+  assert.deepEqual(await pageOf(t, makePage(`BT /F 9.96 Tf ${places.join(" ")} ET`)), places.map(() => "AB C"));
+});
+
+test("does not take long with a very long page", async (t) => {
+  const content = `BT /F 10 Tf 10 50 Td ${"[(word) -500 (next) -500] TJ ".repeat(100_000)} ET`;
+  const { text } = await convertBytes(t, makePage(packed(content)), { seconds: 6 });
+  assert.ok(text.startsWith("== Page\nword next word next "), text.slice(0, 200));
+});
+
 test("knows the letters of each kind of font", async (t) => {
   const letters = async (font, text, others = {}) => (await pageOf(t, makePage(show(`${text} Tj`), { font, others })))[0];
   const type1 = (rest) => `<</Type /Font /Subtype /Type1 /BaseFont ${rest}>>`;
