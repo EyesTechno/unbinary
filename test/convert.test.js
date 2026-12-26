@@ -23,6 +23,17 @@ test("leaves text as it is, such as a Git LFS pointer", async (t) => {
   }
 });
 
+test("shows text in the encodings of old programs, which some save as .xls or .doc", async (t) => {
+  const text = "Año\t10 €\r\nJosé\t20\r\n";
+  const swapped = Buffer.from(`\ufeff${text}`, "utf16le").swap16();
+  for (const bytes of [Buffer.from(text.replace("€", "\x80"), "latin1"), Buffer.from(`\ufeff${text}`, "utf16le"), swapped]) {
+    const end = `== File\n${bytes.length} bytes, sha256 ${sha256(bytes)}\n`;
+    assert.equal((await convertBytes(t, bytes)).text, `Año\t10 €\nJosé\t20\n(all the lines end in CRLF)\n\n${end}`);
+  }
+  assert.ok((await convertBytes(t, Buffer.from("\xe9\x1b[31m\n", "latin1"))).text.startsWith("é\\u{1b}[31m\n"));
+  for (const other of ["\xe9\x07\n", "\xe9"]) assert.ok((await convertBytes(t, Buffer.from(other, "latin1"))).problem);
+});
+
 test("shows control characters instead of sending them to the terminal", async (t) => {
   const { text } = await convertBytes(t, makeWord(paragraph("a&#27;[31mb\u202ec&#0;\u200fd")));
   assert.ok(text.startsWith("a\\u{1b}[31mb\\u{202e}c\\u{0}\u200fd\n"));

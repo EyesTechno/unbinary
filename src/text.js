@@ -1,5 +1,6 @@
 import { isUtf8 } from "node:buffer";
 import { describeBytes, sha256 } from "./checksum.js";
+import { Decoder } from "./encoding.js";
 import { LIMITS, Unreadable } from "./limits.js";
 
 // Control characters could change what the terminal shows, and so could the ones that change the direction of text.
@@ -27,6 +28,8 @@ export function toText(file, formats) {
   // Property lists can also be text, and Git LFS puts text in place of large files.
   const text = plainText(bytes);
   if (text !== undefined) return text;
+  const old = oldText(bytes);
+  if (old !== undefined) return join(old.replace(/\n$/, "").split("\n"), bytes);
   throw new Unreadable("it is encrypted, damaged or in a format that unbinary does not know");
 }
 
@@ -34,9 +37,22 @@ export function toText(file, formats) {
 // git can change the ends of one side of a diff and not of the other, and then every line would look different.
 export function plainText(bytes) {
   if (!isUtf8(bytes) || bytes.includes(0)) return undefined;
-  const text = bytes.toString();
+  return withSameEnds(bytes.toString());
+}
+
+function withSameEnds(text) {
   if (!text.endsWith("\r\n") || /(?<!\r)\n/.test(text)) return text;
   return `${text.replaceAll("\r\n", "\n")}(all the lines end in CRLF)\n`;
+}
+
+// The same for text that is not in UTF-8, or undefined. Many programs save tables and web pages like this as .xls or .doc.
+// Without the setup, git shows the first kind as text, so it has to be as readable with it.
+function oldText(bytes) {
+  const start = bytes.toString("latin1", 0, 2);
+  const encoding = { "\xff\xfe": "utf-16le", "\xfe\xff": "utf-16be" }[start] ?? "windows-1252";
+  const text = new Decoder(encoding).decode(bytes);
+  // Other files have some of these characters, or no lines.
+  return /[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(text) || !/[\r\n]/.test(text) ? undefined : withSameEnds(text);
 }
 
 function join(lines, bytes) {
