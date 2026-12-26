@@ -61,3 +61,16 @@ test("only shows the rows that somebody changed, in random sheets", () => {
     assert.deepEqual([changed + removed, changed + added], [gone, fresh], write(rows).concat("", write(next), "", show(comparison)).join("\n"));
   }
 });
+
+test("a format did not change if it only lost the cells of a row that is gone", () => {
+  const rows = ["one", "two", "three", "four", "five", "six"].map((name) => `A: ${name} of the list`);
+  const sheet = (names, ...formats) => ({ id: "excel", lines: ["== Sheet: A", ...names, ...formats], parts: new Map() });
+  const before = sheet(rows, "[format A1:A3 A5:A6] bold", "[format B3 B5] fill FF0000", "[format C1:C3] italic", "[format D3] color 00FF00");
+  const without = rows.filter((_, index) => index !== 2);
+  const removed = { changed: 0, added: 0, removed: 1, moved: 0, sections: [["== Sheet: A", 1]] };
+  const after = sheet(without, "[format A1:A2 A4:A5] bold", "[format B4] fill FF0000", "[format C1:C2] italic", "[format D3] color 00FF00");
+  // D3 was in the row that is gone, so a D3 there now is another format.
+  assert.deepEqual(new Comparison(before, after).summary(), { ...removed, changed: 1, sections: [["== Sheet: A", 2]] });
+  const other = sheet(without, "[format A1:A2 A4:A5] bold", "[format B4:B5] fill FF0000", "[format C1:C2] italic");
+  assert.deepEqual(new Comparison(sheet(before.lines.slice(1, 7), ...before.lines.slice(7, 10)), other).summary(), { ...removed, changed: 1, sections: [["== Sheet: A", 2]] });
+});
