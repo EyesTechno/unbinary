@@ -52,7 +52,7 @@ test("shows rows, with every kind of value", async (t) => {
   const rows = [
     record(0xfd, u16(1, 0, 0), u32(1)),
     record(0xfd, u16(1, 1, 0), u32(0)),
-    number(1, 2, 0.1),
+    number(1, 2, 0.1 + 0.2),
     // Numbers with fewer bits: 12.34 as a hundredth of 1234, and 1.5 as the start of a normal one.
     record(0xbd, u16(3, 0, 0), u32((1234 << 2) | 3), u16(0), u32(0x3ff80000), u16(1)),
     record(0x27e, u16(3, 2, 0), u32((-7 << 2) | 2)),
@@ -64,7 +64,7 @@ test("shows rows, with every kind of value", async (t) => {
   assert.deepEqual(await contentOf(t, one(rows, [texts])), [
     "== Sheet: Budget",
     "(1 empty row)",
-    "A: ñ€ | B: Rent | C: 0.1",
+    "A: ñ€ | B: Rent | C: 0.3",
     "(1 empty row)",
     'A: 12.34 | B: 1.5 | C: -7 | D: TRUE | E: #N/A | F: "12"',
   ]);

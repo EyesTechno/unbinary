@@ -63,7 +63,7 @@ def value(point):
     text = point.findtext(f"{C}v", "").strip()
     if point.getparent().tag.startswith(f"{C}num"):
         try:
-            return common.number(float(text))
+            return common.sheet_number(common.number_from(text))
         except (ValueError, ArithmeticError):
             pass
     return text

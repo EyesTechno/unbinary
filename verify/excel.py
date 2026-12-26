@@ -138,7 +138,7 @@ def show_value(cell):
         time = value - datetime.datetime.combine(value.date(), datetime.time())
         return f"{value:%Y-%m-%d}" + (f" {show_time(time)}" if time else "")
     if isinstance(value, (int, float)):
-        return common.number(value)
+        return common.sheet_number(value)
     if cell.data_type == "e":
         return value
     return show_text(value)

@@ -24,13 +24,13 @@ export function quoteText(text) {
   return isPlain && !/^(TRUE|FALSE|-?\d+[-:]\d.*)$/.test(text) ? text : `"${text}"`;
 }
 
-// Without what programs add when they save it: 0.10000000000000001 is 0.1.
+// Decimals have 15 digits, as in Excel, which stores 0.1 + 0.2 as 0.30000000000000004 and shows 0.3.
 export function showNumber(text) {
   const number = Number(text);
   if (text.trim() === "" || !Number.isFinite(number)) return text;
   // An account or a reference of 20 digits, which JavaScript would round.
   if (/^-?\d+$/.test(text) && !Number.isSafeInteger(number)) return String(BigInt(text));
-  return String(number);
+  return String(Number.isInteger(number) ? number : Number(number.toPrecision(15)));
 }
 
 // Excel starts each note with the name of its author in a line of its own, which is said already.

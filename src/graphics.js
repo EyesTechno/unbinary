@@ -1,5 +1,6 @@
 import { Unreadable } from "./limits.js";
 import { child, descendants, drawingLinks, readOfficeTree, textOf } from "./office.js";
+import { showNumber } from "./sheet.js";
 
 // The text of the charts and SmartArt that a drawing links to, which is in other parts.
 export function* graphicLines(zip, drawing, links) {
@@ -72,10 +73,7 @@ function readPoints(element) {
   return new Map(
     points.map((point) => {
       const value = textOf(child(point, "c:v") ?? { children: [] });
-      return [
-        Number(point.attributes.idx),
-        isNumber && value !== "" && Number.isFinite(Number(value)) ? String(Number(value)) : value,
-      ];
+      return [Number(point.attributes.idx), isNumber ? showNumber(value) : value];
     }),
   );
 }

@@ -149,7 +149,7 @@ def show_cell(book, cell):
             date += datetime.timedelta(milliseconds=round(cell.value * 86400000))
             time = date - datetime.datetime.combine(date.date(), datetime.time())
             return f"{date:%Y-%m-%d}" + (f" {show_time(time)}" if time else "")
-    return common.number(cell.value)
+    return common.sheet_number(cell.value)
 
 
 if __name__ == "__main__":

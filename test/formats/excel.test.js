@@ -60,6 +60,15 @@ test("shows all the digits of long whole numbers", async (t) => {
   ]);
 });
 
+test("shows decimals with the 15 digits of Excel, without the noise of a calculation", async (t) => {
+  const values = ["0.30000000000000004", "303.40749999999997", "1.0000000000000002E-2", "123456789012.34", "1E-20"];
+  const cells = values.map((value) => `<c><f>A9</f><v>${value}</v></c>`).join("");
+  assert.deepEqual(await contentOf(t, makeExcel(`<row>${cells}</row>`)), [
+    "== Sheet: Budget",
+    "A: =A9 -> 0.3 | B: =A9 -> 303.4075 | C: =A9 -> 0.01 | D: =A9 -> 123456789012.34 | E: =A9 -> 1e-20",
+  ]);
+});
+
 test("puts text in quotes when it looks like something else", async (t) => {
   const text = (value) => `<c t="inlineStr"><is><t>${value}</t></is></c>`;
   const values = ["12", "TRUE", "=1", "2024-01-31", " a", "a b", "a_x000D_b", "a\nb"];
