@@ -65,6 +65,23 @@ export function* readXml(bytes, prefixes = {}) {
   if (open.length > 0) throw damaged();
 }
 
+// The same as readXml, but the elements in `whole` come at once, as { element: { name, attributes, children } }.
+// This way a large document does not have to be in memory.
+export function* readXmlParts(bytes, prefixes, whole) {
+  const open = [];
+  for (const event of readXml(bytes, prefixes)) {
+    if (event.open && (open.length > 0 || whole.has(event.open))) {
+      const element = { name: event.open, attributes: event.attributes, children: [] };
+      open.at(-1)?.children.push(element);
+      open.push(element);
+    } else if (open.length === 0) yield event;
+    else if (event.close) {
+      const element = open.pop();
+      if (open.length === 0) yield { element };
+    } else open.at(-1).children.push(event.text);
+  }
+}
+
 // The whole document as { name, attributes, children }, where each child is another element or a string.
 export function readXmlTree(bytes, prefixes) {
   const top = { children: [] };

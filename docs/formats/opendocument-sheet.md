@@ -1,0 +1,49 @@
+# OpenDocument sheet
+
+For `.ods` and `.ots` files, from LibreOffice and others.
+
+```diff
+ == Sheet: Budget
+ A: Team | B: Cost | C: Since
+-A: Infra | B: 500 | C: 2024-01-31
++A: Infra | B: 950 | C: 2024-01-31
+-A: Total | B: =SUM(B2:B3) -> 1700
++A: Total | B: =SUM(B2:B3) -> 2150
+```
+
+## What it shows
+
+- One line for each row, with the letter of each column, the same as for [Excel](excel.md). It has no row numbers, so a new row is one new line and not a change in all the ones below. Empty rows are counted.
+- Formulas, with the last value that the program saved after `->`. References are like `A1:B2`, without the `[.A1:.B2]` of the file.
+- Text in quotes if it looks like something else, such as `"12"`.
+- Comments, names, hidden sheets, and the copies of sheets of other files that LibreOffice keeps for its links.
+- A row or a cell that is repeated more than 1000 times only once, with the number.
+- Every part of the file with its size and checksum. If only the colors change, `content.xml` is what you see.
+
+## What it does not show
+
+- Formats, column widths, merged cells, validation rules, filters, shapes, charts and pivot tables. You only see that a part changed, not how.
+- How the program would show a number: it is `0.21`, not `21 %`, and has no currency.
+- Tracked changes, headers and footers.
+- The code of macros.
+- Files with a password: only the list of parts. `.fods` files are text already, so git compares them on its own.
+
+LibreOffice writes `meta.xml`, `settings.xml` and the thumbnail again on every save, so their checksums change even if you only save the file.
+
+## How it was checked
+
+Compared line by line with odfpy 1.4.1, on the 920 `.ods` and `.ots` files in the tests of [LibreOffice](https://github.com/LibreOffice/core/tree/65046a9e87ae00dcb603f5cec3d496456166e172), [ODF Toolkit](https://github.com/tdf/odftoolkit/tree/9fb07960d9a841cdb7a440d9f02f3da315f800a6) and [Apache Tika](https://github.com/apache/tika/tree/67c71c1e8724d951ff2190a8f5e9940fcb825a0b), which include damaged files on purpose:
+
+| Result | Files |
+| --- | --- |
+| Equal | 901 |
+| Different | 2 |
+| Only odfpy could read it | 0 |
+| Only unbinary could read it | 17 |
+| Neither could | 0 |
+
+- One of the different ones has a formula with brackets that are not valid, and the other one a `-0`, which unbinary shows as `0`.
+- Of the 17, 6 have a DOCTYPE in their manifest, which odfpy refuses, and 4 lack a part. Those have not been compared.
+- odfpy gives the elements of the file. The script decides on its own how to show them.
+
+To repeat it, see [verify](../../verify/README.md).

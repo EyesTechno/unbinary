@@ -1,0 +1,166 @@
+import { child, listParts, withLabel } from "../src/office.js";
+import { hasBody, readParts, Reader, repeated, tableItems } from "../src/opendocument.js";
+import { columnName, emptyRows, quoteText } from "../src/sheet.js";
+
+const NAMES = new Set(["table:named-range", "table:named-expression"]);
+// The ones that are read at once. Some are only here to leave out what they have inside.
+const WHOLE = new Set([
+  "style:style",
+  "table:table-row",
+  "table:data-pilot-tables",
+  "table:dde-links",
+  "table:shapes",
+  "table:tracked-changes",
+  ...NAMES,
+]);
+
+export default {
+  id: "opendocument-sheet",
+  title: "OpenDocument sheet",
+  extensions: ["ods", "ots"],
+
+  matches: (file) => hasBody(file, "office:spreadsheet"),
+
+  *lines({ zip }) {
+    const hidden = new Set();
+    const names = [];
+    let sheet;
+    let first = true;
+    for (const { open, close, attributes, element } of readParts(zip, "content.xml", WHOLE)) {
+      if (open === "table:table") {
+        if (!first) yield "";
+        first = false;
+        sheet = new Sheet(attributes["table:name"] ?? "");
+        const note = hidden.has(attributes["table:style-name"]) ? " (hidden)" : "";
+        yield `== Sheet: ${sheet.name}${note}`;
+      } else if (open === "table:table-source" && sheet) yield "(a copy of a sheet of another file)";
+      else if (close === "table:table") {
+        yield* sheet?.comments ?? [];
+        sheet = undefined;
+      } else if (element?.name === "table:table-row" && sheet) yield* sheet.row(element);
+      else if (element?.name === "style:style") {
+        const properties = child(element, "style:table-properties");
+        if (properties?.attributes["table:display"] === "false") hidden.add(element.attributes["style:name"]);
+      } else if (NAMES.has(element?.name)) names.push(nameLine(element.attributes, sheet));
+    }
+    if (names.length > 0) {
+      yield "";
+      yield "== Names";
+      yield* names;
+    }
+    yield* listParts(zip);
+  },
+};
+
+function nameLine(attributes, sheet) {
+  const range = attributes["table:cell-range-address"];
+  const value = range === undefined ? showFormula(attributes["table:expression"] ?? "") : showReference(range);
+  return `${attributes["table:name"]}${sheet ? ` (${sheet.name})` : ""}: ${value}`;
+}
+
+class Sheet {
+  comments = [];
+  #row = 1;
+  #empty = 0;
+  #reader = new Reader({ children: [] });
+
+  constructor(name) {
+    this.name = name;
+  }
+
+  *row(element) {
+    const cells = [];
+    let column = 1;
+    for (const cell of tableItems(element, "table:table-cell", "table:covered-table-cell")) {
+      const comment = child(cell, "office:annotation");
+      if (comment) this.#addComment(comment, `${columnName(column)}${this.#row}`);
+      const shown = this.#showCell(cell);
+      const { times, note, count } = repeated(cell, "columns");
+      if (shown !== "") {
+        for (let index = 0; index < times; index++) cells.push(`${columnName(column + index)}: ${shown}${note}`);
+      }
+      column += count;
+    }
+    const { times, note, count } = repeated(element, "rows");
+    this.#row += count;
+    if (cells.length === 0) {
+      this.#empty += count;
+      return;
+    }
+    if (this.#empty > 0) yield emptyRows(this.#empty);
+    this.#empty = 0;
+    for (let index = 0; index < times; index++) yield cells.join(" | ") + note;
+  }
+
+  #addComment(comment, cell) {
+    const author = child(comment, "dc:creator")?.children.join("") ?? "";
+    // One line, like the comments of Excel.
+    const text = [...this.#reader.blocks(comment)].join("\n");
+    this.comments.push(...withLabel(`[comment ${cell}] ${author}: `, [text]));
+  }
+
+  #showCell(cell) {
+    const { attributes } = cell;
+    const value = this.#showValue(cell);
+    if (attributes["table:formula"] === undefined) return value;
+    let formula = showFormula(attributes["table:formula"]);
+    if (attributes["table:number-matrix-rows-spanned"]) formula = `{${formula}}`;
+    return value === "" ? formula : `${formula} -> ${value}`;
+  }
+
+  #showValue(cell) {
+    const { attributes, children } = cell;
+    const text = () => {
+      // Without its comment, and the images and shapes that go with it.
+      const own = children.filter(({ name }) => name && !name.startsWith("draw:") && name !== "office:annotation");
+      return [...this.#reader.blocks({ children: own })].join("\n");
+    };
+    const words = () => quoteText(attributes["office:string-value"] ?? text());
+    if (attributes["calcext:value-type"] === "error") return text();
+    switch (attributes["office:value-type"]) {
+      case "float":
+      case "percentage":
+      case "currency":
+        return showNumber(attributes["office:value"]) ?? words();
+      case "date":
+        return showDate(attributes["office:date-value"]) ?? words();
+      case "time":
+        return showTime(attributes["office:time-value"]) ?? words();
+      case "boolean":
+        return (attributes["office:boolean-value"] ?? text()).toUpperCase();
+      default:
+        return words();
+    }
+  }
+}
+
+function showNumber(value) {
+  if (value === undefined) return undefined;
+  const number = Number(value);
+  return value.trim() === "" || !Number.isFinite(number) ? value : String(number);
+}
+
+const withoutZeros = (seconds) => seconds.replace(",", ".").replace(/(\.\d*?)0*$/, (_, fraction) => (fraction === "." ? "" : fraction));
+
+const showDate = (value) =>
+  value?.replace(/T(\d\d:\d\d:)(\d\d[.,]?\d*)/, (_, start, seconds) => ` ${start}${withoutZeros(seconds)}`);
+
+function showTime(value) {
+  const parts = /^(-?)P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:[.,]\d*)?)S)?$/.exec(value ?? "");
+  if (!parts) return value;
+  const [, sign, days = 0, hours = 0, minutes = "", seconds = ""] = parts;
+  const [whole, fraction] = withoutZeros(seconds).split(".");
+  const time = [String(Number(days) * 24 + Number(hours)), minutes, whole].map((part) => part.padStart(2, "0")).join(":");
+  return sign + time + (fraction ? `.${fraction}` : "");
+}
+
+// Formulas have their references like [.A1:.B2] and [$Sheet.A1]. The brackets are not shown.
+function showFormula(formula) {
+  return formula
+    .replace(/^(of|oooc):/, "")
+    .replace(/"(?:[^"]|"")*"|\[((?:'(?:[^']|'')*'|[^\]'])*)\]/g, (whole, inside) =>
+      inside === undefined ? whole : showReference(inside),
+    );
+}
+
+const showReference = (text) => text.replace(/'(?:[^']|'')*'|(^|[: ])\./g, (whole, before) => before ?? whole);

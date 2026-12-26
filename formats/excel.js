@@ -1,4 +1,5 @@
 import { findMainPart, listParts, readOfficeXml, relationships } from "../src/office.js";
+import { columnName, emptyRows, quoteText } from "../src/sheet.js";
 
 const KINDS = {
   chartsheet: "chart",
@@ -133,7 +134,7 @@ function* sheetLines({ zip, strings, dateStyles, date1904 }, part) {
       cell = { row, column, type: attributes.t ?? "n", style: Number(attributes.s ?? 0) };
     } else if (close === "s:row" && cells.length > 0) {
       const empty = row - lastShown - 1;
-      if (empty > 0) yield `(${empty} empty ${empty === 1 ? "row" : "rows"})`;
+      if (empty > 0) yield emptyRows(empty);
       else if (empty < 0) yield `(row ${row})`;
       yield cells.join(" | ");
       lastShown = row;
@@ -171,12 +172,8 @@ function* sheetLines({ zip, strings, dateStyles, date1904 }, part) {
   }
 }
 
-// Text that could be taken for something else goes in quotes.
 function showText(raw) {
-  const text = raw.replace(/_x([\da-f]{4})_/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
-  if (text === "") return "";
-  const isPlain = /^[^\s="#{][^]*$/.test(text) && !/\s$/.test(text) && Number.isNaN(Number(text));
-  return isPlain && !/^(TRUE|FALSE|-?\d+[-:]\d.*)$/.test(text) ? text : `"${text}"`;
+  return quoteText(raw.replace(/_x([\da-f]{4})_/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16))));
 }
 
 const REFERENCE =
@@ -201,14 +198,6 @@ function columnNumber(name) {
   let number = 0;
   for (const letter of name.toUpperCase()) number = number * 26 + letter.charCodeAt(0) - 64;
   return number;
-}
-
-function columnName(number) {
-  let name = "";
-  for (let left = number; left > 0; left = Math.floor((left - 1) / 26)) {
-    name = String.fromCharCode(65 + ((left - 1) % 26)) + name;
-  }
-  return name;
 }
 
 const isTrue = (value) => value === "1" || value === "true";

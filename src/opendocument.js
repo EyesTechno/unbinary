@@ -1,12 +1,13 @@
 import { Unreadable } from "./limits.js";
 import { child, isZip, withLabel } from "./office.js";
-import { readXml, readXmlTree } from "./xml.js";
+import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
 const names = ["office", "text", "table", "style"];
 const PREFIXES = {
   ...Object.fromEntries(names.map((name) => [`urn:oasis:names:tc:opendocument:xmlns:${name}:1.0`, name])),
   "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0": "draw",
   "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0": "svg",
+  "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0": "calcext",
   "http://www.w3.org/1999/xlink": "xlink",
   "http://purl.org/dc/elements/1.1/": "dc",
 };
@@ -38,6 +39,7 @@ const PARAGRAPHS = new Set(["text:p", "text:h"]);
 const EMBEDDED = new Set(["draw:image", "draw:object", "draw:object-ole", "draw:plugin"]);
 
 export const readTree = (zip, part) => readXmlTree(zip.read(part), PREFIXES);
+export const readParts = (zip, part, whole) => readXmlParts(zip.read(part), PREFIXES, whole);
 
 // If the document is of this kind, such as "office:text".
 export function hasBody(file, kind) {
@@ -57,8 +59,8 @@ export function hasBody(file, kind) {
 
 // How many times a row or cell is there, and what to add to it if they are too many to show.
 export function repeated({ attributes }, what) {
-  const count = Math.floor(Number(attributes[`table:number-${what}-repeated`] ?? 1)) || 1;
-  return count > MOST_REPEATED ? { times: 1, note: ` (${count} times)` } : { times: Math.max(1, count), note: "" };
+  const count = Math.max(1, Math.floor(Number(attributes[`table:number-${what}-repeated`])) || 1);
+  return count > MOST_REPEATED ? { count, times: 1, note: ` (${count} times)` } : { count, times: count, note: "" };
 }
 
 // The headers and footers of each kind of page.
