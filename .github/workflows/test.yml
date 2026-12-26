@@ -16,12 +16,11 @@ jobs:
         include:
           - { os: ubuntu-latest, node: 22.13.0 }
           - { os: ubuntu-latest, node: 24 }
-          - { os: macos-latest, node: 22 }
           - { os: windows-latest, node: 22 }
           - { os: windows-latest, node: 24 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    steps:
+    steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -29,3 +28,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+
+  # These runners can take 10 minutes to start, so pull requests do not wait for them.
+  macos:
+    if: github.event_name == 'push'
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, node: 22 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps: *steps
