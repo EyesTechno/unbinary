@@ -192,8 +192,9 @@ export class Reader {
     }
     if (Object.hasOwn(Reader.#settings, word)) Reader.#settings[word](this, value, state, data);
     else if (state.image) state.image.type = imageType(word) ?? state.image.type;
-    else if (state.skipped || state.key) return;
+    else if (state.skipped) return;
     else if (Object.hasOwn(CHARACTERS, word)) this.#add(CHARACTERS[word], state);
+    else if (state.key) return;
     else if (Object.hasOwn(Reader.#words, word)) Reader.#words[word](this, value, state);
   }
 
@@ -294,10 +295,8 @@ export class Reader {
   #startPlace(word, state, isOptional) {
     if (word === "pict" && !state.skipped) this.#startImage(state);
     else if (SKIPPED.has(word) || /^m\w+Pr$/.test(word)) state.skipped = true;
-    else if (word === "listtext" || word === "pntext") {
-      state.text.isItem = true;
-      state.skipped = true;
-    } else if (Object.hasOwn(NOTES, word)) this.#startNote(NOTES[word], state);
+    else if (word === "listtext" || word === "pntext") this.#startLabel(state);
+    else if (Object.hasOwn(NOTES, word)) this.#startNote(NOTES[word], state);
     else if (BOXES.has(word)) {
       const { text } = state;
       state.text = new Text();
@@ -311,6 +310,17 @@ export class Reader {
     else if (isOptional && !KEPT.has(word)) state.skipped = true;
     else return false;
     return true;
+  }
+
+  // The number or the bullet of a list. LibreOffice writes an empty one before each heading, which is not in a list.
+  #startLabel(state) {
+    const { text } = state;
+    const label = { text: "" };
+    state.key = "label";
+    state.label = label;
+    state.onEnd = () => {
+      text.isItem = label.text.trim() !== "";
+    };
   }
 
   #startNote(kind, state) {
@@ -397,6 +407,7 @@ export class Reader {
   #add(text, state) {
     if (state.skipped || text === "\0") return;
     if (state.key === "instruction") state.field.instruction += text;
+    else if (state.key === "label") state.label.text += text;
     else if (state.key) this.properties[state.key] += text;
     else if (text === "\n") {
       const { isItem } = state.text;

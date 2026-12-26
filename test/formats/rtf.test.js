@@ -39,6 +39,11 @@ test("shows lists, tables and links", async (t) => {
   ]);
 });
 
+test("a paragraph with an empty label, such as the headings of LibreOffice, is not in a list", async (t) => {
+  const body = `{\\listtext\\pard\\plain \\tab}\\ls1 Terms\\par{\\listtext\\bullet\\tab}One\\par{\\pntext\\'b7\\tab}Two`;
+  assert.deepEqual(await linesOf(t, body), ["Terms", "- One", "- Two"]);
+});
+
 test("shows notes, comments, changes, text boxes and headers", async (t) => {
   const body = `{\\header Page\\par}{\\headerf Page\\par}{\\footerl End}Text{\\footnote  One\\par Two}
     {\\*\\atnid AB}{\\*\\atnauthor Ann}\\chatn{\\*\\annotation {\\*\\atnref 1}Why?} {\\deleted old}{\\deleted er}{\\revised new}
@@ -60,12 +65,12 @@ test("shows a checksum for each image, and the properties that do not change on 
   const image =
     "{\\pict{\\*\\blipuid 00ff}\\pngblip\\picw1 6162\r\n63}{\\*\\shppict{\\pict\\jpegblip\\bin3 }{\\}}{\\nonshppict{\\pict 00}}";
   const info =
-    "{\\info{\\title A \\'f1}{\\author Ann}{\\operator Bob}{\\nofpages3}{\\upr{\\keywords ?}{\\*\\ud{\\keywords \\u8364?}}}{\\*\\company Acme}}";
+    "{\\info{\\title A \\endash  \\'f1}{\\author Ann}{\\operator Bob}{\\nofpages3}{\\upr{\\keywords ?}{\\*\\ud{\\keywords \\u8364?}}}{\\*\\company Acme}}";
   assert.deepEqual(await linesOf(t, `${info}x${image}`), [
     "x[png 3 bytes ba7816bf8f01cfea][jpeg 3 bytes e8d0fb299adf30c6]",
     "",
     "== Properties",
-    "Title: A ñ",
+    "Title: A – ñ",
     "Author: Ann",
     "Company: Acme",
     "Keywords: €",
