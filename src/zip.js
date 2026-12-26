@@ -53,13 +53,19 @@ export class Zip {
 
     let count = bytes.readUInt16LE(end + 10);
     let offset = bytes.readUInt32LE(end + 16);
+    // With something before the ZIP, such as another ZIP, every position moves.
+    let moved = Math.max(0, end - bytes.readUInt32LE(end + 12) - offset);
     if (end >= 20 && bytes.readUInt32LE(end - 20) === LOCATOR_64) {
       const end64 = Number(bytes.readBigUInt64LE(end - 12));
       if (bytes.readUInt32LE(end64) !== END_64) throw new Unreadable("the ZIP directory is damaged");
       count = Number(bytes.readBigUInt64LE(end64 + 32));
       offset = Number(bytes.readBigUInt64LE(end64 + 48));
+      moved = 0;
     }
     if (count > LIMITS.zipEntries) throw new Unreadable(`it has more than ${LIMITS.zipEntries} parts`);
+
+    if (count > 0 && bytes.readUInt32LE(offset + moved) !== ENTRY) moved = 0;
+    offset += moved;
 
     for (let index = 0; index < count; index++) {
       if (bytes.readUInt32LE(offset) !== ENTRY) throw new Unreadable("the ZIP directory is damaged");
@@ -75,6 +81,7 @@ export class Zip {
         start: bytes.readUInt32LE(offset + 42),
       };
       readZip64Sizes(entry, bytes.subarray(nameEnd, extraEnd));
+      entry.start += moved;
       this.#entries.set(entry.name, entry);
       this.#lenient.set(key(entry.name), entry);
       offset = extraEnd + bytes.readUInt16LE(offset + 32);
