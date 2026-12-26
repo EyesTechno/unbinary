@@ -15,7 +15,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - One line for each paragraph, with `#` for headings and `-` for lists.
 - One line for each table row, with `<br>` between the paragraphs of a cell.
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`.
-- Equations in one line, such as `(a+b)/2`, `x^2` and `√(x)`.
+- Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
 - Links, and the names of images, charts, SmartArt and embedded files.
 - The titles, labels and values of charts, and the text of SmartArt as a list, under their name:
 
