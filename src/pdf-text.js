@@ -46,6 +46,7 @@ export class PageReader {
   #repeated = new Map();
   #text;
   #end;
+  #endsInSpace;
   #images;
 
   constructor(pdf) {
@@ -56,6 +57,7 @@ export class PageReader {
   read({ page, resources }) {
     this.#text = "";
     this.#end = undefined;
+    this.#endsInSpace = false;
     this.#images = new Set();
     let isDamaged = false;
     const contents = this.#pdf.find(page, "Contents");
@@ -106,15 +108,24 @@ export class PageReader {
     };
     const show = (value) => {
       if (!(value instanceof Text) || !state.font) return;
-      const { font, size, char, word, scale, rise } = state;
+      const { font, size, char, word, scale, rise, matrix } = state;
+      const at = combine(place, matrix);
+      const shape = shapeOf(combine([size * scale, 0, 0, size, 0, rise], at), font.isVertical);
+      // Only the place changes from one letter to the next.
+      const [right, up] = font.isVertical ? [at[2], at[3]] : [at[0] * scale, at[1] * scale];
+      let { x, y } = shape;
+      let total = 0;
       for (const { text, width, isSpace } of font.codes(value.bytes)) {
-        const where = combine([size * scale, 0, 0, size, 0, rise], combine(place, state.matrix));
         // Some parts say which text they are, in place of the one of their letters.
-        const mark = marks.find(({ actual }) => actual !== undefined);
-        this.#add(mark ? mark.actual : text, where, width, font.isVertical);
+        const mark = marks.length > 0 ? marks.find(({ actual }) => actual !== undefined) : undefined;
+        this.#add(mark ? mark.actual : text, x, y, shape, width);
         if (mark) mark.actual = "";
-        advance(font.isVertical ? -size - char : width * size + char + (isSpace ? word : 0));
+        const length = font.isVertical ? -size - char : width * size + char + (isSpace ? word : 0);
+        x += length * right;
+        y += length * up;
+        total += length;
       }
+      advance(total);
     };
     const setFont = (dict, size) => {
       state.font = this.#fontOf(dict);
@@ -204,31 +215,48 @@ export class PageReader {
   }
 
   // Letters go in the order of the file. Where they are says if there is a space or a new line before them.
-  #add(text, where, width, isVertical) {
-    const across = Math.hypot(where[0], where[1]) || 1;
-    const size = Math.hypot(where[2], where[3]) || 1;
-    const [x, y] = [where[0] / across, where[1] / across];
+  #add(text, x, y, shape, width) {
     if (this.#text.length > LIMITS.outputLength) throw tooMuchText();
+    const { direction, size, isVertical } = shape;
     const last = this.#end;
+    let before = "";
     if (last && text) {
-      const [right, up] = [where[4] - last.x, where[5] - last.y];
-      const along = last.direction[0] * right + last.direction[1] * up;
-      const away = Math.abs(last.direction[0] * up - last.direction[1] * right);
-      const half = Math.min(last.size, size) / 2;
-      const isTurned = x * last.direction[0] + y * last.direction[1] < 0.95;
-      if (isVertical ? Math.abs(right) > half : isTurned || away > half || along < -half) this.#text += "\n";
-      else if (!isVertical && along > half * 0.3 && !/\s$/.test(this.#text) && !/^\s/.test(text)) this.#text += " ";
+      const [right, up] = [x - last.x, y - last.y];
+      const [across, down] = last.shape.direction;
+      const along = across * right + down * up;
+      const away = Math.abs(across * up - down * right);
+      const half = Math.min(last.shape.size, size) / 2;
+      const isTurned = direction[0] * across + direction[1] * down < 0.95;
+      if (isVertical ? Math.abs(right) > half : isTurned || away > half || along < -half) before = "\n";
+      else if (!isVertical && along > half * SPACE && !this.#endsInSpace && !/^\s/.test(text)) before = " ";
     }
-    // Codes that are not letters are what some programs write for the ones that they do not know.
-    this.#text += text
-      .replaceAll("\0", "")
-      .replace(/[\t\n\r]/g, " ")
-      .replace(/[\x01-\x1f\x7f-\x9f\ufffe\uffff]/g, UNKNOWN)
-      // Some fonts have one shape for "fi", but it is two letters.
-      .replace(/[\ufb00-\ufb06]/g, (letters) => letters.normalize("NFKC"));
-    this.#end = { x: where[4] + where[0] * width, y: where[5] + where[1] * width, size, direction: [x, y] };
+    const added = before + (SPECIAL.test(text) ? readable(text) : text);
+    this.#text += added;
+    // Looking for it in all the text of the page would take longer with each letter.
+    if (added) this.#endsInSpace = /\s$/.test(added);
+    this.#end = { x: x + shape.right * width, y: y + shape.up * width, shape };
   }
 }
+
+// A gap of this many halves of the size of the letters is a space. It is just over 0.3, which some programs write between letters:
+// then the errors of the sums would decide, and they change with the place in the page.
+const SPACE = 0.300001;
+
+// Where a letter is, how large, and in which direction it goes.
+function shapeOf([right, up, back, high, x, y], isVertical) {
+  const length = Math.hypot(right, up) || 1;
+  return { x, y, right, up, direction: [right / length, up / length], size: Math.hypot(back, high) || 1, isVertical };
+}
+
+const SPECIAL = /[\0-\x1f\x7f-\x9f\ufb00-\ufb06\ufffe\uffff]/;
+// Codes that are not letters are what some programs write for the ones that they do not know.
+const readable = (text) =>
+  text
+    .replaceAll("\0", "")
+    .replace(/[\t\n\r]/g, " ")
+    .replace(/[\x01-\x1f\x7f-\x9f\ufffe\uffff]/g, UNKNOWN)
+    // Some fonts have one shape for "fi", but it is two letters.
+    .replace(/[\ufb00-\ufb06]/g, (letters) => letters.normalize("NFKC"));
 
 // How many numbers these instructions need. Damaged ones can have others.
 const SIZES = { cm: 6, Tm: 6, Td: 2, TD: 2, Tf: 1, Tc: 1, Tw: 1, Tz: 1, TL: 1, Ts: 1 };
