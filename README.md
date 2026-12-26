@@ -3,7 +3,7 @@
 Readable `git diff` for Office files, PDFs, databases and other files that git calls binary. [All the formats](docs/formats).
 
 ```bash
-npx github:EyesTechno/unbinary#v0.2.1 setup
+npx github:EyesTechno/unbinary#v0.3.0 setup
 ```
 
 Before:
@@ -34,11 +34,13 @@ It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, ma
 
 [docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program. If something is not in version 0.1.0, it says from which one.
 
+Word, PowerPoint and OpenDocument text and slides also have the formats, such as a word made bold or another margin, in their own section after the text.
+
 Every file ends with its size and checksum, and Office files also list their parts. A change that the text does not show, such as a new image, is still visible there. There is never an empty diff for a file that changed.
 
 ## Commands
 
-All of them go after `npx github:EyesTechno/unbinary#v0.2.1`.
+All of them go after `npx github:EyesTechno/unbinary#v0.3.0`.
 
 | Command | What it does |
 | --- | --- |
@@ -86,7 +88,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - uses: EyesTechno/unbinary@v0.2.1
+      - uses: EyesTechno/unbinary@v0.3.0
 ```
 
 The summary has up to 100 kB for each file and 900 kB in total. To compare with another commit, set `base`, and `fetch-depth: 0` in the checkout.
@@ -106,7 +108,7 @@ Any MCP client can read and compare these files with it. It has three tools, whi
   "mcpServers": {
     "unbinary": {
       "command": "npx",
-      "args": ["-y", "github:EyesTechno/unbinary", "mcp", "/path/to/folder"]
+      "args": ["-y", "github:EyesTechno/unbinary#v0.3.0", "mcp", "/path/to/folder"]
     }
   }
 }
