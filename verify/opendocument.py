@@ -74,6 +74,16 @@ class Text:
     def blocks(self, node, level=0):
         return [line for item in elements(node) for line in self.block(item, level)]
 
+    @staticmethod
+    def deleted(node):
+        """Between two paragraphs, the mark of the first one is deleted too."""
+        items, lines = [item for item in elements(node) if name(item) != "office:change-info"], []
+        for item in items:
+            lines += Text().block(item)
+            if name(item) in ("text:p", "text:h") and item is not items[-1]:
+                lines[-1] += "¶"
+        return lines
+
     def block(self, item, level=0):
         kind = name(item)
         if kind in ("text:p", "text:h"):
@@ -155,7 +165,7 @@ class Text:
             elif kind == "text:change-end":
                 self.open.discard(change)
             elif kind == "text:change":
-                lines = Text().blocks(self.changes[change]) if change in self.changes else []
+                lines = self.deleted(self.changes[change]) if change in self.changes else []
                 text = "\n".join(f"[-{line}-]" if line else "" for line in lines)
                 yield f"\ue004{text}\ue005" if text else ""
             elif kind == "text:note":

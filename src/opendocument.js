@@ -287,9 +287,19 @@ export class Reader {
     this.#deleted.delete(id);
     const inserted = this.#inserted;
     this.#inserted = new Set();
-    const lines = this.#inside(() => [...this.blocks(change)]);
+    const lines = this.#inside(() => this.#deletedLines(change));
     this.#inserted = inserted;
     return lines.map((line) => (line ? `[-${line}-]` : "")).join("\n");
+  }
+
+  // Between two paragraphs, the mark of the first one is deleted too. With nothing else, they are empty.
+  #deletedLines({ children }) {
+    const items = children.filter(({ name }) => name && name !== "office:change-info");
+    return items.flatMap((item, index) => {
+      const lines = [...this.blocks({ children: [item] })];
+      if (PARAGRAPHS.has(item.name) && index < items.length - 1) lines[lines.length - 1] += "¶";
+      return lines;
+    });
   }
 
   #text(raw) {

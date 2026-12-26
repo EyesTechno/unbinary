@@ -14,7 +14,7 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 
 - One line for each paragraph, with `#` for headings and `-` for lists.
 - One line for each table row, with `<br>` between the paragraphs of a cell.
-- Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`.
+- Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`.
 - Footnotes, endnotes and comments in the place where they are, without their number, so a new one does not change the rest.
 - Links to other places, and the names of images and embedded files.
 - Headers and footers of each kind of page, in their own section.

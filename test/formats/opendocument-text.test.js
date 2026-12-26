@@ -53,12 +53,21 @@ test("marks tracked changes, also over several paragraphs", async (t) => {
       ${region("in", `<text:insertion>${info}</text:insertion>`)}
       ${region("out", `<text:deletion>${info}${p("30")}</text:deletion>`)}
       ${region("two", `<text:deletion>${info}${p("x")}${p('y<text:change text:change-id="two"/>')}</text:deletion>`)}
+      ${region("mark", `<text:deletion>${info}${p("")}${p("")}</text:deletion>`)}
       ${region("bold", `<text:format-change>${info}</text:format-change>`)}
     </text:tracked-changes>
     ${p('in <text:change text:change-id="out"/><text:change-start text:change-id="in"/>14')}
     ${p('or<text:change-end text:change-id="in"/> <text:change-start text:change-id="bold"/>days<text:change-end text:change-id="bold"/>')}
-    ${p('a<text:change text:change-id="two"/>b<text:change text:change-id="none"/>')}`;
-  assert.deepEqual(await contentOf(t, makeText(body)), ["in [-30-]{+14+}", "{+or+} days", "a[-x-]", "[-y-]b"]);
+    ${p('a<text:change text:change-id="two"/>b<text:change text:change-id="none"/>')}
+    ${p('c<text:change text:change-id="mark"/>d')}`;
+  assert.deepEqual(await contentOf(t, makeText(body)), [
+    "in [-30-]{+14+}",
+    "{+or+} days",
+    "a[-x¶-]",
+    "[-y-]b",
+    "c[-¶-]",
+    "d",
+  ]);
 });
 
 test("shows links, notes, comments, images and text boxes", async (t) => {

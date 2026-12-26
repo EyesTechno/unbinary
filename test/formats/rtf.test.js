@@ -56,6 +56,11 @@ test("shows notes, comments, changes, text boxes and headers", async (t) => {
   ]);
 });
 
+test("shows a deleted paragraph mark, which joins two paragraphs", async (t) => {
+  const body = "One{\\deleted\\par}two\\par{\\deleted Old.\\par}Last";
+  assert.deepEqual(await linesOf(t, body), ["One[-¶-]", "two", "[-Old.¶-]", "Last"]);
+});
+
 test("shows a checksum for each image, and the properties that do not change on every save", async (t) => {
   const image =
     "{\\pict{\\*\\blipuid 00ff}\\pngblip\\picw1 6162\r\n63}{\\*\\shppict{\\pict\\jpegblip\\bin3 }{\\}}{\\nonshppict{\\pict 00}}";

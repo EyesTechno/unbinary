@@ -262,7 +262,9 @@ export class Reader {
     row: (reader, value, state) => state.text.endRow(),
   };
 
-  #endLine({ text }) {
+  #endLine({ text, change }) {
+    // Without its mark, a paragraph joins the next one, even if all its words stay.
+    if (change === "-") text.line += mark("¶", change);
     text.endLine(this.#inTable && text === this.body);
   }
 

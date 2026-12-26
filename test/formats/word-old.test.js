@@ -231,6 +231,16 @@ test("shows tracked changes, links, pictures and symbols", async (t) => {
   ]);
 });
 
+test("shows a deleted paragraph mark, which joins two paragraphs", async (t) => {
+  const main = [
+    paragraph(["One", run("\r", DELETED)], { end: "" }),
+    paragraph("two"),
+    paragraph([run("Old.\r", DELETED)], { end: "" }),
+    paragraph("Last"),
+  ];
+  assert.deepEqual(await contentOf(t, makeDocument({ main })), ["One[-¶-]", "two", "[-Old.¶-]", "Last"]);
+});
+
 test("shows notes, comments, headers and text boxes", async (t) => {
   const mark = (code) => run(code, SPECIAL);
   const comment = Buffer.alloc(30);
