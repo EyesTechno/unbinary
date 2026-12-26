@@ -31,6 +31,7 @@ For `.pdf` files. From version 0.2.0.
 - Text in scanned pages and other images. These only have the checksum of the image.
 - Letters that the file does not explain. Some fonts have only shapes, and nothing says which letter each one is. They show as `�`, with a line that counts them. unbinary does not guess.
 - That some text is hidden: it shows the text in hidden layers, outside the page and behind images like the rest. The text in masks and patterns does not show.
+- Links to a place in the same file, and highlights without a comment.
 - Fonts, colors, drawings and the images inside stamps, and what scripts do.
 - The value of password fields. It says only that there is one.
 - The properties that change on every save: dates, and the program that made the file.
