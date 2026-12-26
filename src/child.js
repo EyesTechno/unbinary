@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
+import { Worker } from "node:worker_threads";
 import { File } from "./file.js";
 import { loadFormats } from "./formats.js";
 import { LIMITS, Unreadable } from "./limits.js";
@@ -7,6 +8,9 @@ import { escapeUnsafe, toText } from "./text.js";
 // The program that convert.js starts for each file. Prints the text, or the reason if there is none.
 const { path, folder, limits } = JSON.parse(process.argv[2]);
 Object.assign(LIMITS, limits);
+// Half more, because a large file can need the most of its own objects and also have a lot of bytes.
+const bytes = LIMITS.memoryMegabytes * 1.5 * 1024 * 1024;
+new Worker(new URL("memory-guard.js", import.meta.url), { workerData: { bytes } }).unref();
 
 try {
   if (statSync(path).size > LIMITS.fileBytes) throw new Unreadable("it is too large");
