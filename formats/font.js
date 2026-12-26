@@ -1,5 +1,6 @@
 import { brotliDecompressSync, inflateSync } from "node:zlib";
 import { sha256 } from "../src/checksum.js";
+import { damaged, eachCharacter, readTables, slice } from "../src/font-tables.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 
 const KINDS = ["\0\x01\0\0", "OTTO", "true", "ttcf", "wOFF", "wOF2"];
@@ -15,9 +16,6 @@ const NAMES = [
   "Designer", "Description", "Vendor URL", "Designer URL", "License", "License URL", undefined, "Typographic family",
   "Typographic style", "Compatible name", "Sample text",
 ];
-// Which list of characters to use if there are several, by platform and encoding. The first ones have the most.
-const CHARACTER_LISTS = ["3/10", "0/6", "0/4", "3/1", "0/3", "0/2", "0/1", "0/0", "3/0"];
-
 export default {
   id: "font",
   title: "Font",
@@ -47,11 +45,6 @@ export default {
 
 const checksum = (content) => `${content.length} bytes ${sha256(content).slice(0, 16)}`;
 
-function slice(bytes, offset, length) {
-  if (offset + length > bytes.length) throw damaged();
-  return bytes.subarray(offset, offset + length);
-}
-
 // Yields the tables of each font as a map from its tag to { content, packed }.
 function* readFonts(bytes) {
   const kind = bytes.toString("latin1", 0, 4);
@@ -62,16 +55,6 @@ function* readFonts(bytes) {
     if (count > LIMITS.zipEntries) throw damaged();
     for (let index = 0; index < count; index++) yield readTables(bytes, bytes.readUInt32BE(12 + index * 4));
   } else yield readTables(bytes, 0);
-}
-
-function readTables(bytes, start) {
-  const tables = new Map();
-  const count = bytes.readUInt16BE(start + 4);
-  for (let at = start + 12; at < start + 12 + count * 16; at += 16) {
-    const content = slice(bytes, bytes.readUInt32BE(at + 8), bytes.readUInt32BE(at + 12));
-    tables.set(bytes.toString("latin1", at, at + 4), { content });
-  }
-  return tables;
 }
 
 function readWoff(bytes) {
@@ -201,66 +184,11 @@ function* characterLines(ranges) {
 
 // The characters that have a glyph, as a list of [first, last].
 function readCharacters(bytes) {
-  const lists = new Map();
-  const count = bytes.readUInt16BE(2);
-  for (let at = 4; at < 4 + count * 8; at += 8) {
-    lists.set(`${bytes.readUInt16BE(at)}/${bytes.readUInt16BE(at + 2)}`, bytes.readUInt32BE(at + 4));
-  }
-  const best = CHARACTER_LISTS.find((name) => lists.has(name));
-  if (!best) return [];
   const ranges = [];
-  const add = (first, last) => {
+  eachCharacter(bytes, (first, last) => {
     if (last > 0x10ffff) throw damaged();
     if (ranges.at(-1)?.[1] === first - 1) ranges.at(-1)[1] = last;
     else ranges.push([first, last]);
-  };
-  readList(bytes.subarray(lists.get(best)), add);
+  });
   return ranges;
 }
-
-function readList(list, add) {
-  const format = list.readUInt16BE(0);
-  if (format === 0) {
-    for (let code = 0; code < 256; code++) if (list.readUInt8(6 + code) !== 0) add(code, code);
-  } else if (format === 4) readSegments(list, add);
-  else if (format === 6) {
-    const [first, count] = [list.readUInt16BE(6), list.readUInt16BE(8)];
-    for (let index = 0; index < count; index++) {
-      if (list.readUInt16BE(10 + index * 2) !== 0) add(first + index, first + index);
-    }
-  } else if (format === 12 || format === 13) {
-    const count = list.readUInt32BE(12);
-    let previous = -1;
-    for (let at = 16; at < 16 + count * 12; at += 12) {
-      const [first, last, glyph] = [list.readUInt32BE(at), list.readUInt32BE(at + 4), list.readUInt32BE(at + 8)];
-      if (first <= previous || last < first) throw damaged();
-      previous = last;
-      // The first glyph is the box for characters that are missing.
-      if (glyph !== 0) add(first, last);
-      else if (format === 12 && last > first) add(first + 1, last);
-    }
-  } else throw new Unreadable(`its list of characters is of type ${format}, which is not supported`);
-}
-
-function readSegments(list, add) {
-  const size = list.readUInt16BE(6);
-  let previous = -1;
-  for (let at = 14; at < 14 + size; at += 2) {
-    const last = list.readUInt16BE(at);
-    const first = list.readUInt16BE(at + size + 2);
-    const change = list.readUInt16BE(at + size * 2 + 2);
-    const place = at + size * 3 + 2;
-    const offset = list.readUInt16BE(place);
-    if (first > last) continue;
-    if (first <= previous) throw damaged();
-    previous = last;
-    for (let code = first; code <= last && code < 0xffff; code++) {
-      const from = place + offset + (code - first) * 2;
-      let glyph = offset === 0 || offset === 0xffff ? code : from + 2 <= list.length ? list.readUInt16BE(from) : 0;
-      if (offset === 0 || glyph !== 0) glyph = (glyph + change) & 0xffff;
-      if (glyph !== 0) add(code, code);
-    }
-  }
-}
-
-const damaged = () => new Unreadable("the font is damaged");

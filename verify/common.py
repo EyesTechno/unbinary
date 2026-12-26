@@ -49,7 +49,7 @@ def too_slow(*_):
     raise TimeoutError(f"the reference took more than {SECONDS} seconds")
 
 
-def compare(reference, path):
+def compare(reference, tidy, path):
     run = subprocess.run(["node", PROGRAM, "show", path], capture_output=True)
     ours = run.stdout.decode()
     # Some files are made to take forever.
@@ -67,6 +67,8 @@ def compare(reference, path):
     if run.returncode:
         return "only the reference could read it", ours.strip()[:150]
     got = ours.split("\n")
+    if tidy:
+        got, expected = tidy(got), tidy(expected)
     if got == expected:
         return "equal", ""
     pairs = zip(got + [None] * len(expected), expected + [None] * len(got))
@@ -74,12 +76,15 @@ def compare(reference, path):
     return "different", f"line {index + 1}\n    unbinary:  {mine!r:.300}\n    reference: {theirs!r:.300}"
 
 
-def main(reference):
-    """Takes the paths from the arguments, or one per line from the standard input."""
+def main(reference, tidy=None):
+    """Takes the paths from the arguments, or one per line from the standard input.
+
+    With tidy, the lines of both go through it before they are compared.
+    """
     paths = sys.argv[1:] or sys.stdin.read().splitlines()
     totals = Counter()
     with ProcessPoolExecutor() as pool:
-        for path, (kind, detail) in zip(paths, pool.map(partial(compare, reference), paths)):
+        for path, (kind, detail) in zip(paths, pool.map(partial(compare, reference, tidy), paths)):
             totals[kind] += 1
             if kind != "equal":
                 print(f"{kind}: {path}\n  {detail}")
