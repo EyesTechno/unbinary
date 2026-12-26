@@ -1,0 +1,305 @@
+import { section, withLabel } from "../src/office.js";
+import { isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
+import { changesIn, FORMAT, WordFile } from "../src/word-binary.js";
+
+const HEADERS = ["header of even pages", "header", "footer of even pages", "footer", "header of the first page", "footer of the first page"];
+const [CELL, LINE, PAGE, COLUMN] = ["\x07", "\x0b", "\x0c", "\x0e"];
+const [FIELD, RESULT, FIELD_END] = ["\x13", "\x14", "\x15"];
+
+export default {
+  id: "word-old",
+  title: "Word 97 to 2003",
+  extensions: ["doc", "dot"],
+
+  matches: (file) => isOle(file) && new Ole(file.bytes).has("WordDocument"),
+
+  *lines({ bytes }) {
+    const ole = new Ole(bytes);
+    const document = new Document(new WordFile(ole));
+    yield* document.story("main");
+    yield* section("Footnotes", [...document.notes("footnotes", "footnote")]);
+    yield* section("Endnotes", [...document.notes("endnotes", "endnote")]);
+    yield* section("Comments", [...document.comments()]);
+    yield* section("Headers and footers", [...document.headers()]);
+    yield* section("Text boxes", [...document.boxes()]);
+    yield* olePropertyLines(ole);
+    yield* listStreams(ole);
+  },
+};
+
+class Document {
+  #file;
+  #styles;
+  #fonts;
+  // The marks of notes and comments in the text, by their place.
+  #marks = new Map();
+  #sectionEnds;
+
+  constructor(file) {
+    this.#file = file;
+    this.#styles = readStyles(file.table("styles"));
+    this.#fonts = readFonts(file.table("fonts"));
+    for (const [table, label, size] of [["footnoteMarks", "footnote", 2], ["endnoteMarks", "endnote", 2], ["commentMarks", "comment", 30]]) {
+      file.places(table, size).forEach(({ from }, index) => this.#marks.set(from, `[${label} ${index + 1}]`));
+    }
+    this.#sectionEnds = new Set(file.places("sections", 12).map(({ to }) => to - 1));
+  }
+
+  *story(name) {
+    const { from, to } = this.#file.stories[name];
+    yield* this.#blocks(from, to);
+  }
+
+  *notes(name, label) {
+    for (const [index, lines] of this.#parts(name)) yield* withLabel(`[${label} ${index + 1}] `, lines);
+  }
+
+  *comments() {
+    const authors = readTexts(this.#file.table("authors"));
+    const marks = this.#file.places("commentMarks", 30);
+    for (const [index, lines] of this.#parts("comments")) {
+      const author = authors[marks[index]?.data.readUInt16LE(20)] ?? "";
+      yield* withLabel(`[comment ${index + 1}] ${author}: `, lines);
+    }
+  }
+
+  *headers() {
+    // The first six are the lines between the text and the notes.
+    for (const [index, lines] of this.#parts("headers")) {
+      if (index >= 6 && lines.some((line) => line.trim())) yield* withLabel(`[${HEADERS[index % 6]}] `, lines);
+    }
+  }
+
+  *boxes() {
+    for (const [, lines] of [...this.#parts("boxes", 22), ...this.#parts("headerBoxes", 22)]) {
+      if (lines.some((line) => line.trim())) yield* withLabel("[text box] ", lines);
+    }
+  }
+
+  // The lines of each part of a story, such as each footnote. After the last one there is only an empty paragraph.
+  *#parts(name, size = 0) {
+    const { from, to } = this.#file.stories[name];
+    if (from === to) return;
+    for (const [index, place] of this.#file.places(name, size).slice(0, -1).entries()) {
+      const start = from + place.from;
+      const end = Math.min(to, from + place.to);
+      if (start >= end) continue;
+      const lines = [...this.#blocks(start, end)];
+      // Each one ends with an empty paragraph.
+      if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+      yield [index, lines];
+    }
+  }
+
+  // Paragraphs, and tables as one line for each row.
+  *#blocks(from, to) {
+    // For each table inside another, the cells of its row that are complete, and the lines of the last one.
+    const open = [];
+    const close = () => {
+      const { cells, lines } = open.pop();
+      if (lines.length > 0) cells.push(lines.join("<br>"));
+      const row = `| ${cells.join(" | ")} |`;
+      if (open.length === 0) return [row];
+      open.at(-1).lines.push(row);
+      return [];
+    };
+    for (const { text, end, style, format } of this.#paragraphs(from, to)) {
+      const depth = depthOf(format);
+      while (open.length > depth) yield* close();
+      const lines = (this.#prefix(style, format) + text).split("\n");
+      if (depth === 0) {
+        yield* lines;
+        continue;
+      }
+      while (open.length < depth) open.push({ cells: [], lines: [] });
+      if (isOn(format, FORMAT.rowEnd) || isOn(format, FORMAT.innerRowEnd)) {
+        yield* close();
+        continue;
+      }
+      const { cells, lines: own } = open.at(-1);
+      own.push(...lines);
+      if (end === CELL || isOn(format, FORMAT.innerCell)) cells.push(own.splice(0).join("<br>"));
+    }
+    while (open.length > 0) yield* close();
+  }
+
+  *#paragraphs(from, to) {
+    let text = "";
+    let last;
+    const fields = new Fields(this.#file, from, to);
+    const tracked = new Tracked();
+    for (const { text: letters, at: start, format, paragraphAt } of this.#file.runs(from, to)) {
+      const isSpecial = isOn(format, FORMAT.isSpecial);
+      const change = isOn(format, FORMAT.deleted) ? "deleted" : isOn(format, FORMAT.inserted) ? "inserted" : undefined;
+      const add = (part) => {
+        if (part) text += tracked.next(change) + part;
+      };
+      for (let index = 0; index < letters.length; index++) {
+        const at = start + index;
+        const letter = letters[index];
+        const sign = fields.at(at);
+        if (sign !== undefined || fields.isHidden(at)) {
+          add(sign);
+          continue;
+        }
+        if (letter === "\r" || letter === CELL || (letter === PAGE && this.#sectionEnds.has(at))) {
+          yield { text: text + tracked.next(), end: letter, ...paragraphAt(index) };
+          text = "";
+          last = undefined;
+          continue;
+        }
+        last = () => paragraphAt(index);
+        add(this.#marks.get(at));
+        if (letter === LINE || letter === PAGE || letter === COLUMN) add("\n");
+        else if (letter === "\x1e") add("\u2011");
+        // This one only shows where a word can be cut.
+        else if (letter === "\x1f") continue;
+        else if (format.has(FORMAT.symbol)) add(this.#symbol(format.get(FORMAT.symbol)));
+        else if (!isSpecial) add(letter);
+        else if (letter === "\x01") add(isOn(format, FORMAT.isData) ? "" : "[picture]");
+        else if (letter === "\x08") add("[drawing]");
+        // The others are marks of notes, or what Word fills in, such as the date.
+        else if (letter >= " ") add(letter);
+      }
+    }
+    if (last) yield { text: text + tracked.next(), end: "", ...last() };
+  }
+
+  #symbol(value) {
+    const code = value.readUInt16LE(2).toString(16).toUpperCase().padStart(4, "0");
+    return `[symbol ${this.#fonts[value.readUInt16LE(0)] ?? "?"} ${code}]`;
+  }
+
+  #prefix(own, format) {
+    const style = this.#styles[format.get(FORMAT.style)?.readUInt16LE(0) ?? own];
+    if (style?.heading) return `${"#".repeat(style.heading)} `;
+    const list = format.get(FORMAT.list)?.readUInt16LE(0) ?? style?.list ?? 0;
+    if (list === 0 || list > 0x7ff) return "";
+    const level = Math.min(8, format.get(FORMAT.level)?.[0] ?? style?.level ?? 0);
+    return `${"  ".repeat(level)}- `;
+  }
+}
+
+// The highest bit says that it is not what the style says, which never has any of these.
+const isOn = (format, code) => ((format.get(code)?.[0] ?? 0) & 1) === 1;
+
+// How many tables a paragraph is in, one inside the other.
+function depthOf(format) {
+  const depth = format.get(FORMAT.depth)?.readInt32LE(0);
+  if (depth !== undefined) return Math.max(0, Math.min(depth, 50));
+  return isOn(format, FORMAT.inTable) ? 1 : 0;
+}
+
+// Puts the signs of tracked changes where they start and end.
+class Tracked {
+  #open;
+
+  next(change) {
+    if (change === this.#open) return "";
+    const end = { deleted: "-]", inserted: "+}" }[this.#open] ?? "";
+    this.#open = change;
+    return end + ({ deleted: "[-", inserted: "{+" }[change] ?? "");
+  }
+}
+
+// A field has what it does, which is hidden, and its last result. Links are the only ones that show more.
+class Fields {
+  #signs = new Map();
+  #hidden = [];
+  #next = 0;
+  #end = 0;
+
+  constructor(file, from, to) {
+    const open = [];
+    for (const { text, at } of file.runs(from, to)) {
+      for (const { index, 0: sign } of text.matchAll(/[\x13-\x15]/g)) {
+        const place = at + index;
+        this.#signs.set(place, "");
+        if (sign === FIELD) open.push({ start: place });
+        else if (sign === RESULT && open.length > 0) open.at(-1).result ??= place;
+        else if (sign === FIELD_END && open.length > 0) {
+          const { start, result = place } = open.pop();
+          this.#hidden.push([start, result]);
+          const url = linkIn(file, start + 1, Math.min(result, start + 5000));
+          if (url && result < place - 1) this.#signs.set(result, "[").set(place, `](${url})`);
+        }
+      }
+    }
+    this.#hidden.sort(([a], [b]) => a - b);
+  }
+
+  // What to show for the sign of a field, or undefined if there is none here.
+  at(place) {
+    const sign = this.#signs.get(place);
+    return sign && this.isHidden(place) ? "" : sign;
+  }
+
+  // The places come in order.
+  isHidden(place) {
+    while (this.#next < this.#hidden.length && this.#hidden[this.#next][0] < place) {
+      this.#end = Math.max(this.#end, this.#hidden[this.#next++][1]);
+    }
+    return place < this.#end;
+  }
+}
+
+// Where a link goes. The ones to a place in the same document, with "\\l", only show their text.
+function linkIn(file, from, to) {
+  let text = "";
+  for (const run of file.runs(from, to)) text += run.text;
+  return /^\s*HYPERLINK\s+(?:\\[hn]\s+)*"([^"]*)"/i.exec(text)?.[1].replaceAll("\\\\", "\\");
+}
+
+// For each style, the level if it is a heading, and its list.
+function readStyles(bytes) {
+  if (bytes.length === 0) return [];
+  const styles = [];
+  const base = bytes.readUInt16LE(4);
+  for (let at = 2 + bytes.readUInt16LE(0); at + 2 <= bytes.length; ) {
+    const size = bytes.readUInt16LE(at);
+    styles.push(readStyle(bytes.subarray(at + 2, at + 2 + size), base));
+    at += 2 + size;
+  }
+  return styles.map((own) => {
+    if (!own) return undefined;
+    const merged = { ...own };
+    // Styles take what they do not say from the one they are based on. The limit is for loops.
+    for (let step = 0, style = styles[own.parent]; style && step < 20; step++, style = styles[style.parent]) {
+      merged.heading ||= style.heading;
+      merged.list ??= style.list;
+      merged.level ??= style.level;
+    }
+    return merged;
+  });
+}
+
+function readStyle(bytes, base) {
+  // Some places have no style.
+  if (bytes.length < base + 2) return undefined;
+  const id = bytes.readUInt16LE(0) & 0xfff;
+  const kind = bytes.readUInt16LE(2);
+  const style = { heading: id >= 1 && id <= 9 ? id : 0, parent: kind >> 4 };
+  const from = base + 4 + bytes.readUInt16LE(base) * 2;
+  if ((kind & 15) !== 1 || from + 2 > bytes.length) return style;
+  const format = new Map(changesIn(bytes.subarray(from + 4, from + 2 + bytes.readUInt16LE(from))));
+  return { ...style, list: format.get(FORMAT.list)?.readUInt16LE(0), level: format.get(FORMAT.level)?.[0] };
+}
+
+function readFonts(bytes) {
+  const names = [];
+  for (let at = 4; at < bytes.length; at += bytes[at] + 1) {
+    names.push(bytes.toString("utf16le", at + 40, at + bytes[at] + 1).replace(/\0.*/s, ""));
+  }
+  return names;
+}
+
+// Texts with their length before them.
+function readTexts(bytes) {
+  const texts = [];
+  for (let at = 0; at + 2 <= bytes.length; ) {
+    const end = at + 2 + bytes.readUInt16LE(at) * 2;
+    texts.push(bytes.toString("utf16le", at + 2, end));
+    at = end;
+  }
+  return texts;
+}

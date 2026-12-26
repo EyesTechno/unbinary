@@ -37,12 +37,17 @@ export class Ole {
     return [...this.#streams.keys()].sort();
   }
 
+  // The large and small letters of a name are the same one.
   has(name) {
-    return this.#streams.has(name);
+    return this.#find(name) !== undefined;
+  }
+
+  #find(name) {
+    return this.#streams.get(name) ?? this.#streams.get(this.names.find((other) => other.toUpperCase() === name.toUpperCase()));
   }
 
   read(name) {
-    const stream = this.#streams.get(name);
+    const stream = this.#find(name);
     if (!stream) throw new Unreadable(`${name} is missing`);
     stream.content ??= this.#readStream(stream);
     return stream.content;
