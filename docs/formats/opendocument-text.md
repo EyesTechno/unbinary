@@ -17,6 +17,7 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above, as in [Word](word.md).
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`, and a new one, which cuts a paragraph in two, is `{+¶+}`.
 - Footnotes, endnotes and comments in the place where they are, without their number, so a new one does not change the rest.
+- What somebody chose in the check boxes and lists of forms that come from Word: `☒`, `☐` or the text of the list.
 - Links to other places, and the names of images and embedded files.
 - Headers and footers of each kind of page, in their own section.
 - Formats that are not in a style with a name, such as a word in bold, in their own section, so the text stays easy to read (from version 0.3.0):
@@ -43,7 +44,7 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - The width, borders and position of tables and images, the format of lists, and the height of headers.
 - The formats of documents with more than 50 MB of text once unpacked, or with more than 200,000 lines of formats.
 - The numbers of lists, and fields such as page numbers beyond their last result.
-- Text inside formulas and charts, forms, and the alternative text of images.
+- Text inside formulas and charts, other forms, and the alternative text of images.
 - The author and date of tracked changes, and changes of format.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
 - Files with a password: only the list of parts. `.fodt` files are text already, so git compares them on its own.

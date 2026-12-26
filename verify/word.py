@@ -141,6 +141,8 @@ class Reader:
         fixed = {"tab": "\t", "ptab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "\u2011"}
         if name in fixed:
             return fixed[name]
+        if name == "ffData":
+            return form_field(item)
         if name == "sym":
             return f"[symbol {item.get(qn('w:font'))} {item.get(qn('w:char'))}]"
         if name in ("footnoteReference", "endnoteReference", "commentReference"):
@@ -188,6 +190,18 @@ class Reader:
         if number in (None, "0"):
             return ""
         return "  " * int(first(paragraph, "./w:pPr/w:numPr/w:ilvl/@w:val") or 0) + "- "
+
+
+def form_field(item):
+    """What somebody chose in a check box or a list, which is not in the text."""
+    first = lambda path: next(iter(item.xpath(path)), None)
+    if item.find(qn("w:checkBox")) is not None:
+        state = first("./w:checkBox/w:checked")
+        state = first("./w:checkBox/w:default") if state is None else state
+        return "☐" if state is None or state.get(qn("w:val"), "1") in ("0", "false", "off") else "☒"
+    entries = item.xpath("./w:ddList/w:listEntry/@w:val")
+    chosen = int(first("./w:ddList/w:result/@w:val") or first("./w:ddList/w:default/@w:val") or 0)
+    return entries[chosen] if chosen < len(entries) else ""
 
 
 if __name__ == "__main__":

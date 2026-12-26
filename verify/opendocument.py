@@ -6,7 +6,8 @@ import tables
 from odf import namespaces as ns
 from odf.opendocument import load
 
-NAMES = {ns.TEXTNS: "text", ns.TABLENS: "table", ns.OFFICENS: "office", ns.DRAWNS: "draw", ns.DCNS: "dc", ns.SVGNS: "svg", ns.STYLENS: "style", ns.PRESENTATIONNS: "presentation",
+FIELDNS = "urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:field:1.0"
+NAMES = {FIELDNS: "field", ns.TEXTNS: "text", ns.TABLENS: "table", ns.OFFICENS: "office", ns.DRAWNS: "draw", ns.DCNS: "dc", ns.SVGNS: "svg", ns.STYLENS: "style", ns.PRESENTATIONNS: "presentation",
          "http://openoffice.org/2009/office": "officeooo"}
 SKIP = """dc:creator dc:date office:binary-data office:event-listeners office:forms svg:desc svg:title text:note-citation
 text:ruby-text text:script text:tracked-changes text:alphabetical-index-source text:bibliography-source text:illustration-index-source
@@ -57,6 +58,18 @@ def pages(document):
             if any(line.strip() for line in lines):
                 which = f", {found[2]}" if found[2] else ""
                 yield from ["", f"== {found[1].title()} ({attribute(page, ns.STYLENS, 'name')}{which})", *lines]
+
+
+def form_field(node):
+    """What somebody chose in a check box or a list, which is not in the text."""
+    found = {}
+    for item in elements(node):
+        found.setdefault(attribute(item, FIELDNS, "name"), []).append(attribute(item, FIELDNS, "value", ""))
+    kind = attribute(node, FIELDNS, "type", "").split(".")[-1]
+    if kind == "FORMCHECKBOX":
+        return "☒" if found.get("Checkbox_Checked") == ["true"] else "☐"
+    entries, chosen = found.get("Dropdown_ListEntry", []), int(found.get("Dropdown_Selected", ["0"])[0])
+    return entries[chosen] if kind == "FORMDROPDOWN" and chosen < len(entries) else ""
 
 
 class Text:
@@ -190,6 +203,8 @@ class Text:
                 lines = self.deleted(self.changes[change]) if change in self.changes else []
                 text = "\n".join(f"[-{line}-]" if line else "" for line in lines)
                 yield f"\ue004{text}\ue005" if text else ""
+            elif kind == "field:fieldmark":
+                yield self.mark(form_field(node))
             elif kind == "text:note":
                 yield self.mark(f"[{attribute(node, ns.TEXTNS, 'note-class')}: {'<br>'.join(self.inside(self.blocks, node))}]")
             elif kind == "office:annotation":
