@@ -116,7 +116,7 @@ test("explains wrong uses", async (t) => {
   process.env.GIT_CEILING_DIRECTORIES = join(folder, "..");
   t.after(() => delete process.env.GIT_CEILING_DIRECTORIES);
   assert.deepEqual(await run(folder, "setup"), { code: 2, out: "", error: "This folder is not in a git repository.\n" });
-  for (const args of [["show"], ["other"], ["setup", "x"], ["remove", "--dry-run"], ["--wrong"]]) {
+  for (const args of [["show"], ["other"], ["toString"], ["compare", "x"], ["show", "x", "--word-diff"], ["setup", "x"], ["remove", "--dry-run"], ["--wrong"]]) {
     assert.equal((await run(folder, ...args)).code, 2, args.join(" "));
   }
   assert.equal((await run(folder)).code, 0);
