@@ -20,7 +20,7 @@ The lines are like the ones of [`.docx` files](word.md):
 
 - One line for each paragraph, with `#` for headings and `-` for lists.
 - One line for each table row, with `<br>` between the paragraphs of a cell.
-- Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`.
+- Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`.
 - Links, and `[picture]` and `[drawing]` where there is one.
 - Footnotes, endnotes, comments, headers and footers, and text boxes, each in its section. Notes and comments have a number by their order.
 - Formats that are not in a style, and the size and margins of the pages, in their own section like [in `.docx` files](word.md) (from version 0.3.0).
