@@ -51,6 +51,26 @@ test("shows a clause that moved as moved, with its new number", () => {
   assert.ok(show(compare(after, before)).includes("to 3 down"));
 });
 
+test("shows a clause that moved as moved if each of its lines has a number", () => {
+  const numbered = (number, title, lines) =>
+    clause(number, title, ...lines.map((line, index) => `${number}.${index + 1} ${line}`));
+  const before = [...numbered(1, "Secrets", SECRETS), ...numbered(2, "Pay", PAY), ...numbered(3, "Law", LIABILITY)];
+  const after = [...numbered(1, "Pay", PAY), ...numbered(2, "Law", LIABILITY), ...numbered(3, "Secrets", SECRETS)];
+  assert.deepEqual(show(compare(before, after)).slice(-4), [
+    "to 3 down",
+    "~ <3>. Secrets",
+    `~ <3.1> ${SECRETS[0]}`,
+    `~ <3.2> ${SECRETS[1]}`,
+  ]);
+  assert.equal(compare(before, after).summary().changed, 6);
+});
+
+test("does not call moved the clauses that have another number because there is a new one before", () => {
+  const after = [...clause(1, "Secrets", ...SECRETS), ...clause(2, "Pay", ...PAY.map((line) => `2.1 ${line}`))];
+  const comparison = compare(clause(1, "Pay", ...PAY.map((line) => `1.1 ${line}`)), after);
+  assert.deepEqual(comparison.summary(), { changed: 3, added: 3, removed: 0, moved: 0, sections: [["", 6]] });
+});
+
 test("still shows a change inside of what moved, and what is gone from it", () => {
   const before = ["one", "two", "three", ...LIABILITY, "Something that only the old one has."];
   const after = [LIABILITY[0], "Nobody answers for a flood or a strike.", "one", "two", "three"];

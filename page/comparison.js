@@ -225,19 +225,14 @@ export class Comparison {
   }
 
   #findMoved(changes, keys, texts) {
-    const isAlone = new Uint8Array(keys[0].length);
-    const isNewAlone = new Uint8Array(keys[1].length);
-    for (const { from, to, newFrom, newTo } of changes) {
-      isAlone.fill(1, from, to);
-      isNewAlone.fill(1, newFrom, newTo);
-    }
+    const plainKeys = keys.map((lines) => lines.map(withoutNumber));
+    const [isAlone, isNewAlone] = findAlone(changes, plainKeys);
     // A title belongs to what is below it.
     const canMove = (lines, isFree) => (index) => Boolean(isFree[index]) && !isTitle(lines[index]);
-    return findMoved(...keys, canMove(this.#before, isAlone), canMove(this.#after, isNewAlone), {
+    return findMoved(...plainKeys, canMove(this.#before, isAlone), canMove(this.#after, isNewAlone), {
       size: 1,
       isAlike: (index, other) =>
-        withoutNumber(keys[0][index]) === withoutNumber(keys[1][other]) ||
-        alike(texts[0][index], texts[1][other]) >= LEAST_ALIKE,
+        plainKeys[0][index] === plainKeys[1][other] || alike(texts[0][index], texts[1][other]) >= LEAST_ALIKE,
       isEnough(index, count) {
         let words = 0;
         for (let at = index; at < index + count; at++) words += wordsIn(texts[0][at]);
@@ -455,6 +450,20 @@ export class Comparison {
     const kind = isTitle(line) ? "title" : "same";
     return { kind, number: this.#numberOf(1, index), ...this.#cut(1, index, [[line, false]]) };
   }
+}
+
+// Which lines have no partner, on both sides. The keys are without numbers, so that a line that only has another one,
+// because there is a new clause before it, does not count as moved.
+function findAlone(changes, [keys, newKeys]) {
+  const isAlone = new Uint8Array(keys.length);
+  const isNewAlone = new Uint8Array(newKeys.length);
+  for (const { from, to, newFrom, newTo } of changes) {
+    for (const inner of findChanges(keys.slice(from, to), newKeys.slice(newFrom, newTo))) {
+      isAlone.fill(1, from + inner.from, from + inner.to);
+      isNewAlone.fill(1, newFrom + inner.newFrom, newFrom + inner.newTo);
+    }
+  }
+  return [isAlone, isNewAlone];
 }
 
 // The lines between two that did not move.
