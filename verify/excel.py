@@ -1,6 +1,7 @@
 """Compares with openpyxl: `pip install openpyxl`."""
 
 import datetime
+import posixpath
 import re
 import warnings
 import zipfile
@@ -11,6 +12,8 @@ import openpyxl
 from excel_rules import rule_lines
 from excel_settings import setting_lines, workbook_lines
 from excel_styles import format_lines, normal_format, other_lines
+from graphics import chart
+from lxml import etree
 from openpyxl.chartsheet import Chartsheet
 from openpyxl.worksheet._reader import WorksheetReader
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
@@ -38,6 +41,7 @@ def reference(path):
         yield f"== Sheet: {sheet.title}" + (f" ({', '.join(notes)})" if notes else "")
         if not isinstance(sheet, Chartsheet):
             yield from sheet_lines(path, sheet, values[sheet.title])
+        yield from chart_lines(path, sheet.title)
     names = list(name_lines(path))
     if names:
         yield from ["", "== Names", *names]
@@ -113,6 +117,30 @@ def shape_texts(path, sheet):
                 lines = [paragraph_text(item, text) for item in body.iterfind(f"{text}p")]
                 if any(lines):
                     yield "<br>".join(lines)
+
+
+def chart_lines(path, title):
+    """From the XML, because openpyxl does not keep all that charts have."""
+    rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    with zipfile.ZipFile(path) as file:
+        book = next(part for kind, part in linked(file, "").values() if kind == "officeDocument")
+        sheets = {item.get("name"): item.get(rel) for item in etree.fromstring(file.read(book)).iter("{*}sheet")}
+        _, sheet = linked(file, book).get(sheets.get(title), (None, ""))
+        for drawing in (part for kind, part in linked(file, sheet).values() if kind == "drawing"):
+            links = linked(file, drawing)
+            ids = [value for item in etree.fromstring(file.read(drawing)).iter() for value in item.attrib.values() if value in links]
+            for kind, part in dict.fromkeys(links[key] for key in ids):
+                if kind in ("chart", "chartEx"):
+                    yield from chart(etree.fromstring(file.read(part)), title)
+
+
+def linked(file, part):
+    """The kind and the path of what a part links to, by its id."""
+    folder, name = posixpath.split(part)
+    links = posixpath.join(folder, "_rels", f"{name}.rels")
+    rels = etree.fromstring(file.read(links)) if links in file.namelist() else []
+    path = lambda rel: posixpath.normpath(posixpath.join("/", folder, rel.get("Target"))).lstrip("/")
+    return {rel.get("Id"): (rel.get("Type").split("/")[-1], path(rel)) for rel in rels}
 
 
 def paragraph_text(paragraph, space):

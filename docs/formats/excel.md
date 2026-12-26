@@ -47,12 +47,24 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
   ```
 
 - The text of shapes and text boxes, such as `[shape] Do not edit`, after the comments of each sheet.
+- Charts after them: the title, one line for each series with its cells, its name and its kind, and the axes that have a title, limits or another scale. The values are the ones of the cells, so they are not repeated:
+
+  ```diff
+   [chart] Costs by team
+  -[series B2:B5 by A2:A5] Cost (bar)
+  +[series B2:B9 by A2:A9] Cost (bar, stacked)
+   [x axis] Team
+  -[y axis] Euros
+  +[y axis] Euros, from 0 to 1000
+  ```
+
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. If only a chart changes, its part is what you see.
+- Every part of the file with its size and checksum.
 
 ## What it does not show
 
-- Widths of columns, windows that are split but not frozen, charts, pivot tables, what a filter hides, and the details of data bars. You only see that a part changed, not how.
+- Widths of columns, windows that are split but not frozen, pivot tables, SmartArt, what a filter hides, and the details of data bars. You only see that a part changed, not how.
+- The colors and the rest of the formats of charts, the shapes added to them, and the series of the newest kinds, such as waterfall charts, which only show their title. The kinds have the names of the file: columns are `bar`, and bars are `bar, horizontal`.
 - Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
 - More than 50 groups of cells with the same format: it says how many are left. A new row moves the cells of the formats below it.
 - The code of macros.
@@ -82,6 +94,7 @@ Compared line by line with openpyxl 3.1.5, on the 372 files of the [test collect
 - `xlsx-corrupted.xlsx` has links between its parts that are damaged, so unbinary only lists the parts.
 - openpyxl finds no sheets in files of the Strict variant, so those count as files that only unbinary could read.
 - One of the equal ones takes openpyxl almost a minute, which is the limit of the script, so a slower computer can count it as one that only unbinary could read.
+- The files of the table were compared before unbinary showed charts. The charts were compared with the XML of 46 files made for it with XlsxWriter, openpyxl and LibreOffice, and all are equal.
 - openpyxl does not say which sheets have macros or keep all the names, so those come from the XML. So do the rules that only Excel 2010 and later understand, and the ranges that can be edited in a protected sheet.
 
 To repeat it, see [verify](../../verify/README.md).

@@ -27,13 +27,14 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - What somebody chose in the check boxes and lists of forms: `☒`, `☐` or the text of the list.
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
 - Links, and the names of images, charts, SmartArt and embedded files.
-- The titles, labels and values of charts, and the text of SmartArt as a list, under their name:
+- The titles, labels, values, kinds and axes of charts, and the text of SmartArt as a list, under their name:
 
   ```diff
    [word/charts/chart1.xml]
      Sales by region
   -  2024 (bar): North = 120 | South = 80
   +  2024 (bar): North = 125 | South = 80
+     [y axis] Euros, from 0 to 200
   ```
 
 - Comments, footnotes, endnotes, headers and footers, each in its section.
@@ -69,7 +70,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - The formats of comments, and of documents with more than 50 MB of text once unpacked or 200,000 lines of formats.
 - What styles say about the menus of Word.
 - The numbers of lists, and fields such as page numbers beyond their last result.
-- The formats and shapes added to charts, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
+- The formats and shapes added to charts, the cells that their values come from, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - The author and date of tracked changes.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
 - Files with a password. Old `.doc` files have [their own page](word-old.md).

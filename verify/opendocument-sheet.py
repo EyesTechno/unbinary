@@ -5,8 +5,9 @@ import re
 import common
 from excel import show_text
 from odf.element import Element
-from odf.namespaces import OFFICENS, STYLENS, TABLENS
+from odf.namespaces import DRAWNS, OFFICENS, STYLENS, TABLENS, XLINKNS
 from opendocument import Text, attribute, elements, find, items, load, name, times
+from opendocument_charts import chart_lines
 from openpyxl.utils import get_column_letter
 from properties import zip_parts
 
@@ -35,6 +36,8 @@ def reference(path):
             if find(item, "table:table-source"):
                 yield "(a copy of a sheet of another file)"
             yield from sheet_lines(item)
+            objects = item.getElementsByType(lambda **_: Element(qname=(DRAWNS, "object"), check_grammar=False))
+            yield from chart_lines(path, [attribute(node, XLINKNS, "href", "") for node in objects], title)
             names += name_lines(find(item, "table:named-expressions"), f" ({title})")
         elif name(item) == "table:named-expressions":
             names += name_lines(item, "")

@@ -4,7 +4,7 @@ import { checkBox, child, isZip, showProperties, withLabel } from "./office.js";
 import { readTable } from "./opendocument-tables.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
-const names = ["office", "text", "table", "style", "meta"];
+const names = ["office", "text", "table", "style", "meta", "chart"];
 const PREFIXES = {
   ...Object.fromEntries(names.map((name) => [`urn:oasis:names:tc:opendocument:xmlns:${name}:1.0`, name])),
   "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0": "draw",
@@ -15,6 +15,7 @@ const PREFIXES = {
   "http://openoffice.org/2009/office": "officeooo",
   "http://www.w3.org/1999/xlink": "xlink",
   "http://purl.org/dc/elements/1.1/": "dc",
+  "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0": "loext",
   "urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:field:1.0": "field",
 };
 

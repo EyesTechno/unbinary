@@ -1,5 +1,6 @@
 import { child, listParts, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readParts } from "../src/opendocument.js";
+import { chartLines } from "../src/opendocument-charts.js";
 import { repeated, spanned, tableItems } from "../src/opendocument-tables.js";
 import { say } from "../src/phrase.js";
 import { columnName, emptyRows, quoteText, Ranges, showNumber, withoutAuthor } from "../src/sheet.js";
@@ -32,7 +33,7 @@ export default {
       if (open === "table:table") {
         if (!first) yield "";
         first = false;
-        sheet = new Sheet(attributes["table:name"] ?? "");
+        sheet = new Sheet(attributes["table:name"] ?? "", zip);
         const note = hidden.has(attributes["table:style-name"]) ? " (hidden)" : "";
         yield `== Sheet: ${sheet.name}${note}`;
       } else if (open === "table:table-source" && sheet) yield "(a copy of a sheet of another file)";
@@ -66,15 +67,19 @@ const HIDDEN = new Set(["collapse", "filter"]);
 class Sheet {
   #comments = [];
   #shapes = [];
+  // The folders of the file with its charts and other objects.
+  #objects = new Set();
   #merged = [];
   #hidden = new Ranges();
   #column = 1;
   #row = 1;
   #empty = 0;
   #reader = new Reader({ children: [] });
+  #zip;
 
-  constructor(name) {
+  constructor(name, zip) {
     this.name = name;
+    this.#zip = zip;
   }
 
   addColumns(attributes) {
@@ -91,9 +96,10 @@ class Sheet {
     for (const [ranges] of this.#hidden.all()) yield say`[hidden] ${ranges}`;
     yield* this.#comments;
     for (const text of this.#shapes) yield say`[shape] ${text}`;
+    for (const folder of this.#objects) yield* chartLines(this.#zip, folder, this.name);
   }
 
-  // The text of the shapes inside an element, also if they are in groups.
+  // The text of the shapes inside an element, also if they are in groups, and its charts.
   addShapes(element) {
     for (const shape of element.children) {
       if (!shape.name?.startsWith("draw:")) continue;
@@ -101,6 +107,8 @@ class Sheet {
       const lines = [...this.#reader.blocks({ children: own })];
       // Every shape has a paragraph, even if nobody wrote in it.
       if (lines.some((line) => line.trim())) this.#shapes.push(lines.join("<br>"));
+      const folder = shape.attributes["xlink:href"];
+      if (shape.name === "draw:object" && folder) this.#objects.add(folder);
       this.addShapes(shape);
     }
   }

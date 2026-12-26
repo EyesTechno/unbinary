@@ -4,6 +4,7 @@ import { contentOf, convertBytes, makeZip, relationshipsXml } from "../helpers.j
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006";
 const xml = (root, content, main = MAIN) => `<${root} xmlns="${main}" xmlns:r="${REL}">${content}</${root}>`;
 
 function makeExcel(
@@ -325,7 +326,6 @@ test("shows the text of shapes, also in groups", async (t) => {
     const paragraphs = lines.map((line) => `<a:p><a:r><a:t>${line}</a:t></a:r></a:p>`).join("");
     return `<xdr:sp><xdr:spPr/><xdr:txBody><a:bodyPr/>${paragraphs}</xdr:txBody></xdr:sp>`;
   };
-  const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006";
   const drawing = `<xdr:wsDr xmlns:xdr="${DRAWING}/spreadsheetDrawing" xmlns:a="${DRAWING}/main">
     <xdr:twoCellAnchor>${shape("Do not", "edit")}</xdr:twoCellAnchor><xdr:twoCellAnchor>${shape("")}</xdr:twoCellAnchor>
     <xdr:oneCellAnchor><xdr:grpSp>${shape("Draft")}</xdr:grpSp></xdr:oneCellAnchor></xdr:wsDr>`;
@@ -346,4 +346,83 @@ test("shows the text of shapes, also in groups", async (t) => {
   const damaged = await contentOf(t, makeWith("<xdr:wsDr"));
   assert.deepEqual(damaged.slice(0, 2), ["== Sheet: Budget", "A: 1"]);
   assert.match(damaged[2], /^\[shape\] \(not shown: .+\)$/);
+});
+
+const chartXml = (title, plot) =>
+  `<c:chartSpace xmlns:c="${DRAWING}/chart" xmlns:a="${DRAWING}/main"><c:chart>${title}<c:plotArea>${plot}</c:plotArea></c:chart></c:chartSpace>`;
+const chartTitle = (text) =>
+  `<c:title><c:tx><c:rich><a:p><a:r><a:t>${text}</a:t></a:r></a:p></c:rich></c:tx></c:title>`;
+const cellsOf = (name, range) => `<c:${name}><c:numRef><c:f>${range}</c:f></c:numRef></c:${name}>`;
+const seriesName = (text) =>
+  `<c:tx><c:strRef><c:f>x</c:f><c:strCache><c:pt idx="0"><c:v>${text}</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
+const axis = (kind, id, side, inside = "") =>
+  `<c:${kind}><c:axId val="${id}"/><c:axPos val="${side}"/>${inside}</c:${kind}>`;
+
+function makeWithCharts(charts, options = {}) {
+  const parts = charts.map((content, index) => [`xl/charts/chart${index}.xml`, content]);
+  const links = charts.map((_, index) => [`rId${index}`, ["chart", `../charts/chart${index}.xml`]]);
+  const frames = charts.map(
+    (_, index) => `<xdr:graphicFrame><a:graphic><c:chart r:id="rId${index}"/></a:graphic></xdr:graphicFrame>`,
+  );
+  return makeExcel(`<row>${number("A1", 1)}</row>`, {
+    ...options,
+    parts: {
+      "xl/worksheets/_rels/sheet1.xml.rels": relationshipsXml({ rId1: ["drawing", "../drawings/drawing1.xml"] }),
+      "xl/drawings/drawing1.xml": `<xdr:wsDr xmlns:xdr="${DRAWING}/spreadsheetDrawing" xmlns:a="${DRAWING}/main" xmlns:c="${DRAWING}/chart" xmlns:r="${REL}">
+        ${frames.join("")}</xdr:wsDr>`,
+      "xl/drawings/_rels/drawing1.xml.rels": relationshipsXml(Object.fromEntries(links)),
+      ...Object.fromEntries(parts),
+    },
+  });
+}
+
+test("shows the title, the series and the axes of charts, with ranges and not with the values of the cells", async (t) => {
+  const scale =
+    '<c:scaling><c:logBase val="10"/><c:orientation val="maxMin"/><c:max val="100"/><c:min val="1.0"/></c:scaling>';
+  const bars = `<c:barChart><c:barDir val="bar"/><c:grouping val="stacked"/>
+    <c:ser>${seriesName("Cost")}${cellsOf("cat", "Budget!$A$2:$A$9")}${cellsOf("val", "Budget!$B$2:$B$9")}</c:ser>
+    <c:ser>${cellsOf("tx", "Budget!$C$1")}${cellsOf("val", "(Budget!$C$2,'My $ data'!$C$4)")}</c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart>`;
+  const line = `<c:lineChart><c:grouping val="standard"/><c:ser>${seriesName("Share")}${cellsOf("val", "Shares")}</c:ser><c:axId val="4"/></c:lineChart>`;
+  const axes = [
+    axis("catAx", 1, "l", chartTitle("Team")),
+    axis("valAx", 2, "b", chartTitle("Euros") + scale),
+    axis("valAx", 4, "r", '<c:scaling><c:max val="1"/></c:scaling>'),
+    axis("catAx", 3, "b", '<c:delete val="1"/>'),
+  ];
+  const points = (...values) =>
+    values.map((value, index) => `<c:pt idx="${index}"><c:v>${value}</c:v></c:pt>`).join("");
+  const own = `<c:scatterChart><c:ser><c:xVal><c:numLit>${points(1, 2)}</c:numLit></c:xVal><c:yVal><c:numLit>${points(5, 6)}</c:numLit></c:yVal></c:ser><c:axId val="1"/><c:axId val="2"/></c:scatterChart>
+    ${axis("valAx", 1, "b", chartTitle("Days"))}${axis("valAx", 2, "l", '<c:delete val="1"/>')}`;
+  const file = makeWithCharts([
+    chartXml(chartTitle("Costs"), bars + line + axes.join("")),
+    chartXml("", own),
+    "<broken",
+  ]);
+  assert.deepEqual(await contentOf(t, file), [
+    "== Sheet: Budget",
+    "A: 1",
+    "[chart] Costs",
+    "[series B2:B9 by A2:A9] Cost (bar, horizontal, stacked)",
+    "[series (C2,'My $ data'!C4)] C1 (bar, horizontal, stacked)",
+    "[series Shares] Share (line, second y axis)",
+    "[x axis] Team",
+    "[y axis] Euros, from 1 to 100, logarithmic, reversed",
+    "[second y axis] up to 1",
+    "[chart]",
+    "[series] (no name) (scatter): 1 = 5 | 2 = 6",
+    "[x axis] Days",
+    "[y axis] not shown",
+    "[chart] (not shown: its XML is damaged)",
+  ]);
+});
+
+test("shows the chart of a sheet that has nothing else", async (t) => {
+  const series = `<c:ser>${cellsOf("val", "Data!$B$2:$B$9")}${cellsOf("bubbleSize", "Data!$C$2:$C$9")}</c:ser>`;
+  const chart = chartXml("", `<c:bubbleChart>${series}</c:bubbleChart>`);
+  assert.deepEqual(await contentOf(t, makeWithCharts([chart], { sheet: "chartsheet" })), [
+    "== Sheet: Budget (chart)",
+    "A: 1",
+    "[chart]",
+    "[series Data!B2:B9, sizes Data!C2:C9] (no name) (bubble)",
+  ]);
 });

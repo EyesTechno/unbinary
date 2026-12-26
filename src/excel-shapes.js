@@ -1,5 +1,4 @@
-import { paragraphText } from "./graphics.js";
-import { contents, linesOrReason, readOfficeTree, relationships } from "./office.js";
+import { contents, linesOrReason, paragraphText, readOfficeTree, relationships } from "./office.js";
 import { say } from "./phrase.js";
 
 const NOTHING = new Set();
