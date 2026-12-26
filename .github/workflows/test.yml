@@ -39,3 +39,30 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps: *steps
+
+  # The action from start to end, with a Word file that changes.
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          git config user.name test
+          git config user.email test@example.com
+          for days in 30 14; do
+            node --input-type=module -e '
+              import { writeFileSync } from "node:fs";
+              import { makeWord } from "./test/helpers.js";
+              const text = `Payment is due in ${process.argv[1]} days.`;
+              writeFileSync("example.docx", makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`));
+            ' "$days"
+            git add example.docx
+            git commit -qm "$days days"
+          done
+      - uses: ./
+        id: diff
+      - run: test "$FILES" = 1
+        env:
+          FILES: ${{ steps.diff.outputs.files }}

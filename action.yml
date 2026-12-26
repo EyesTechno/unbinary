@@ -1,0 +1,15 @@
+name: unbinary
+description: Shows what changed in Word, Excel, SQLite and other binary files, in the summary of the job
+branding:
+  icon: file-text
+  color: blue
+inputs:
+  base:
+    description: The commit to compare with. For a pull request, HEAD^1 is the branch that it goes to.
+    default: HEAD^1
+outputs:
+  files:
+    description: How many files the summary shows
+runs:
+  using: node24
+  main: action/main.js

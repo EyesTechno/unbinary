@@ -51,9 +51,30 @@ Setup only writes inside `.git`: a copy of the program, two settings in `config`
 
 For long paragraphs, `git diff --word-diff` marks just the words that changed. `git diff --no-textconv` skips unbinary once.
 
+## In pull requests
+
+This workflow writes the diff of these files in the summary of the job. It only needs permission to read, so it also works for pull requests from forks.
+
+```yaml
+name: Diff of binary files
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: EyesTechno/unbinary@main
+```
+
+The summary has up to 100 kB for each file and 900 kB in total. To compare with another commit, set `base`, and `fetch-depth: 0` in the checkout.
+
 ## What it does not do
 
-- **It does not change GitHub.** The website, and the diffs of other services, still say that the file is binary.
+- **It does not change GitHub.** The page with the changes, and the ones of other services, still say that the file is binary.
 - It does not merge these files. In a conflict you still have to choose one.
 - The diff is to be read, not applied. To make a patch, use `git diff --no-textconv --binary` or `git format-patch`.
 - It does not read files over 100 MB, or with more than 300 MB once unpacked. These, and damaged or encrypted ones, show one line with the reason, the size and the checksum.
