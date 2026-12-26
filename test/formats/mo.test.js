@@ -66,13 +66,13 @@ test("shows the messages as in a .po file", async (t) => {
 });
 
 test("reads other encodings", async (t) => {
-  const cases = { "ISO-8859-1": "ma\xf1ana", "Shift_JIS": "\x93\xfa\x96\x7b", unknown: "\xf1" };
+  const cases = { "ISO-8859-1": "ma\xf1ana", "windows-1252": "\x93a\x94", "Shift_JIS": "\x93\xfa\x96\x7b", unknown: "\xf1" };
   const results = [];
   for (const [charset, text] of Object.entries(cases)) {
     const file = makeMo(["", `Content-Type: text/plain; charset=${charset}\n`], ["a", text]);
     results.push((await contentOf(t, file)).at(-1));
   }
-  assert.deepEqual(results, ['msgstr "mañana"', 'msgstr "日本"', 'msgstr "ñ"']);
+  assert.deepEqual(results, ['msgstr "mañana"', 'msgstr "“a”"', 'msgstr "日本"', 'msgstr "ñ"']);
   assert.equal((await convertBytes(t, makeMo(["", ""]))).text.split("\n")[1], "== File");
 });
 
