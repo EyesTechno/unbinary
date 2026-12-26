@@ -1,8 +1,8 @@
 import { child, listParts, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readParts } from "../src/opendocument.js";
-import { repeated, tableItems } from "../src/opendocument-tables.js";
+import { repeated, spanned, tableItems } from "../src/opendocument-tables.js";
 import { say } from "../src/phrase.js";
-import { columnName, emptyRows, quoteText, showNumber, withoutAuthor } from "../src/sheet.js";
+import { columnName, emptyRows, quoteText, Ranges, showNumber, withoutAuthor } from "../src/sheet.js";
 
 const NAMES = new Set(["table:named-range", "table:named-expression"]);
 // The ones that are read at once. Some are only here to leave out what they have inside.
@@ -37,8 +37,10 @@ export default {
         yield `== Sheet: ${sheet.name}${note}`;
       } else if (open === "table:table-source" && sheet) yield "(a copy of a sheet of another file)";
       else if (close === "table:table") {
-        yield* sheet?.comments ?? [];
+        if (sheet) yield* sheet.endLines();
         sheet = undefined;
+      } else if (open === "table:table-column") {
+        sheet?.addColumns(attributes);
       } else if (element?.name === "table:table-row" && sheet) yield* sheet.row(element);
       else if (element?.name === "style:style") {
         const properties = child(element, "style:table-properties");
@@ -57,14 +59,35 @@ function nameLine(attributes, sheet) {
   return `${attributes["table:name"]}${sheet ? ` (${sheet.name})` : ""}: ${value}`;
 }
 
+// How a row or a column says that nobody sees it, or that a filter hides it.
+const HIDDEN = new Set(["collapse", "filter"]);
+
 class Sheet {
-  comments = [];
+  #comments = [];
+  #merged = [];
+  #hidden = new Ranges();
+  #column = 1;
   #row = 1;
   #empty = 0;
   #reader = new Reader({ children: [] });
 
   constructor(name) {
     this.name = name;
+  }
+
+  addColumns(attributes) {
+    const { count } = repeated({ attributes }, "columns");
+    if (HIDDEN.has(attributes["table:visibility"])) {
+      this.#hidden.addWhole("hidden", "column", this.#column, this.#column + count - 1);
+    }
+    this.#column += count;
+  }
+
+  // What goes after the rows, with the same words as in Excel.
+  *endLines() {
+    if (this.#merged.length > 0) yield say`[merged] ${this.#merged.join(" ")}`;
+    for (const [ranges] of this.#hidden.all()) yield say`[hidden] ${ranges}`;
+    yield* this.#comments;
   }
 
   *row(element) {
@@ -74,6 +97,7 @@ class Sheet {
       const comment = child(cell, "office:annotation");
       if (comment) this.#addComment(comment, `${columnName(column)}${this.#row}`);
       const shown = this.#showCell(cell);
+      this.#addMerged(cell, column);
       const { times, note, count } = repeated(cell, "columns");
       if (shown !== "") {
         for (let index = 0; index < times; index++) cells.push(`${columnName(column + index)}: ${shown}${note}`);
@@ -81,6 +105,9 @@ class Sheet {
       column += count;
     }
     const { times, note, count } = repeated(element, "rows");
+    if (HIDDEN.has(element.attributes["table:visibility"])) {
+      this.#hidden.addWhole("hidden", "row", this.#row, this.#row + count - 1);
+    }
     this.#row += count;
     if (cells.length === 0) {
       this.#empty += count;
@@ -91,11 +118,18 @@ class Sheet {
     for (let index = 0; index < times; index++) yield cells.join(" | ") + note;
   }
 
+  #addMerged(cell, column) {
+    const [columns, rows] = [spanned(cell, "columns"), spanned(cell, "rows")];
+    if (columns === 1 && rows === 1) return;
+    const end = `${columnName(column + columns - 1)}${this.#row + rows - 1}`;
+    this.#merged.push(`${columnName(column)}${this.#row}:${end}`);
+  }
+
   #addComment(comment, cell) {
     const author = child(comment, "dc:creator")?.children.join("") ?? "";
     // One line, like the comments of Excel.
     const text = withoutAuthor([...this.#reader.blocks(comment)].join("\n"), author);
-    this.comments.push(...withLabel(say`[comment ${cell}] ${author}: `, [text]));
+    this.#comments.push(...withLabel(say`[comment ${cell}] ${author}: `, [text]));
   }
 
   #showCell(cell) {

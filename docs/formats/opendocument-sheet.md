@@ -17,6 +17,14 @@ For `.ods` and `.ots` files, from LibreOffice and others.
 - Formulas, with the last value that the program saved after `->`. References are like `A1:B2`, without the `[.A1:.B2]` of the file.
 - All the digits of whole numbers that the file has, and 15 of decimals, as Excel and LibreOffice show.
 - Text in quotes if it looks like something else, such as `"12"`.
+- Merged cells, and hidden rows and columns, also the ones that a filter hides, after the rows of each sheet:
+
+  ```diff
+   [merged] A1:C1
+  -[hidden] F:G
+  +[hidden] F:G 12:15
+  ```
+
 - Comments, names, hidden sheets, and the copies of sheets of other files that LibreOffice keeps for its links.
 - A row or a cell that is repeated more than 1000 times only once, with the number.
 - Title, author, keywords and the rest of the properties of the document, with the ones that its author added.
@@ -24,7 +32,7 @@ For `.ods` and `.ots` files, from LibreOffice and others.
 
 ## What it does not show
 
-- Formats, column widths, merged cells, validation rules, filters, shapes, charts and pivot tables. You only see that a part changed, not how.
+- Formats, column widths, validation rules, filters, shapes, charts and pivot tables. You only see that a part changed, not how.
 - How the program would show a number: it is `0.21`, not `21 %`, and has no currency.
 - Tracked changes, headers and footers.
 - The code of macros.

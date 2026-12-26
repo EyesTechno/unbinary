@@ -47,7 +47,7 @@ function cellsBelow(cells, count) {
 }
 
 // How many rows or columns a cell takes.
-const spanned = ({ attributes }, what) => Number(attributes[`table:number-${what}-spanned`]) || 1;
+export const spanned = ({ attributes }, what) => Number(attributes[`table:number-${what}-spanned`]) || 1;
 
 // Rows and cells can be in groups, but the ones of a table inside a cell are not of this one.
 export function* tableItems(element, ...wanted) {

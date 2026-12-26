@@ -82,6 +82,29 @@ test("shows formulas with their last value", async (t) => {
   ]);
 });
 
+test("shows merged cells, and hidden rows and columns", async (t) => {
+  const columns = `<table:table-column table:number-columns-repeated="2"/>
+    <table:table-column-group><table:table-column table:visibility="collapse" table:number-columns-repeated="2"/></table:table-column-group>
+    <table:table-column table:visibility="visible"/><table:table-column table:visibility="collapse"/>`;
+  const merged = cell('table:number-columns-spanned="2" table:number-rows-spanned="3"', "<text:p>Total</text:p>");
+  const covered = '<table:covered-table-cell table:number-columns-repeated="2"/>';
+  const rows = [
+    row(text("a") + merged + "<table:covered-table-cell/>"),
+    row(text("b") + covered, 'table:visibility="collapse"'),
+    row(text("c") + covered, 'table:visibility="filter"'),
+    row(cell('table:number-columns-spanned="1"'), 'table:number-rows-repeated="2"'),
+    row(cell(""), 'table:visibility="collapse" table:number-rows-repeated="5000"'),
+  ];
+  assert.deepEqual(await contentOf(t, makeSheet(columns + rows.join(""))), [
+    "== Sheet: Budget",
+    "A: a | B: Total",
+    "A: b",
+    "A: c",
+    "[merged] B1:C3",
+    "[hidden] C:D F:F 2:3 6:5005",
+  ]);
+});
+
 test("shows hidden sheets, names and comments, but not shapes", async (t) => {
   const comment =
     "<office:annotation><dc:creator>Ann</dc:creator><dc:date>2024</dc:date><text:p>Ann:</text:p><text:p>Check</text:p><text:p>it</text:p></office:annotation>";
