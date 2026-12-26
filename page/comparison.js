@@ -1,9 +1,10 @@
 import { File } from "../src/file.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 import { toText } from "../src/text.js";
-import { findChanges, isTitle, markWords, pairLines, writeDiff } from "./diff.js";
+import { alike, findChanges, isTitle, markWords, pairLines, wordsIn, writeDiff } from "./diff.js";
 import { compareFlow } from "./flow.js";
 import { withMemory } from "./memory.js";
+import { findMoved, withoutNumber } from "./moved.js";
 import { Moves, SHEETS, cellsOf, readSheets, sheetKeys, valuesOf } from "./sheets.js";
 
 // Less than in the command line, because a page has less memory.
@@ -15,6 +16,10 @@ const CHECKSUMS = { default: "== Parts", pdf: "== Pages", zip: undefined };
 const CONTEXT = 3;
 // Fewer equal lines than this are not worth a button.
 const SHORTEST_GAP = 4;
+// A text that is in another place counts as moved from this many words. Shorter ones can be there by chance.
+const LEAST_MOVED = 4;
+// How alike two lines have to be, from 0 to 1, if somebody also changed one between others that moved.
+const LEAST_ALIKE = 0.6;
 // How much of a line the page shows.
 const LONGEST_SHOWN = 10_000;
 
@@ -71,8 +76,9 @@ export class Comparison {
   // The number of each page or slide, by the line of its title.
   #titles;
   // All the lines of the two files in the order of the result: { from, newFrom, count } for lines that are the same, and
-  // [index, new index] for a line that changed. One of them is undefined if the line is new or was removed. If one is a
-  // PDF, { old, now } has the lines that changed, as compareFlow gives them.
+  // [index, new index] for a line that changed. One of them is undefined if the line is new or was removed. For lines that
+  // moved, { left, isUp } has them where they were and { arrived, from, isUp } has each one where it is now. If one of the
+  // files is a PDF, { old, now } has the lines that changed, as compareFlow gives them.
   #steps = [];
   #rows;
 
@@ -89,35 +95,83 @@ export class Comparison {
 
   #compareLines() {
     const [before, after] = [this.#before, this.#after];
-    this.#addSteps(findChanges(before, after), before, after);
+    this.#addSteps(findChanges(before, after), [before, after], [before, after]);
   }
 
   #compareSheets() {
     const [before, after] = [this.#before, this.#after];
     this.#sheets = [readSheets(before), readSheets(after)];
-    const changes = findChanges(...[before, after].map((lines, side) => sheetKeys(lines, this.#sheets[side])));
-    this.#addSteps(changes, ...[before, after].map((lines, side) => lines.map((line, index) => (this.#sheets[side].numbers[index] > 0 ? valuesOf(line) : line))));
+    const keys = [before, after].map((lines, side) => sheetKeys(lines, this.#sheets[side]));
+    this.#addSteps(findChanges(...keys), keys, [before, after].map((lines, side) => lines.map((line, index) => (this.#sheets[side].numbers[index] > 0 ? valuesOf(line) : line))));
     // With the rows that have a partner, a formula is the same if its references only followed them.
-    const steps = this.#steps.flatMap((step) => (Array.isArray(step) ? [step] : Array.from({ length: step.count }, (_, at) => [step.from + at, step.newFrom + at])));
-    this.#moves = new Moves(...this.#sheets, steps.filter((step) => !step.includes(undefined)));
+    const steps = this.#steps.flatMap((step) => (!step.count ? [step] : Array.from({ length: step.count }, (_, at) => [step.from + at, step.newFrom + at])));
+    this.#moves = new Moves(...this.#sheets, steps.filter((step) => Array.isArray(step) && !step.includes(undefined)));
     this.#steps = [];
-    for (const [index, newIndex] of steps) {
+    for (const step of steps) {
+      const [index, newIndex] = Array.isArray(step) ? step : [];
       if (index !== undefined && newIndex !== undefined && this.#moves.follow(before[index], index) === after[newIndex]) this.#addSame(index, newIndex, 1);
-      else this.#steps.push([index, newIndex]);
+      else this.#steps.push(step);
     }
   }
 
-  // The texts are the ones to find the line that each one became.
-  #addSteps(changes, before, after) {
+  // The keys are equal for lines that are the same, and the texts are the ones to find the line that each one became.
+  #addSteps(changes, keys, texts) {
+    const [partners, newPartners] = this.#findMoved(changes, keys, texts);
     let [at, newAt] = [0, 0];
     for (const { from, to, newFrom, newTo } of changes) {
       this.#addSame(at, newAt, from - at);
-      for (const [index, newIndex] of pairLines(before.slice(from, to), after.slice(newFrom, newTo))) {
-        this.#steps.push([index === undefined ? undefined : from + index, newIndex === undefined ? undefined : newFrom + newIndex]);
+      const rest = (start, end, moved) => Array.from({ length: end - start }, (_, index) => start + index).filter((index) => moved[index] === -1);
+      const [mine, theirs] = [rest(from, to, partners), rest(newFrom, newTo, newPartners)];
+      const pairs = pairLines(mine.map((index) => texts[0][index]), theirs.map((index) => texts[1][index]));
+      // The lines that moved go between the others.
+      let [next, newNext] = [from, newFrom];
+      const addMoved = (end, newEnd) => {
+        for (; next < end; next++) if (partners[next] !== -1) this.#addLeft(next, partners[next] < newNext);
+        for (; newNext < newEnd; newNext++) if (newPartners[newNext] !== -1) this.#addArrived(newNext, newPartners[newNext], newPartners[newNext] >= next, keys);
+      };
+      for (const [index, newIndex] of pairs) {
+        const pair = [mine[index], theirs[newIndex]];
+        addMoved(pair[0] ?? next, pair[1] ?? newNext);
+        this.#steps.push(pair);
+        if (pair[0] !== undefined) next = pair[0] + 1;
+        if (pair[1] !== undefined) newNext = pair[1] + 1;
       }
+      addMoved(to, newTo);
       [at, newAt] = [to, newTo];
     }
     this.#addSame(at, newAt, this.#before.length - at);
+  }
+
+  #findMoved(changes, keys, texts) {
+    const [isAlone, isNewAlone] = [new Uint8Array(keys[0].length), new Uint8Array(keys[1].length)];
+    for (const { from, to, newFrom, newTo } of changes) {
+      isAlone.fill(1, from, to);
+      isNewAlone.fill(1, newFrom, newTo);
+    }
+    // A title belongs to what is below it.
+    const canMove = (lines, isFree) => (index) => Boolean(isFree[index]) && !isTitle(lines[index]);
+    return findMoved(...keys, canMove(this.#before, isAlone), canMove(this.#after, isNewAlone), {
+      size: 1,
+      isAlike: (index, other) => withoutNumber(keys[0][index]) === withoutNumber(keys[1][other]) || alike(texts[0][index], texts[1][other]) >= LEAST_ALIKE,
+      isEnough(index, count) {
+        let words = 0;
+        for (let at = index; at < index + count; at++) words += wordsIn(texts[0][at]);
+        return words >= LEAST_MOVED;
+      },
+    });
+  }
+
+  #addLeft(index, isUp) {
+    const last = this.#steps.at(-1);
+    if (last?.left && last.isUp === isUp) last.left.push(index);
+    else this.#steps.push({ left: [index], isUp });
+  }
+
+  #addArrived(newIndex, index, isUp, keys) {
+    const [line, newLine] = [keys[0][index], keys[1][newIndex]];
+    // It moved, and somebody also changed it.
+    if (withoutNumber(line) !== withoutNumber(newLine)) this.#steps.push([index, newIndex]);
+    else this.#steps.push({ arrived: newIndex, isUp, pieces: line === newLine ? undefined : markWords(line, newLine)[1] });
   }
 
   #addSame(from, newFrom, count) {
@@ -130,13 +184,13 @@ export class Comparison {
   // How many lines changed, are new or are gone, and in which sections.
   summary() {
     const count = (isCounted) => {
-      const counts = { changed: 0, added: 0, removed: 0 };
+      const counts = { changed: 0, added: 0, removed: 0, moved: 0 };
       const sections = new Map();
       const [titles, newTitles] = [titlesOf(this.#before, this.#titles[0]), titlesOf(this.#after, this.#titles[1])];
-      for (const [index, newIndex] of this.#changedLines()) {
+      for (const [index, newIndex, isMoved] of this.#changedLines()) {
         const [line, newLine] = [this.#before[index], this.#after[newIndex]];
         if (!isCounted(line, newLine)) continue;
-        counts[line === undefined ? "added" : newLine === undefined ? "removed" : "changed"]++;
+        counts[isMoved ? "moved" : line === undefined ? "added" : newLine === undefined ? "removed" : "changed"]++;
         const title = newLine === undefined ? titles(index) : newTitles(newIndex);
         sections.set(title, (sections.get(title) ?? 0) + 1);
       }
@@ -152,7 +206,8 @@ export class Comparison {
       if (step.old) {
         const now = step.now.filter(({ pieces }) => pieces);
         for (let at = 0; at < Math.max(step.old.length, now.length); at++) yield [step.old[at]?.index, now[at]?.index];
-      } else if (!step.count) yield step;
+      } else if (step.arrived !== undefined) yield [undefined, step.arrived, true];
+      else if (Array.isArray(step)) yield step;
     }
   }
 
@@ -181,7 +236,18 @@ export class Comparison {
     if (last === 0 && this.#steps[0].count) return;
     for (const [at, step] of this.#steps.entries()) {
       if (!step.count) {
-        if (step.old) {
+        if (step.left) {
+          const first = step.left.find((index) => this.#before[index]) ?? step.left[0];
+          yield { kind: "left", isUp: step.isUp, count: step.left.length, number: this.#numberOf(0, first), ...cutPieces([[this.#before[first], false]]) };
+        } else if (step.arrived !== undefined) {
+          const isNext = (other) => other?.arrived !== undefined && other.isUp === step.isUp;
+          if (!isNext(this.#steps[at - 1])) {
+            let end = at;
+            while (isNext(this.#steps[end])) end++;
+            yield { kind: "arrived", isUp: step.isUp, count: end - at };
+          }
+          yield { kind: "moved", number: this.#numberOf(1, step.arrived), ...cutPieces(step.pieces ?? [[this.#after[step.arrived], false]]) };
+        } else if (step.old) {
           for (const { pieces } of step.old) yield { kind: "removed", ...cutPieces(pieces) };
           for (const { index, pieces } of step.now) yield pieces ? { kind: isTitle(this.#after[index]) ? "title" : "added", ...cutPieces(pieces) } : this.#sameRow(index);
         } else yield* this.#changedRows(...step);

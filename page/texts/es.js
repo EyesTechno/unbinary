@@ -29,13 +29,14 @@ export default {
   identical: "Los dos archivos son idénticos.",
   sameText: "El texto es el mismo, pero los archivos no.",
   sameAll: "Todo lo que esta página sabe leer es igual. Los archivos no son idénticos, algo normal si uno se volvió a guardar.",
-  changes: ({ changed, added, removed }) => {
+  changes: ({ changed, added, removed, moved }) => {
     const parts = [
       changed && plural(changed, "línea cambiada", "líneas cambiadas"),
       added && plural(added, "nueva", "nuevas"),
       removed && plural(removed, "quitada", "quitadas"),
+      moved && plural(moved, "movida", "movidas"),
     ].filter(Boolean);
-    return `${parts.join(", ").replace(/^([\d.]+) (nuev|quit)/, (_, count, word) => `${count} ${count === "1" ? "línea" : "líneas"} ${word}`)}.`;
+    return `${parts.join(", ").replace(/^([\d.]+) (nuev|quit|movid)/, (_, count, word) => `${count} ${count === "1" ? "línea" : "líneas"} ${word}`)}.`;
   },
   where: "Dónde",
   mainText: "texto principal",
@@ -44,6 +45,9 @@ export default {
   row: "Fila",
   removed: "Quitado: ",
   added: "Nuevo: ",
+  moved: "Movido: ",
+  left: (count, isUp) => `${plural(count, "línea se movió", "líneas se movieron")} de aquí hacia ${isUp ? "arriba" : "abajo"}`,
+  arrived: (isUp) => `Movido aquí desde más ${isUp ? "abajo" : "arriba"}`,
   equal: (count) => plural(count, "línea sin cambios", "líneas sin cambios"),
   show: "Mostrar",
   more: "Mostrar más cambios",
@@ -142,7 +146,7 @@ export default {
         "No muestra el aspecto de las páginas, ni fuentes y colores que no están en un estilo.",
         "En un PDF se comparan las palabras. Si solo pasaron a otra línea o a otra página, no es un cambio.",
         "En Excel, cada fila es una línea con su número y las letras de sus columnas. Si añades o quitas filas, las de debajo y las fórmulas que las siguen no cuentan como cambios.",
-        "Un texto que se movió sale como quitado en un sitio y nuevo en otro.",
+        "Un texto que ahora está en otro sitio sale como movido, si tiene más de unas pocas palabras.",
         "Las descripciones de estilos y formatos están en inglés, como en la línea de comandos.",
       ],
     ],

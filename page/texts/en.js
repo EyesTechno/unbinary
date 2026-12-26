@@ -29,13 +29,14 @@ export default {
   identical: "The two files are identical.",
   sameText: "The text is the same, but the files are not.",
   sameAll: "Everything that this page can read is the same. The files are not identical, which is normal if one was saved again.",
-  changes: ({ changed, added, removed }) => {
+  changes: ({ changed, added, removed, moved }) => {
     const parts = [
       changed && plural(changed, "line changed", "lines changed"),
       added && `${added.toLocaleString("en")} new`,
       removed && `${removed.toLocaleString("en")} removed`,
+      moved && `${moved.toLocaleString("en")} moved`,
     ].filter(Boolean);
-    return `${parts.join(", ").replace(/^([\d,]+) (new|removed)/, (_, count, word) => `${count} ${word} ${count === "1" ? "line" : "lines"}`)}.`;
+    return `${parts.join(", ").replace(/^([\d,]+) (new|removed|moved)/, (_, count, word) => `${count} ${word} ${count === "1" ? "line" : "lines"}`)}.`;
   },
   where: "Where",
   mainText: "main text",
@@ -44,6 +45,9 @@ export default {
   row: "Row",
   removed: "Removed: ",
   added: "New: ",
+  moved: "Moved: ",
+  left: (count, isUp) => `${plural(count, "line", "lines")} moved ${isUp ? "up" : "down"} from here`,
+  arrived: (isUp) => `Moved here from further ${isUp ? "down" : "up"}`,
   equal: (count) => plural(count, "line without changes", "lines without changes"),
   show: "Show",
   more: "Show more changes",
@@ -100,7 +104,7 @@ export default {
         "It does not show how the pages look, or fonts and colors that are not in a style.",
         "In a PDF, it compares the words. If they only moved to another line or page, that is not a change.",
         "In Excel, each row is a line with its number and the letters of its columns. If you add or remove rows, the ones below and the formulas that follow them do not count as changes.",
-        "Text that moved shows as removed in one place and new in another.",
+        "Text that is now in another place is marked as moved, if it has more than a few words.",
       ],
     ],
     [

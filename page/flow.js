@@ -1,6 +1,7 @@
 // Compares texts whose lines end wherever the page was full, as in a PDF. There one new word moves the words of all the
 // lines below it, so this compares the words, and then shows the lines where one of them changed.
 import { findChanges, isTitle } from "./diff.js";
+import { findMoved } from "./moved.js";
 
 const WORDS = /(?:[.·_…-] ?){4,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|[\p{L}\p{M}\p{N}]+(?:['’.,:/@_-][\p{L}\p{M}\p{N}]+)*|\S/gu;
 // The signs of a heading or of a list at the start of a line, which are not the same in a PDF and in a Word file.
@@ -8,6 +9,9 @@ const MARK = /^\s*(?:#{1,6} |[-•◦▪‣] )?/;
 const DESCRIPTIONS = /^== (Styles|Properties|Bookmarks|Attachments|Normal format)$/;
 const HYPHEN = /^[-\u2010\u00ad]$/;
 const isWord = (text) => /[\p{L}\p{N}]/u.test(text);
+// A text of this many words that is in another place counts as moved, if at least the first number of them are together
+// only once in what was removed and in what is new.
+const MOVED = { size: 5, least: 8 };
 // Between two changes, fewer equal words than this for each word that changed are only a coincidence, such as "of the".
 const LEAST_EQUAL = 1 / 8;
 
@@ -125,7 +129,13 @@ export function compareFlow(before, after, isMixed) {
   const texts = [mine, theirs].map((words) => words.map(({ text }) => text));
   const changes = withoutCoincidences(findChanges(...texts), texts);
   for (const [at, change] of changes.entries()) slide(change, changes[at - 1], changes[at + 1], mine, theirs);
-  const marks = [marksOf(mine, changes, "from", "to"), marksOf(theirs, changes, "newFrom", "newTo")];
+  const isAlone = [changes, changes].map((_, side) => {
+    const alone = new Uint8Array(texts[side].length);
+    for (const { from, to, newFrom, newTo } of changes) alone.fill(1, side === 0 ? from : newFrom, side === 0 ? to : newTo);
+    return (index) => alone[index] === 1;
+  });
+  const moved = findMoved(...texts, ...isAlone, { size: MOVED.size, isAlike: (index, other) => texts[0][index] === texts[1][other], isEnough: (_, count) => count >= MOVED.least });
+  const marks = [marksOf(mine, changes, "from", "to", moved[0]), marksOf(theirs, changes, "newFrom", "newTo", moved[1])];
 
   const steps = [];
   let shown = 0;
@@ -138,10 +148,28 @@ export function compareFlow(before, after, isMixed) {
     const [first, last] = [now[0], now.at(-1)];
     const changed = new Set(now);
     const between = now.length > 0 ? Array.from({ length: last - first + 1 }, (_, index) => first + index) : [];
-    steps.push({
-      old: old.map((index) => ({ index, pieces: cut(before[index], marks[0].get(index)) })),
-      now: between.map((index) => ({ index, pieces: changed.has(index) ? cut(after[index], marks[1].get(index)) : undefined })),
-    });
+    let step = { old: [], now: [] };
+    for (const index of old) {
+      const mark = marks[0].get(index);
+      if (!mark?.isMoved) step.old.push({ index, pieces: cut(before[index], mark) });
+      else if (steps.at(-1)?.left && steps.at(-1).isUp === mark.isUp) steps.at(-1).left.push(index);
+      else {
+        if (step.old.length > 0) steps.push(step);
+        step = { old: [], now: [] };
+        steps.push({ left: [index], isUp: mark.isUp });
+      }
+    }
+    for (const index of between) {
+      const mark = marks[1].get(index);
+      if (!mark?.isMoved) {
+        step.now.push({ index, pieces: changed.has(index) ? cut(after[index], mark) : undefined });
+        continue;
+      }
+      if (step.old.length + step.now.length > 0) steps.push(step);
+      step = { old: [], now: [] };
+      steps.push({ arrived: index, isUp: mark.isUp, pieces: mark.unmoved.length > 0 ? cut(after[index], { ranges: mark.unmoved }) : undefined });
+    }
+    if (step.old.length + step.now.length > 0) steps.push(step);
     if (now.length > 0) shown = last + 1;
   }
   addSame(after.length);
@@ -181,24 +209,41 @@ function slide(change, last, next, mine, theirs) {
   for (const name of ["from", "to", "newFrom", "newTo"]) change[name] += move;
 }
 
-// The parts of each line that changed, and if that is all of it.
-function marksOf(words, changes, from, to) {
+const isNumber = (text) => /^(\d+(\.\d+)*|[.)])$/.test(text);
+
+// For each line where something changed: the parts that did, if that is all of it, and if it moved. A line that moved can
+// have another number in front of it, such as the one of a clause.
+function marksOf(words, changes, from, to, partners) {
   const marks = new Map();
-  const counts = new Map();
-  for (const { places } of words) for (const [line] of places) counts.set(line, (counts.get(line) ?? 0) + 1);
   for (const change of changes) {
-    for (const { places } of words.slice(change[from], change[to])) {
-      for (const [line, start, end] of places) {
-        if (!marks.has(line)) marks.set(line, { ranges: [], left: counts.get(line), change });
+    for (let at = change[from]; at < change[to]; at++) {
+      for (const [line, start, end] of words[at].places) {
+        if (!marks.has(line)) marks.set(line, { ranges: [], change, isWhole: true, isMoved: true, unmoved: [] });
         const mark = marks.get(line);
-        mark.left--;
         // Words that changed one after another are one piece.
         if (mark.change === change && mark.ranges.length > 0) mark.ranges.at(-1)[1] = end;
         else mark.ranges.push([start, end]);
         mark.change = change;
+        if (partners[at] === -1) mark.unmoved.push([start, end]);
+        else mark.isUp = from === "from" ? partners[at] < change.newFrom : partners[at] >= change.to;
       }
     }
   }
+  let [at, isIn] = [0, false];
+  const seen = new Map();
+  for (const [index, { text, places }] of words.entries()) {
+    while (at < changes.length && changes[at][to] <= index) at++;
+    isIn = at < changes.length && changes[at][from] <= index;
+    for (const [line] of places) {
+      const mark = marks.get(line);
+      if (!mark) continue;
+      const position = seen.get(line) ?? 0;
+      seen.set(line, position + 1);
+      if (!isIn) mark.isWhole = false;
+      if (partners[index] === -1 && !(position < 2 && isNumber(text))) mark.isMoved = false;
+    }
+  }
+  for (const mark of marks.values()) mark.isMoved &&= mark.isUp !== undefined;
   return marks;
 }
 
@@ -212,7 +257,7 @@ function groupLines(changes, mine, theirs, [marks, newMarks]) {
   const groups = [];
   for (const { from, to, newFrom, newTo } of changes) {
     const [old, now] = [linesOf(mine, from, to), linesOf(theirs, newFrom, newTo)];
-    const isWhole = [...old.map((line) => marks.get(line)), ...now.map((line) => newMarks.get(line))].every(({ left }) => left === 0);
+    const isWhole = [...old.map((line) => marks.get(line)), ...now.map((line) => newMarks.get(line))].every((mark) => mark.isWhole);
     if (!isWhole && old.length === 0) old.push(partner(theirs, newFrom, mine, from - 1, to));
     if (!isWhole && now.length === 0) now.push(partner(mine, from, theirs, newFrom - 1, newTo));
     const at = newFrom === 0 ? 0 : lastLineOf(theirs, newFrom - 1) + 1;
@@ -228,7 +273,7 @@ function groupLines(changes, mine, theirs, [marks, newMarks]) {
 
 function cut(text, mark) {
   // If all of it changed, marks would only be noise.
-  if (!mark || mark.left === 0) return [[text, false]];
+  if (!mark || mark.isWhole) return [[text, false]];
   const pieces = [];
   let at = 0;
   for (const [start, end] of mark.ranges) {
