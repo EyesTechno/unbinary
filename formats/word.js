@@ -29,7 +29,6 @@ const NOTES = {
   endnotes: { name: "w:endnote", mark: "w:endnoteReference", label: say`[endnote]` },
   comments: { name: "w:comment", mark: "w:commentReference", label: say`[comment]` },
 };
-const MARKS = new Map(Object.values(NOTES).map(({ mark, label }) => [mark, label]));
 const TITLES = {
   header: "Header",
   footer: "Footer",
@@ -38,12 +37,27 @@ const TITLES = {
   comments: "Comments",
 };
 const SKIP = new Set(["w:pPr", "w:rPr", "w:tblPr", "w:tcPr", "w:sectPr", "w:sdtPr", "w:instrText", "w:delInstrText"]);
-const TEXT = new Set(["w:t", "w:delText", "m:t"]);
-const BREAKS = new Set(["w:br", "w:cr"]);
 const INSERTED = new Set(["w:ins", "w:moveTo"]);
 const DELETED = new Set(["w:del", "w:moveFrom"]);
 const INSERTED_SIGNS = ["{+", "+}"];
 const DELETED_SIGNS = ["[-", "-]"];
+
+// The text of each element inside a paragraph. The other ones only have the text of what is inside.
+const READERS = new Map([
+  ...["w:t", "w:delText", "m:t"].map((name) => [name, words]),
+  ...["w:tab", "w:ptab"].map((name) => [name, () => "\t"]),
+  ...["w:br", "w:cr"].map((name) => [name, () => "\n"]),
+  ["w:noBreakHyphen", () => "\u2011"],
+  ["w:sym", ({ attributes }) => `[symbol ${attributes["w:font"]} ${attributes["w:char"]}]`],
+  ["w:ffData", formField],
+  ...Object.values(NOTES).map(({ mark, label }) => [mark, () => label]),
+  ...[...INSERTED].map((name) => [name, (...inside) => marked(inline(...inside), INSERTED_SIGNS)]),
+  ...[...DELETED].map((name) => [name, (...inside) => marked(inline(...inside), DELETED_SIGNS)]),
+  ["w:hyperlink", hyperlink],
+  ...["w:drawing", "w:pict", "w:object"].map((name) => [name, graphic]),
+  ["w:p", (item, context, boxes) => putAside(paragraph(item, context), boxes)],
+  ["w:tbl", (item, context, boxes) => putAside(table(item, context), boxes)],
+]);
 
 export default {
   id: "word",
@@ -164,35 +178,40 @@ function signsOfRow(properties) {
 
 const cellText = (element, context) => [...blocks(element, context)].join("<br>");
 
+// The text of what is inside an element. What does not fit in a line goes to `boxes`.
 function inline(element, context, boxes) {
+  const { fields } = context;
   let text = "";
   for (const item of contents(element, SKIP)) {
-    const { name, attributes } = item;
-    text += context.fields?.before.get(item) ?? "";
-    if (TEXT.has(name))
-      text += context.fields?.instead.get(item) ?? item.children.filter((part) => typeof part === "string").join("");
-    else if (name === "w:tab" || name === "w:ptab") text += "\t";
-    else if (BREAKS.has(name)) text += "\n";
-    else if (name === "w:noBreakHyphen") text += "\u2011";
-    else if (name === "w:sym") text += `[symbol ${attributes["w:font"]} ${attributes["w:char"]}]`;
-    else if (name === "w:ffData") text += formField(item);
-    else if (MARKS.has(name)) text += MARKS.get(name);
-    else if (name === "w:p") boxes.push(...paragraph(item, context));
-    else if (name === "w:tbl") boxes.push(...table(item, context));
-    else if (INSERTED.has(name)) text += marked(inline(item, context, boxes), INSERTED_SIGNS);
-    else if (DELETED.has(name)) text += marked(inline(item, context, boxes), DELETED_SIGNS);
-    else if (isEquation(name)) text += equation(item, (part) => inline(part, context, boxes));
-    else if (name === "w:hyperlink") text += hyperlink(item, inline(item, context, boxes), context);
-    else {
-      if (name === "w:drawing" || name === "w:pict" || name === "w:object") {
-        text += linkedParts(context.zip, item, context.links);
-        boxes.push(...graphicLines(context.zip, item, context.links));
-      }
-      text += inline(item, context, boxes);
-    }
-    text += context.fields?.after.get(item) ?? "";
+    text += fields?.before.get(item) ?? "";
+    text += textOf(item, context, boxes);
+    text += fields?.after.get(item) ?? "";
   }
   return text;
+}
+
+function textOf(item, context, boxes) {
+  const read = READERS.get(item.name);
+  if (read) return read(item, context, boxes);
+  if (isEquation(item.name)) return equation(item, (part) => inline(part, context, boxes));
+  return inline(item, context, boxes);
+}
+
+const isText = (part) => typeof part === "string";
+
+function words(item, { fields }) {
+  return fields?.instead.get(item) ?? item.children.filter(isText).join("");
+}
+
+function putAside(lines, boxes) {
+  boxes.push(...lines);
+  return "";
+}
+
+function graphic(item, context, boxes) {
+  const parts = linkedParts(context.zip, item, context.links);
+  boxes.push(...graphicLines(context.zip, item, context.links));
+  return parts + inline(item, context, boxes);
 }
 
 // The check boxes and lists of old forms. The document only has what somebody chose, and not as text.
@@ -210,8 +229,10 @@ function formField(element) {
 
 const marked = (text, [start, end]) => (text ? start + text + end : "");
 
-function hyperlink({ attributes }, text, { links }) {
-  const url = links.find(({ id }) => id === attributes["r:id"])?.url;
+function hyperlink(item, context, boxes) {
+  const { attributes } = item;
+  const text = inline(item, context, boxes);
+  const url = context.links.find(({ id }) => id === attributes["r:id"])?.url;
   return url === undefined ? text : `[${text}](${withPlace(url, attributes["w:anchor"])})`;
 }
 
