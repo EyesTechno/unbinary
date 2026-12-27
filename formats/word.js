@@ -17,7 +17,7 @@ import {
 import { listOfficeParts } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 import { WordFormats } from "../src/word-formats.js";
-import { styleLines } from "../src/word-styles.js";
+import { styleLines, stylesIn } from "../src/word-styles.js";
 import { readTable } from "../src/word-tables.js";
 
 const NOTES = { footnotes: "w:footnote", endnotes: "w:endnote" };
@@ -57,11 +57,13 @@ export default {
     const isLarge = zip.read(main).length > LARGEST_WITH_FORMATS;
     if (!isLarge) formats.read(child(document, "w:body") ?? document);
 
+    const roots = [document];
     const extra = links.filter(({ type, part }) => type in TITLES && part && zip.has(part));
     extra.sort((a, b) => (a.part < b.part ? -1 : 1));
     for (const { type, part } of extra) {
       const context = { zip, links: relationships(zip, part), styles };
       const root = readOfficeTree(zip, part);
+      roots.push(root);
       const lines = [...partLines(type, root, context)];
       if (!lines.some((line) => line.trim())) continue;
       yield "";
@@ -70,11 +72,15 @@ export default {
       if (type !== "comments" && !isLarge) formats.read(root);
     }
     yield* section("Formats", isLarge ? [TOO_LARGE] : formats.lines());
-    yield* section("Styles", styleLines(stylesRoot));
+    yield* section("Styles", styleLines(stylesRoot, isTemplate(zip) ? undefined : stylesIn(roots)));
     yield* propertyLines(zip);
     yield* listOfficeParts(zip);
   },
 };
+
+// The styles of a template are for the documents that somebody makes with it.
+const isTemplate = (zip) =>
+  zip.has("[Content_Types].xml") && /template\.(main|macroEnabledTemplate)/.test(zip.read("[Content_Types].xml"));
 
 function* partLines(type, root, context) {
   if (type === "comments") {

@@ -1,4 +1,4 @@
-import { child } from "./office.js";
+import { child, descendants, isTrue } from "./office.js";
 import { compareTexts } from "./order.js";
 import { isSame, list, say, word } from "./phrase.js";
 
@@ -39,11 +39,24 @@ const FONTS = {
   cs: (name) => say`cs font ${name}`,
 };
 
-// One line for each style, by name: "Title (paragraph, based on Normal): font Arial, 20 pt, bold".
-export function styleLines(root) {
-  const styles = root.children.filter(({ name }) => name === "w:style");
+const USES = new Set(["w:pStyle", "w:rStyle", "w:tblStyle"]);
+
+// The ids of the styles that the paragraphs, words and tables of these parts have.
+export function stylesIn(roots) {
+  const used = new Set();
+  for (const root of roots) {
+    for (const { name, attributes } of descendants(root)) if (USES.has(name)) used.add(attributes["w:val"]);
+  }
+  return used;
+}
+
+// One line for each style that is used, by name: "Title (paragraph, based on Normal): font Arial, 20 pt, bold". Programs
+// add and take away the others on their own. Without `used`, it shows all of them.
+export function styleLines(root, used) {
+  const all = root.children.filter(({ name }) => name === "w:style");
+  const styles = used ? onlyUsed(all, used) : all;
   const nameOf = (style) => child(style, "w:name")?.attributes["w:val"] ?? style.attributes["w:styleId"] ?? "";
-  const names = new Map(styles.map((style) => [style.attributes["w:styleId"], nameOf(style)]));
+  const names = new Map(all.map((style) => [style.attributes["w:styleId"], nameOf(style)]));
 
   const lines = styles.map((style) => {
     const base = child(style, "w:basedOn")?.attributes["w:val"];
@@ -55,6 +68,20 @@ export function styleLines(root) {
   lines.sort(compareTexts);
   const defaults = child(root, "w:docDefaults");
   return defaults ? [withSettings(say`Defaults`, defaults), ...lines] : lines;
+}
+
+// With the ones that they are based on, and the ones of what has no style of its own. What uses the styles of lists is in
+// another part.
+function onlyUsed(styles, used) {
+  const byId = new Map(styles.map((style) => [style.attributes["w:styleId"], style]));
+  const shown = new Set();
+  const baseOf = (style) => byId.get(child(style, "w:basedOn")?.attributes["w:val"]);
+  for (const style of styles) {
+    const { "w:styleId": id, "w:type": type, "w:default": isDefault } = style.attributes;
+    if (!used.has(id) && type !== "numbering" && !isTrue(isDefault)) continue;
+    for (let next = style; next && !shown.has(next); next = baseOf(next)) shown.add(next);
+  }
+  return styles.filter((style) => shown.has(style));
 }
 
 function withSettings(label, element) {
