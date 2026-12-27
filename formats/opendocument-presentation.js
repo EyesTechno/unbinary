@@ -42,7 +42,7 @@ export default {
       if (!first) yield "";
       first = false;
       const style = styles.get(page.attributes["draw:style-name"]) ?? {};
-      const [title, ...lines] = isDrawing ? drawingLines(page) : slideLines(page, style, footers);
+      const [title, ...lines] = isDrawing ? drawingLines(zip, page) : slideLines(zip, page, style, footers);
       yield title;
       yield* lines;
       const place = title.replace(/^== (Slide|Page)/, (_, kind) => kind.toLowerCase()).replace(/ \(hidden\)$/, "");
@@ -54,33 +54,33 @@ export default {
   },
 };
 
-function* drawingLines(page) {
+function* drawingLines(zip, page) {
   const { "draw:name": name = "" } = page.attributes;
   yield `== Page${name && !NO_NAME.test(name) ? `: ${name}` : ""}`;
-  yield* shapeLines(page);
+  yield* shapeLines(zip, page);
   yield* commentLines(page);
 }
 
-function* slideLines(page, style, footers) {
+function* slideLines(zip, page, style, footers) {
   // The title is in the first line, which git diff repeats after each "@@".
   const title = [...shapesOf(page)].find(
-    (shape) => shape.attributes["presentation:class"] === "title" && textOf(shape).length > 0,
+    (shape) => shape.attributes["presentation:class"] === "title" && textOf(zip, shape).length > 0,
   );
   const hidden = style["presentation:visibility"] === "hidden" ? " (hidden)" : "";
-  yield `== Slide${title ? `: ${textOf(title).join("<br>")}` : ""}${hidden}`;
-  yield* shapeLines(page, title);
+  yield `== Slide${title ? `: ${textOf(zip, title).join("<br>")}` : ""}${hidden}`;
+  yield* shapeLines(zip, page, title);
 
   const footer =
     style["presentation:display-footer"] === "true" && footers.get(page.attributes["presentation:use-footer-name"]);
   if (footer) yield say`[footer] ${footer}`;
   const notes = child(page, "presentation:notes");
-  const lines = notes ? [...shapeLines(notes)] : [];
+  const lines = notes ? [...shapeLines(zip, notes)] : [];
   if (lines.length > 0) yield* withLabel(say`[notes] `, lines);
   yield* commentLines(page);
 }
 
-function* shapeLines(page, title) {
-  for (const shape of shapesOf(page)) if (shape !== title) yield* textOf(shape);
+function* shapeLines(zip, page, title) {
+  for (const shape of shapesOf(page)) if (shape !== title) yield* textOf(zip, shape);
 }
 
 // Shapes in the order of the file, which goes from back to front, with the ones inside groups.
@@ -92,8 +92,8 @@ function* shapesOf(element) {
 }
 
 // The lines of a shape, or none if it only has what LibreOffice fills in.
-function textOf(shape) {
-  const lines = [...new Reader({ children: [] }, FIELDS).blocks({ children: [shape] })];
+function textOf(zip, shape) {
+  const lines = [...new Reader({ children: [] }, { fields: FIELDS, zip }).blocks({ children: [shape] })];
   const fields = Object.values(FIELDS);
   return lines.some((line) => line.trim() && !fields.includes(line)) ? lines : [];
 }

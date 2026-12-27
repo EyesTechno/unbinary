@@ -97,7 +97,10 @@ NAMED = set()
 
 def short_name(part):
     """The name of a part without the number that Office gives it, and with the start of its checksum."""
-    name = str(part.partname)[1:]
+    return with_checksum(str(part.partname)[1:], part.blob)
+
+
+def with_checksum(name, content):
     short = without_number(name)
     if short == name:
         return name
@@ -105,11 +108,13 @@ def short_name(part):
     if base.endswith(".xml"):
         return base
     NAMED.add(name)
-    return f"{base} {hashlib.sha256(part.blob).hexdigest()[:8]}"
+    return f"{base} {hashlib.sha256(content).hexdigest()[:8]}"
 
 
 def without_number(name):
-    return re.sub(r"^((?:word|ppt|xl)/.*[a-z_])\d+(\.\w+)$", r"\1\2", name, flags=re.I)
+    """The name without what the program puts in it. In OpenDocument that is all of it."""
+    name = re.sub(r"^((?:word|ppt|xl)/.*[a-z_])\d+(\.\w+)$", r"\1\2", name, flags=re.I)
+    return re.sub(r"^(Pictures|media)/[^/]+?(\.\w+)$", r"\1/image\2", name)
 
 
 def office_parts(path):

@@ -88,8 +88,13 @@ function hashOf(bytes) {
 }
 
 // Office gives a number to each picture, such as "ppt/media/image12.png", and changes it when others are added or
-// removed. So the name goes without it, and what tells apart two pictures is what they have inside.
-const withoutNumber = (name) => name.replace(/^((?:word|ppt|xl)\/.*[a-z_])\d+(\.\w+)$/i, "$1$2");
+// removed. LibreOffice gives them a long one, such as "Pictures/10000201000002930000010C41725253.png", and another when a
+// different version saves the file. So the name goes without it, and what tells apart two pictures is what they have
+// inside.
+const withoutNumber = (name) =>
+  name
+    .replace(/^((?:word|ppt|xl)\/.*[a-z_])\d+(\.\w+)$/i, "$1$2")
+    .replace(/^(Pictures|media)\/[^/]+?(\.\w+)$/, "$1/image$2");
 
 // The parts of each file whose checksum is in the text.
 const named = new WeakMap();

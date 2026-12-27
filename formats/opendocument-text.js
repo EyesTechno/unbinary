@@ -13,7 +13,7 @@ export default {
   *lines({ zip }) {
     const content = readTree(zip, "content.xml");
     const body = child(child(content, "office:body"), "office:text");
-    yield* new Reader(body).blocks(body);
+    yield* new Reader(body, { zip }).blocks(body);
     yield* pageLines(zip);
     const formats = new OpenDocumentFormats(zip, content);
     formats.readText(body);

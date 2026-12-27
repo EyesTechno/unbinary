@@ -2,9 +2,10 @@
 
 import re
 
+import common
 import tables
 from odf import namespaces as ns
-from odf.opendocument import load
+from odf import opendocument
 
 FIELDNS = "urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:field:1.0"
 NAMES = {FIELDNS: "field", ns.TEXTNS: "text", ns.TABLENS: "table", ns.OFFICENS: "office", ns.DRAWNS: "draw", ns.DCNS: "dc", ns.SVGNS: "svg", ns.STYLENS: "style", ns.PRESENTATIONNS: "presentation",
@@ -13,6 +14,16 @@ SKIP = """dc:creator dc:date office:binary-data office:event-listeners office:fo
 text:ruby-text text:script text:tracked-changes text:alphabetical-index-source text:bibliography-source text:illustration-index-source
 text:object-index-source text:table-index-source text:table-of-content-source text:user-index-source""".split()
 GROUPS = [f"table:table-{name}" for name in ("header-rows", "rows", "row-group", "header-columns", "columns", "column-group")]
+
+
+# The parts of the file that is being read, by their names.
+PARTS = {}
+
+
+def load(path):
+    PARTS.clear()
+    PARTS.update(common.read_parts(path))
+    return opendocument.load(path)
 
 
 def name(node):
@@ -249,7 +260,8 @@ class Text:
             else:
                 href = attribute(node, ns.XLINKNS, "href")
                 if kind in ("draw:image", "draw:object", "draw:object-ole", "draw:plugin") and href:
-                    yield self.mark(f"[{href.removeprefix('./')}]")
+                    part = href.removeprefix("./")
+                    yield self.mark(f"[{common.with_checksum(part, PARTS[part]) if part in PARTS else part}]")
                 yield from self.pieces(elements(node) if kind.startswith("draw:") else node.childNodes, boxes)
 
     def mark(self, text):

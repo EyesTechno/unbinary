@@ -7,7 +7,7 @@ For `.odp`, `.otp`, `.odg` and `.otg` files, from LibreOffice and others. From v
  - Sales by region
 -  - North: 120
 +  - North: 125
- [Pictures/10000201000002930000010C41725253.png]
+ [image.png 5f8a2c31]
 +[notes] Say that the south is late.
 ```
 
@@ -17,7 +17,7 @@ For `.odp`, `.otp`, `.odg` and `.otg` files, from LibreOffice and others. From v
 - Each page of a drawing, with its name if someone gave it one, and the text of its shapes and lines.
 - One line for each paragraph, with `-` for lists, and one for each table row.
 - Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above, as in [Word](word.md).
-- Links in the text, and the names of images and embedded files.
+- Links in the text, the names of embedded files, and images with the start of their checksum, as in [text documents](opendocument-text.md).
 - The footer, notes and comments of each slide.
 - Formats that are not in a style with a name, in one section for each slide or page, after all the text (from version 0.3.0):
 
