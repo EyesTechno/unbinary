@@ -139,6 +139,9 @@ def show_value(cell):
         return text
     if kind in ("float", "percentage", "currency") and get("value") is not None:
         value = get("value")
+        if attribute(cell, TABLENS, "formula") and re.search(r"\.\d{6,}", value):
+            # unbinary leaves out the last digits of a result.
+            value = f"{float(value):.13g}"
         return common.sheet_number(common.number_from(value))
     if kind == "date" and get("date-value"):
         date, _, time = get("date-value").partition("T")
