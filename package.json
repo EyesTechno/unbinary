@@ -1,6 +1,6 @@
 {
   "name": "unbinary",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Readable git diff for Office files, PDFs, databases and other files that git calls binary",
   "license": "MIT",
   "private": true,
