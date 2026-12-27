@@ -28,11 +28,13 @@ def reference(path):
     yield from Reader(document, part).blocks(document.element)
     formats.read(document.element.body)
     rels = [rel for rel in part.rels.values() if not rel.is_external and rel.reltype.split("/")[-1] in SECTIONS]
+    elements = [document.element]
     for rel in sorted(rels, key=lambda rel: str(rel.target_part.partname)):
         target, kind = rel.target_part, rel.reltype.split("/")[-1]
         element = getattr(target, "element", None)
         if element is None:
             element = docx.oxml.parse_xml(target.blob)
+        elements.append(element)
         lines = list(Reader(document, target).section(kind, element))
         if any(line.strip() for line in lines):
             yield from ["", f"== {SECTIONS[kind]} ({str(target.partname)[1:]})", *lines]
@@ -40,7 +42,7 @@ def reference(path):
                 formats.read(element)
     if lines := list(formats.lines()):
         yield from ["", "== Formats", *lines]
-    if styles := has_styles and style_lines(document.styles):
+    if styles := has_styles and style_lines(document.styles, elements):
         yield from ["", "== Styles", *styles]
     yield from zip_parts(path)
 

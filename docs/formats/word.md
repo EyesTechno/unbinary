@@ -53,7 +53,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
   - Only what is different from the style: font, size, color, bold and the like, alignment, indents, spacing, tabs, borders and fill. Also which style a paragraph or some words use, if it is not the usual one.
   - `"Service" to "Price"` is all the text from one paragraph to the other. In a style with 10 paragraphs or more, what most of its text has is said once.
   - One line for each size of page, with its margins, columns and borders.
-- Styles, one in each line, with the font, size, color, spacing, borders and the rest of what they set:
+- The styles that the document uses, one in each line, with the font, size, color, spacing, borders and the rest of what they set:
 
   ```diff
   -Title (paragraph, based on Normal): font Arial, 20 pt, bold, color 2F5496 (theme accent1 shade BF)
@@ -68,7 +68,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - In the formats, what nobody would see or Word writes on its own: the language, spelling marks, how the text is cut in pieces, the font of a script that the text does not have, a format that is equal to the one of the style, spaces and commas, and the entries of a table of contents.
 - The width, borders and vertical position of tables and cells, the format of the numbers of lists and of empty paragraphs, text effects such as glow, and the position of images. You only see that something changed, not where or how.
 - The formats of comments, and of documents with more than 50 MB of text once unpacked or 200,000 lines of formats.
-- What styles say about the menus of Word.
+- What styles say about the menus of Word, and the styles that nothing in the document uses. Those are only shown in templates, `.dotx` and `.dotm`.
 - The numbers of lists, and fields such as page numbers beyond their last result.
 - The formats and shapes added to charts, the cells that their values come from, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - The author and date of tracked changes.

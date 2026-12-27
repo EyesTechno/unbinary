@@ -44,10 +44,10 @@ test("shows each style in one line, by name", async (t) => {
        <w:tblStylePr w:type="firstRow"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="FDE9D9"/></w:tcPr></w:tblStylePr></w:style>
      <w:style w:styleId="N"><w:name w:val="Normal"/><w:pPr><w:spacing w:line="240" w:lineRule="exact"/><w:tabs><w:tab w:val="left" w:pos="100"/></w:tabs></w:pPr></w:style>`,
   );
-  const file = makeWord(p("Text"), { rId1: ["styles", "styles.xml"] }, { "word/styles.xml": styles });
-  assert.deepEqual(await contentOf(t, file), [
-    "Text",
-    "",
+  const table = `<w:tbl><w:tblPr><w:tblStyle w:val="G"/></w:tblPr><w:tr><w:tc>${p("Text", '<w:pStyle w:val="T"/>')}</w:tc></w:tr></w:tbl>`;
+  const file = makeWord(table, { rId1: ["styles", "styles.xml"] }, { "word/styles.xml": styles });
+  const lines = await contentOf(t, file);
+  assert.deepEqual(lines.slice(lines.indexOf("== Styles")), [
     "== Styles",
     "Defaults: font minorHAnsi (theme), cs font Arial, 11 pt",
     "Grid (table, based on Gone): tblInd w=0 type=dxa, border top+bottom single 0.5 pt auto, border left none, firstRow [fill FDE9D9]",
@@ -55,6 +55,33 @@ test("shows each style in one line, by name", async (t) => {
     "Title (paragraph, based on Normal): keep with next, space before 12 pt, space after 0 pt, line 1.15, indent left 36 pt, hanging 0.25 pt, " +
       "align center, bold, not italic, cs italic, color 2F5496 (theme accent1 shade BF), letter spacing -0.5 pt, 16.5 pt, underline single, kern 28",
   ]);
+});
+
+test("shows only the styles that something uses, unless it is a template", async (t) => {
+  const style = (id, inside = "", attributes = "") =>
+    `<w:style ${attributes} w:styleId="${id}"><w:name w:val="${id}"/>${inside}</w:style>`;
+  const styles = [
+    style("Normal", "", 'w:default="1"'),
+    style("Base"),
+    style("Used", '<w:basedOn w:val="Base"/>'),
+    style("Header"),
+    style("Unused"),
+  ];
+  const links = { rId1: ["styles", "styles.xml"], rId2: ["header", "header1.xml"] };
+  const parts = {
+    "word/styles.xml": wordXml("styles", styles.join("")),
+    "word/header1.xml": wordXml("hdr", p("Draft", '<w:pStyle w:val="Header"/>')),
+  };
+  const namesOf = async (more = {}) => {
+    const lines = await contentOf(t, makeWord(p("Text", '<w:pStyle w:val="Used"/>'), links, { ...parts, ...more }));
+    return lines.slice(lines.indexOf("== Styles") + 1).map((line) => line.split(" ")[0]);
+  };
+  assert.deepEqual(await namesOf(), ["Base", "Header", "Normal", "Used"]);
+  const type = "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml";
+  const template = {
+    "[Content_Types].xml": `<Types><Override PartName="/word/document.xml" ContentType="${type}"/></Types>`,
+  };
+  assert.deepEqual(await namesOf(template), ["Base", "Header", "Normal", "Unused", "Used"]);
 });
 
 test("shows a table row in one line, with tables inside others", async (t) => {
