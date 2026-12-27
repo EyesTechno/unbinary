@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { convertBytes, makeWord } from "./helpers.js";
+
+const paragraph = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+
+// The lines of the list of parts, without the checksum of the file.
+async function partsOf(t, text, parts) {
+  const { text: shown } = await convertBytes(t, makeWord(paragraph(text), {}, parts));
+  return shown.slice(shown.indexOf("== Parts\n"), shown.indexOf("\n\n== File")).split("\n").slice(1);
+}
+const changed = (before, after) => after.filter((line, index) => line !== before[index]);
+const without = (lines) => lines.map((line) => line.replace(/ \d+ bytes [\da-f]{16}$/, ""));
+
+const DOCUMENT = {
+  "docProps/core.xml": "<a>Monday</a>",
+  "word/settings.xml": "<a/>",
+  "word/header1.xml": "<a/>",
+  "word/media/image1.png": "a picture",
+  "word/vbaProject.bin": "macros",
+  "customXml/item1.xml": "<a/>",
+};
+
+test("lists the parts that the text does not show, and the others in two lines", async (t) => {
+  assert.deepEqual(without(await partsOf(t, "Hi", DOCUMENT)), [
+    "customXml/item1.xml",
+    "word/media/image1.png",
+    "word/vbaProject.bin",
+    "(text and formats)",
+    "(settings and properties)",
+  ]);
+});
+
+test("says once that the text changed, and once that somebody saved the file", async (t) => {
+  const before = await partsOf(t, "Hi", DOCUMENT);
+  const inText = await partsOf(t, "Hello", { ...DOCUMENT, "word/header1.xml": "<b/>" });
+  assert.deepEqual(without(changed(before, inText)), ["(text and formats)"]);
+  const saved = { "docProps/core.xml": "<a>Tuesday</a>", "word/settings.xml": "<b/>", "word/webSettings.xml": "<a/>" };
+  const again = await partsOf(t, "Hi", { ...DOCUMENT, ...saved });
+  assert.deepEqual(without(changed(before, again)), ["(settings and properties)"]);
+});
+
+test("says which picture changed", async (t) => {
+  const before = await partsOf(t, "Hi", DOCUMENT);
+  const after = await partsOf(t, "Hi", { ...DOCUMENT, "word/media/image1.png": "another picture" });
+  assert.deepEqual(without(changed(before, after)), ["word/media/image1.png"]);
+});
+
+test("notices a name that moved from one part to another", async (t) => {
+  const named = (name) => ({ ...DOCUMENT, [name]: "<c/>" });
+  const before = await partsOf(t, "Hi", named("word/header2.xml"));
+  const after = await partsOf(t, "Hi", named("word/footer2.xml"));
+  assert.deepEqual(without(changed(before, after)), ["(text and formats)"]);
+});

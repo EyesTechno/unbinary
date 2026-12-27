@@ -21,7 +21,7 @@ def local(item):
 
 
 def zip_parts(path):
-    """The properties, and then the list of parts."""
+    """The properties, and then the parts."""
     try:
         items = open_items(path)
         lines = show(list(office_items(path)), TITLES) if items is None else show(items, OPEN_TITLES)
@@ -29,7 +29,7 @@ def zip_parts(path):
         lines = ["(not shown: its XML is damaged)"]
     if lines:
         yield from ["", "== Properties", *lines]
-    yield from common.zip_parts(path)
+    yield from common.office_parts(path)
 
 
 def show(items, titles):

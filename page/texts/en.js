@@ -80,12 +80,10 @@ export default {
   partNames: {
     picture: "picture",
     theme: "colors and fonts",
-    styles: "styles",
     chart: "chart",
     macros: "macros",
-    properties: "properties, such as dates",
-    settings: "settings",
-    content: "content",
+    shown: "text and formats",
+    saved: "settings and properties, such as dates",
   },
   // What the lines do not show, in plain words.
   seenParts: {

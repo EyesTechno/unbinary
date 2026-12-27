@@ -38,16 +38,16 @@ For `.ods` and `.ots` files, from LibreOffice and others.
 
 - A row or a cell that is repeated more than 1000 times only once, with the number.
 - Title, author, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. If only the colors change, `content.xml` is what you see.
+- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only the colors changed, the first one is what you see.
 
 ## What it does not show
 
-- Formats, column widths, validation rules, filters, shapes without text, the formats of charts, and pivot tables. You only see that a part changed, not how.
+- Formats, column widths, validation rules, filters, shapes without text, the formats of charts, and pivot tables. You only see that something changed, not where or how.
 - How the program would show a number: it is `0.21`, not `21 %`, and has no currency.
 - Tracked changes, headers and footers.
 - The code of macros.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
-- Files with a password: only the list of parts. `.fods` files are text already, so git compares them on its own.
+- Files with a password: only the parts. `.fods` files are text already, so git compares them on its own.
 
 LibreOffice writes `meta.xml`, `settings.xml` and the thumbnail again on every save, so their checksums change even if you only save the file.
 

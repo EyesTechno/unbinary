@@ -61,12 +61,12 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
   ```
 
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. If only an image changes, its part is what you see.
+- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some.
 
 ## What it does not show
 
 - In the formats, what nobody would see or Word writes on its own: the language, spelling marks, how the text is cut in pieces, the font of a script that the text does not have, a format that is equal to the one of the style, spaces and commas, and the entries of a table of contents.
-- The width, borders and vertical position of tables and cells, the format of the numbers of lists and of empty paragraphs, text effects such as glow, and the position of images. You only see that a part changed, not how.
+- The width, borders and vertical position of tables and cells, the format of the numbers of lists and of empty paragraphs, text effects such as glow, and the position of images. You only see that something changed, not where or how.
 - The formats of comments, and of documents with more than 50 MB of text once unpacked or 200,000 lines of formats.
 - What styles say about the menus of Word.
 - The numbers of lists, and fields such as page numbers beyond their last result.

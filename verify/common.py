@@ -49,13 +49,56 @@ def without_author(text, author):
     return text.removeprefix(f"{author}:\n") if author else text
 
 
-def zip_parts(path):
+def read_parts(path):
     with zipfile.ZipFile(path) as file:
         names = sorted({name for name in file.namelist() if not name.endswith("/")}, key=lambda n: n.encode("utf-16-be"))
-        yield from ["", "== Parts"]
         for name in names:
-            content = file.read(name)
-            yield f"{name} {len(content)} bytes {hashlib.sha256(content).hexdigest()[:16]}"
+            yield name, file.read(name)
+
+
+def part_line(name, content):
+    return f"{name} {len(content)} bytes {hashlib.sha256(content).hexdigest()[:16]}"
+
+
+def zip_parts(path):
+    yield from ["", "== Parts"]
+    for name, content in read_parts(path):
+        yield part_line(name, content)
+
+
+# The same groups as src/parts.js.
+SHOWN = re.compile(
+    r"word/(document|header|footer|footnotes|endnotes|numbering|styles|people|comments\w*?)\d*\.xml"
+    r"|xl/(workbook|sharedStrings|styles|comments\d*)\.xml"
+    r"|xl/(worksheets|chartsheets|tables|comments|threadedComments|persons)/[^/]+\.xml|xl/drawings/[^/]+\.(xml|vml)"
+    r"|ppt/(presentation|commentAuthors|authors)\.xml"
+    r"|ppt/(slides|slideLayouts|slideMasters|notesSlides|notesMasters|handoutMasters|comments)/[^/]+\.xml"
+    r"|(.*/)?(content|styles)\.xml"
+)
+SAVED = re.compile(
+    r"\[Content_Types\]\.xml|.*\.rels|META-INF/manifest\.xml|(docProps|Thumbnails|Configurations2)/.*"
+    r"|(.*/)?(meta|settings)\.xml|word/(webSettings|fontTable|stylesWithEffects)\.xml|customXml/itemProps\d+\.xml"
+    r"|xl/calcChain\.xml|.*/printerSettings/[^/]+"
+    r"|ppt/(viewProps|presProps|tableStyles|revisionInfo)\.xml|ppt/changesInfos/.*"
+)
+
+
+def office_parts(path):
+    """The parts that the text does not show, and then the others in two lines."""
+    groups = {"text and formats": [], "settings and properties": []}
+    yield from ["", "== Parts"]
+    for name, content in read_parts(path):
+        if SHOWN.fullmatch(name):
+            groups["text and formats"].append((name, content))
+        elif SAVED.fullmatch(name):
+            groups["settings and properties"].append((name, content))
+        else:
+            yield part_line(name, content)
+    for title, parts in groups.items():
+        if parts:
+            together = b"".join(f"{name} {len(content)}\n".encode() + content for name, content in parts)
+            size = sum(len(content) for _, content in parts)
+            yield f"({title}) {size} bytes {hashlib.sha256(together).hexdigest()[:16]}"
 
 
 def file_lines(path):

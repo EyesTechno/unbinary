@@ -83,12 +83,10 @@ export default {
   partNames: {
     picture: "imagen",
     theme: "colores y fuentes",
-    styles: "estilos",
     chart: "gráfico",
     macros: "macros",
-    properties: "propiedades, como las fechas",
-    settings: "ajustes",
-    content: "contenido",
+    shown: "texto y formatos",
+    saved: "ajustes y propiedades, como las fechas",
   },
   seenParts: {
     picture: (count) => plural(count, "imagen", "imágenes"),

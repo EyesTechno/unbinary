@@ -71,7 +71,7 @@ Some clients run the server inside their own program, where it cannot start Node
 
 - The same file always gives the same text: nothing that depends on the time, the computer or the order in which the file was saved.
 - A small change in the file is a small change in the text. One line for each thing that people would call one: a paragraph, a row, a setting.
-- What it cannot show, it says. For a file with parts inside, list each one with its checksum.
+- What it cannot show, it says. For a file with parts inside, list each one with its checksum, but the ones that the text already shows, or that change on every save, together in one line.
 - Titles of sections start with `== `, because `git diff` repeats the last one after each `@@`.
 - If it cannot read a file, it throws `Unreadable` from `src/limits.js`, with the reason.
 - Files are not trusted. Think of sizes that are not true, loops and lists that contain themselves.

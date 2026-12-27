@@ -1,4 +1,5 @@
-import { isZip, listParts, relationships } from "../src/office.js";
+import { isZip, relationships } from "../src/office.js";
+import { listParts } from "../src/parts.js";
 
 const EMPTY = "PK\x05\x06";
 
