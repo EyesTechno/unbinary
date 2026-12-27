@@ -33,7 +33,7 @@ It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, ma
 
 [docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program. If something is not in version 0.1.0, it says from which one.
 
-On 99 real changes of Office files and PDFs from public repositories, not used to improve it, the diff showed the change and little else in 87. This was measured with version 0.7.0. The most common problem was extra lines, above all in PDFs.
+On 77 real changes of Office files and PDFs from public repositories, not used to improve it, the diff showed the change and little else in 70. This was measured with the code after version 0.7.0, and that version had 67. The problem of the other 7 was extra lines, such as the formats of a sheet that move with a new row.
 
 Word, PowerPoint and OpenDocument text and slides also have the formats, such as a word made bold or another margin, in their own section after the text.
 
