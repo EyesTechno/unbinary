@@ -1,7 +1,8 @@
-import { child, listParts, section, withLabel } from "../src/office.js";
+import { child, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readParts } from "../src/opendocument.js";
 import { chartLines } from "../src/opendocument-charts.js";
 import { repeated, spanned, tableItems } from "../src/opendocument-tables.js";
+import { listOfficeParts } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 import { columnName, emptyRows, quoteText, Ranges, showNumber, withoutAuthor } from "../src/sheet.js";
 
@@ -51,7 +52,7 @@ export default {
     }
     yield* section("Names", names);
     yield* propertyLines(zip);
-    yield* listParts(zip);
+    yield* listOfficeParts(zip);
   },
 };
 

@@ -43,11 +43,11 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
   - What most of the text has, in presentations with 10 paragraphs or more of its kind, is said once in `== Formats`, with the size of the slides.
 - `[slide number]` and `[date]` for the ones that PowerPoint fills in on its own. A text box with nothing else is left out.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. If only the position of a shape changes, the slide's own part is what you see.
+- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only the position of a shape changes, the first one is what you see.
 
 ## What it does not show
 
-- Positions, sizes and lines of shapes, animations and transitions. You only see that a part changed, not how.
+- Positions, sizes and lines of shapes, animations and transitions. You only see that something changed, not where or how.
 - In the formats, what PowerPoint writes on its own: the language, spelling marks, how the text is cut in pieces, the smaller size of text that does not fit, and a format that is equal to the one of the layout.
 - The formats of notes and comments, of the master slides and layouts, and of presentations with more than 50 MB of slides once unpacked or 200,000 lines of formats. What the style of a table says is not known, so the formats of its text are always shown.
 - The formats and shapes added to charts, the cells that their values come from, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.

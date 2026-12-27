@@ -9,14 +9,14 @@ const MOST_PARTS = 200;
 const PARTS = [
   [/(^|\/)media\/|^Pictures\/|\.(png|jpe?g|gif|emf|wmf|svg)$/i, "picture"],
   [/(^|\/)theme\//, "theme"],
-  [/styles[^/]*\.xml$/, "styles"],
   [/(^|\/)charts?\//, "chart"],
   [/vbaProject/, "macros"],
-  [/^docProps\/|^meta\.xml$/, "properties"],
-  [/(settings|calcChain|viewProps|presProps)\.xml$/, "settings"],
-  [/(^|\/)(slides|worksheets)\/[^/]+$|^(word\/document|content)\.xml$/, "content"],
+  [/^\(text and formats\)$/, "shown"],
+  [/^\(settings and properties\)$/, "saved"],
 ];
 const SEEN = ["picture", "chart", "theme", "macros"];
+// These are not the name of a file inside, but many of them together.
+const IN_WORDS = new Set(["shown", "saved"]);
 const partOf = (name) => PARTS.find(([pattern]) => pattern.test(name))?.[1];
 
 // The pages of a PDF are numbers, and the parts of the others are names.
@@ -30,7 +30,7 @@ export function tellRest({ parts, looks }, hasLines) {
   const seen = SEEN.map((kind) => [kind, kinds.filter((one) => one === kind).length]).filter(([, count]) => count > 0);
   if (seen.length > 0) return t.alsoDifferent(seen.map(([kind, count]) => t.seenParts[kind](count)));
   if (hasLines) return undefined;
-  return kinds.every((kind) => kind === "properties" || kind === "settings") ? t.onlySaved : t.onlyLook;
+  return kinds.every((kind) => kind === "saved") ? t.onlySaved : t.onlyLook;
 }
 
 export function showParts(parts) {
@@ -51,6 +51,7 @@ const makePage = ({ name, kind }) => make("li", { textContent: t.page(name) + t.
 
 function makePart({ name, kind }) {
   const about = t.partNames[partOf(name)];
+  if (IN_WORDS.has(partOf(name))) return make("li", { textContent: about });
   const text = (about ? `: ${about}` : "") + t.partKinds[kind];
   return make("li", {}, make("code", { textContent: escapeUnsafe(name) }), text);
 }

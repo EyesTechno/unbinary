@@ -1,6 +1,7 @@
-import { child, listParts, section } from "../src/office.js";
+import { child, section } from "../src/office.js";
 import { hasBody, pageLines, propertyLines, Reader, readTree } from "../src/opendocument.js";
 import { OpenDocumentFormats } from "../src/opendocument-formats.js";
+import { listOfficeParts } from "../src/parts.js";
 
 export default {
   id: "opendocument-text",
@@ -18,6 +19,6 @@ export default {
     formats.readText(body);
     yield* section("Formats", formats.lines());
     yield* propertyLines(zip);
-    yield* listParts(zip);
+    yield* listOfficeParts(zip);
   },
 };

@@ -8,13 +8,13 @@ import {
   contents,
   findMainPart,
   linkedParts,
-  listParts,
   propertyLines,
   readOfficeTree,
   relationships,
   section,
   withLabel,
 } from "../src/office.js";
+import { listOfficeParts } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 import { WordFormats } from "../src/word-formats.js";
 import { styleLines } from "../src/word-styles.js";
@@ -72,7 +72,7 @@ export default {
     yield* section("Formats", isLarge ? [TOO_LARGE] : formats.lines());
     yield* section("Styles", styleLines(stylesRoot));
     yield* propertyLines(zip);
-    yield* listParts(zip);
+    yield* listOfficeParts(zip);
   },
 };
 

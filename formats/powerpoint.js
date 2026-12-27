@@ -6,13 +6,13 @@ import {
   contents,
   findMainPart,
   linkedParts,
-  listParts,
   propertyLines,
   readOfficeTree,
   relationships,
   section,
   withLabel,
 } from "../src/office.js";
+import { listOfficeParts } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 import { SlideFormats } from "../src/slide-formats.js";
 import { readTable } from "../src/slide-tables.js";
@@ -55,7 +55,7 @@ export default {
     }
     for (const { title, lines } of formats.sections()) yield* section(title, lines);
     yield* propertyLines(zip);
-    yield* listParts(zip);
+    yield* listOfficeParts(zip);
   },
 };
 

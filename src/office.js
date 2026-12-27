@@ -1,5 +1,4 @@
 import { posix } from "node:path";
-import { checksum } from "./checksum.js";
 import { Unreadable } from "./limits.js";
 import { Phrase, say } from "./phrase.js";
 import { readXml, readXmlTree } from "./xml.js";
@@ -149,16 +148,6 @@ export const textOf = ({ children }) =>
     .map((item) => (typeof item === "string" ? item : textOf(item)))
     .join("")
     .trim();
-
-// Every part with its checksum. Styles, images, macros and settings only show up here.
-export function* listParts(zip) {
-  yield "";
-  yield "== Parts";
-  for (const name of zip.names) {
-    if (name.endsWith("/")) continue;
-    yield `${name} ${checksum(zip.read(name))}`;
-  }
-}
 
 export const child = (element, name) => element?.children.find((item) => item.name === name);
 
