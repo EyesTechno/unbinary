@@ -42,8 +42,9 @@ export class Styles {
     this.#fills = items("fills");
     this.#borders = items("borders");
     this.#changes = items("dxfs");
+    // Without a code, it is as if the cell had no format of its own.
     for (const { attributes } of items("numFmts"))
-      this.#numberFormats.set(attributes.numFmtId, attributes.formatCode ?? "");
+      this.#numberFormats.set(attributes.numFmtId, attributes.formatCode || "General");
   }
 
   // Puts the colors inside an element in the place of their numbers, because LibreOffice saves the same ones without
@@ -84,8 +85,13 @@ export class Styles {
     const [font, fill, border, number] = ["font", "fill", "border", "numFmt"].map((name) =>
       format.children.find((item) => item.name === `s:${name}` || item.name === `x14:${name}`),
     );
-    const code = number ? say`number format ${showCode(number.attributes.formatCode)}` : "";
-    return joined([code, describeFont(font), describeChangedFill(fill), describeBorder(border)]);
+    const code = number?.attributes.formatCode;
+    return joined([
+      code ? say`number format ${showCode(code)}` : "",
+      describeFont(font),
+      describeChangedFill(fill),
+      describeBorder(border),
+    ]);
   }
 
   // The format of the cells that do not say anything.
@@ -115,7 +121,7 @@ export class Styles {
 
 // A letter that is there as it is can be "-" or \-, and LibreOffice changes the first one for the second. What goes
 // after a \, a _ or a * is not the start of a text.
-const showCode = (code = "") =>
+const showCode = (code) =>
   code.replace(/[\\_*].|"([^"]*)"/gsu, (all, text) => (text && [...text].length === 1 ? `\\${text}` : all));
 
 const joined = (texts) => list(texts.filter(Boolean));

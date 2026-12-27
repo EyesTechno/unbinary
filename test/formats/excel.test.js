@@ -298,6 +298,19 @@ test("shows a letter inside a number format as LibreOffice does, whoever saved i
   assert.equal(await formatOf("0", 170), "number 170");
 });
 
+test("a number format without a code is as none", async (t) => {
+  const rule = '<cfRule type="expression" dxfId="0" priority="1"><formula>A1&gt;0</formula></cfRule>';
+  const after = `<conditionalFormatting sqref="A1">${rule}</conditionalFormatting>`;
+  const row = `<row>${number("A1", 1, 1)}${number("B1", 2, 2)}</row>`;
+  for (const code of ['formatCode=""', ""]) {
+    const styles = `<numFmts><numFmt numFmtId="164" ${code}/></numFmts><fonts><font/><font><b/></font></fonts>
+      <cellXfs><xf/><xf numFmtId="164"/><xf numFmtId="164" fontId="1"/></cellXfs>
+      <dxfs><dxf><font><i/></font><numFmt numFmtId="164" ${code}/></dxf></dxfs>`;
+    const lines = await contentOf(t, makeExcel(row, { styles, after }));
+    assert.deepEqual(lines.slice(2, 4), ["[format B1] bold", "[conditional A1] =A1>0: italic"]);
+  }
+});
+
 test("shows the color of a number, so it is the same if another program saves the color", async (t) => {
   const formatsOf = async (first, second, more = "") => {
     const fill = (color) => `<fill><patternFill patternType="solid"><fgColor ${color}/></patternFill></fill>`;
