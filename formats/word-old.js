@@ -1,4 +1,5 @@
 import { Unreadable } from "../src/limits.js";
+import { linkOf } from "../src/links.js";
 import { section, withLabel } from "../src/office.js";
 import { isOle, Ole, olePropertyLines } from "../src/ole.js";
 import { isPageField, isPageNumber, PAGE_NUMBER } from "../src/page-numbers.js";
@@ -302,7 +303,7 @@ class Fields {
           this.#hidden.push([start, isNumber ? place : result]);
           if (isNumber) this.#signs.set(place, PAGE_NUMBER);
           if (choice) this.#signs.set(place, choice);
-          const url = linkIn(code);
+          const url = linkOf(code);
           if (url && result < place - 1) this.#signs.set(result, "[").set(place, `](${url})`);
         }
       }
@@ -341,9 +342,6 @@ function textIn(file, from, to) {
   for (const run of file.runs(from, to)) text += run.text;
   return text;
 }
-
-// Where a link goes. The ones to a place in the same document, with "\\l", only show their text.
-const linkIn = (code) => /^\s*HYPERLINK\s+(?:\\[hn]\s+)*"([^"]*)"/i.exec(code)?.[1].replaceAll("\\\\", "\\");
 
 // For each style, the level if it is a heading, its list, and its changes of format.
 function readStyles(bytes) {

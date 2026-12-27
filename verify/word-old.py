@@ -1,6 +1,5 @@
 """Compares with Apache POI, which gives the text and its formats. The tables of notes, headers and boxes are read here."""
 
-import re
 import struct
 
 import common
@@ -10,7 +9,6 @@ from word_old_formats import Formats, tidy
 
 HEADERS = ["header of even pages", "header", "footer of even pages", "footer", "header of the first page", "footer of the first page"]
 CHANGES = {"deleted": ("[-", "-]"), "inserted": ("{+", "+}"), "-": ("", "")}
-LINK = re.compile(r'\s*HYPERLINK\s+(?:\\[hn]\s+)*"([^"]*)"', re.I)
 
 
 class Document:
@@ -92,10 +90,10 @@ class Document:
                 if common.page_number(code, result):
                     hidden.update(range(begin, at))
                     shown[at] = "[number]"
-                link = LINK.match(code)
-                if link and link[1] and middle < at - 1:
+                url = common.link(code)
+                if url and middle < at - 1:
                     shown[middle] = "["
-                    shown[at] = f"]({link[1]})".replace("\\\\", "\\")
+                    shown[at] = f"]({url})"
         return hidden, shown
 
     def show(self, start, end):

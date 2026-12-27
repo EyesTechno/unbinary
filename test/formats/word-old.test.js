@@ -208,6 +208,8 @@ test("shows tracked changes, links, pictures and symbols", async (t) => {
     paragraph([
       ...field(' HYPERLINK \\l "top" ', "up"),
       " ",
+      ...field(' HYPERLINK "https://example.com/b" \\l "end" ', "there"),
+      " ",
       ...field(
         ` IF ${field(" X ", "hidden")
           .map(({ text }) => text)
@@ -227,7 +229,7 @@ test("shows tracked changes, links, pictures and symbols", async (t) => {
   assert.deepEqual(await contentOf(t, makeDocument({ main, tables: { 15: fonts } })), [
     "Due in [-30-]{+14+} days",
     "See [this](https://example.com/a), page [number] or ?.",
-    "up shown",
+    "up [there](https://example.com/b#end) shown",
     "[picture][drawing][symbol Ab F0B7]",
     "rest",
   ]);

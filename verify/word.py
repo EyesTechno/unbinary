@@ -16,6 +16,10 @@ SKIP = {qn(f"w:{name}") for name in "pPr rPr tblPr tcPr sectPr sdtPr instrText d
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 W = qn("w:p")[:-1]
+# What the result of a field can have.
+RESULTS = ["t", "delText", "drawing", "pict", "object"]
+RESULT_TAGS = {qn(f"w:{name}") for name in RESULTS}
+GRAPHICS = {qn(f"w:{name}") for name in ("drawing", "pict", "object")}
 SECTIONS = {"header": "Header", "footer": "Footer", "footnotes": "Footnotes", "endnotes": "Endnotes", "comments": "Comments"}
 
 
@@ -60,7 +64,7 @@ class Reader:
         self.styles = {style.get(qn("w:styleId")): style for style in document.styles.element.style_lst}
         self.rels = part.rels
         self.row_signs = None
-        self.numbers = {}
+        self.numbers, self.before, self.after = {}, {}, {}
         self.folder = posixpath.dirname(str(part.partname))
 
     def section(self, kind, root):
@@ -123,7 +127,7 @@ class Reader:
 
     def paragraph(self, element):
         boxes = []
-        self.numbers.update(page_numbers(element))
+        self.read_fields(element)
         text = self.prefix(element) + self.inline(element, boxes)
         signs = signs_of(element, "./w:pPr/w:rPr", "w:del", "w:moveFrom", "w:ins", "w:moveTo")
         if signs and signs != self.row_signs:
@@ -133,7 +137,18 @@ class Reader:
         yield from boxes
 
     def inline(self, element, boxes):
-        return "".join(self.piece(item, boxes) for item in self.children(element))
+        return "".join(self.before.get(item, "") + self.piece(item, boxes) + self.after.get(item, "") for item in self.children(element))
+
+    def read_fields(self, paragraph):
+        """What to show for the texts that are a number of page, and around the ones that are a link."""
+        for code, results in fields(paragraph):
+            texts = [item for item in results if item.tag == qn("w:t")]
+            if common.page_number(code, "".join(map(text_of, texts))):
+                self.numbers.update({text: "" for text in texts} | {texts[0]: "[number]"})
+            url = common.link(code)
+            if url and results:
+                self.before[results[0]] = "["
+                self.after[results[-1]] = f"]({url})"
 
     def piece(self, item, boxes):
         name = item.tag.removeprefix(W)
@@ -169,7 +184,8 @@ class Reader:
             return "[-" + text + "-]" if text else ""
         if name == "hyperlink":
             rel = self.rels.get(item.get(qn("r:id")))
-            return f"[{text}]({rel.target_ref})" if rel is not None and rel.is_external else text
+            place = f"#{item.get(qn('w:anchor'))}" if item.get(qn("w:anchor")) else ""
+            return f"[{text}]({rel.target_ref}{place})" if rel is not None and rel.is_external else text
         return linked + text
 
     def linked(self, drawing):
@@ -196,34 +212,40 @@ class Reader:
         return "  " * int(first(paragraph, "./w:pPr/w:numPr/w:ilvl/@w:val") or 0) + "- "
 
 
-def page_numbers(paragraph):
-    """What to show for the texts that are a number of page: the first one says it, and the others nothing."""
-    shown, stack = {}, []
-    texts_of = lambda item: list(item.iter(qn("w:t")))
-    content = lambda items: "".join("".join(item.xpath("text()")) for item in items)
+def text_of(item):
+    return "".join(item.xpath("text()"))
 
-    def close(code, texts):
-        if common.page_number(code, content(texts)):
-            shown.update({text: "" for text in texts} | {texts[0]: "[number]"})
 
-    for simple in paragraph.iter(qn("w:fldSimple")):
-        close(simple.get(qn("w:instr"), ""), texts_of(simple))
-    for item in paragraph.iter(qn("w:fldChar"), qn("w:instrText"), qn("w:t")):
+def own_parts(paragraph, names):
+    """The elements with these names, without the ones in a text box, or in a copy for programs that are older."""
+    for item in paragraph.iter(*(qn(f"w:{name}") for name in names)):
+        outer = list(item.iterancestors())
+        outer = outer[: outer.index(paragraph)]
+        is_copy = any(parent.tag == f"{MC}Fallback" and parent.getparent().find(f"{MC}Choice") is not None for parent in outer)
+        if not is_copy and not any(parent.tag in GRAPHICS for parent in outer):
+            yield item
+
+
+def fields(paragraph):
+    """The code of each field, and the texts and pictures of its result."""
+    stack = []
+    for simple in own_parts(paragraph, ["fldSimple"]):
+        yield simple.get(qn("w:instr"), ""), list(own_parts(simple, RESULTS))
+    for item in own_parts(paragraph, ["fldChar", "instrText", "delInstrText", *RESULTS]):
         kind = item.get(qn("w:fldCharType"))
         if kind == "begin":
             stack.append(["", None])
         elif kind == "separate" and stack:
             stack[-1][1] = []
         elif kind == "end" and stack:
-            code, texts = stack.pop()
-            close(code, texts or [])
-        elif item.tag == qn("w:instrText") and stack:
-            stack[-1][0] += content([item])
-        elif item.tag == qn("w:t"):
-            for _, texts in stack:
-                if texts is not None:
-                    texts.append(item)
-    return shown
+            code, results = stack.pop()
+            yield code, results or []
+        elif item.tag in (qn("w:instrText"), qn("w:delInstrText")) and stack:
+            stack[-1][0] += text_of(item)
+        elif item.tag in RESULT_TAGS:
+            for _, results in stack:
+                if results is not None:
+                    results.append(item)
 
 
 def form_field(item):
