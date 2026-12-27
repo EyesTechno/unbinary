@@ -60,6 +60,7 @@ class Reader:
         self.styles = {style.get(qn("w:styleId")): style for style in document.styles.element.style_lst}
         self.rels = part.rels
         self.row_signs = None
+        self.numbers = {}
         self.folder = posixpath.dirname(str(part.partname))
 
     def section(self, kind, root):
@@ -122,6 +123,7 @@ class Reader:
 
     def paragraph(self, element):
         boxes = []
+        self.numbers.update(page_numbers(element))
         text = self.prefix(element) + self.inline(element, boxes)
         signs = signs_of(element, "./w:pPr/w:rPr", "w:del", "w:moveFrom", "w:ins", "w:moveTo")
         if signs and signs != self.row_signs:
@@ -136,7 +138,7 @@ class Reader:
     def piece(self, item, boxes):
         name = item.tag.removeprefix(W)
         if name in ("t", "delText") or item.tag == f"{MATH}t":
-            return "".join(item.xpath("text()"))
+            return self.numbers.get(item, "".join(item.xpath("text()")))
         shown = equation(item, lambda part: self.inline(part, boxes))
         if shown is not None:
             return shown
@@ -192,6 +194,36 @@ class Reader:
         if number in (None, "0"):
             return ""
         return "  " * int(first(paragraph, "./w:pPr/w:numPr/w:ilvl/@w:val") or 0) + "- "
+
+
+def page_numbers(paragraph):
+    """What to show for the texts that are a number of page: the first one says it, and the others nothing."""
+    shown, stack = {}, []
+    texts_of = lambda item: list(item.iter(qn("w:t")))
+    content = lambda items: "".join("".join(item.xpath("text()")) for item in items)
+
+    def close(code, texts):
+        if common.page_number(code, content(texts)):
+            shown.update({text: "" for text in texts} | {texts[0]: "[number]"})
+
+    for simple in paragraph.iter(qn("w:fldSimple")):
+        close(simple.get(qn("w:instr"), ""), texts_of(simple))
+    for item in paragraph.iter(qn("w:fldChar"), qn("w:instrText"), qn("w:t")):
+        kind = item.get(qn("w:fldCharType"))
+        if kind == "begin":
+            stack.append(["", None])
+        elif kind == "separate" and stack:
+            stack[-1][1] = []
+        elif kind == "end" and stack:
+            code, texts = stack.pop()
+            close(code, texts or [])
+        elif item.tag == qn("w:instrText") and stack:
+            stack[-1][0] += content([item])
+        elif item.tag == qn("w:t"):
+            for _, texts in stack:
+                if texts is not None:
+                    texts.append(item)
+    return shown
 
 
 def form_field(item):

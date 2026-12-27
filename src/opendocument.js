@@ -2,6 +2,7 @@ import { Unreadable } from "./limits.js";
 import { withMerged } from "./merged-cells.js";
 import { checkBox, child, isZip, showProperties, withLabel } from "./office.js";
 import { readTable } from "./opendocument-tables.js";
+import { isPageNumber, PAGE_NUMBER, withoutPageNumber } from "./page-numbers.js";
 import { say } from "./phrase.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
@@ -40,6 +41,9 @@ const SKIP = new Set([
   "text:tracked-changes",
   "text:user-index-source",
 ]);
+// The fields that change on their own, with the text to show for them.
+export const PAGE_FIELDS = { "text:page-number": PAGE_NUMBER, "text:page-count": PAGE_NUMBER };
+const REFERENCES = new Set(["text:bookmark-ref", "text:reference-ref", "text:sequence-ref", "text:note-ref"]);
 const PARAGRAPHS = new Set(["text:p", "text:h"]);
 const SYMBOLS = { "text:tab": "\t", "text:line-break": "\n" };
 const MOST_SPACES = 100_000;
@@ -132,10 +136,11 @@ export class Reader {
   // If a space here would be ignored, because it is at the start or after another one.
   #ignoreSpace = true;
   #isInHidden = false;
+  #isInIndex = false;
   #fields;
 
   // `fields` has the text to show for the ones that change on their own, such as { "text:date": "[date]" }.
-  constructor(body, fields = {}) {
+  constructor(body, fields = PAGE_FIELDS) {
     this.#fields = fields;
     for (const region of child(body, "text:tracked-changes")?.children ?? []) {
       if (region.name !== "text:changed-region") continue;
@@ -166,6 +171,7 @@ export class Reader {
         if (text) yield* text.split("\n");
         yield* boxes;
       } else if (isHidden(item) && !this.#isInHidden) yield* this.#hiddenSection(item);
+      else if (name === "text:index-body") yield* this.#index(item);
       else yield* this.blocks(item, level);
     }
   }
@@ -175,6 +181,13 @@ export class Reader {
     this.#isInHidden = true;
     for (const line of this.blocks(section)) yield line.trim() ? say`[hidden] ${line}` : line;
     this.#isInHidden = false;
+  }
+
+  // A table of contents, or another list with the pages where things are.
+  *#index(body) {
+    this.#isInIndex = true;
+    yield* this.blocks(body);
+    this.#isInIndex = false;
   }
 
   *#list(list, level) {
@@ -213,7 +226,8 @@ export class Reader {
   *#paragraph(element, prefix = "") {
     // Text boxes hold their own paragraphs, which go after this one.
     const boxes = [];
-    yield* (prefix + this.#inside(() => this.#inline(element.children, boxes, true))).split("\n");
+    const text = prefix + this.#inside(() => this.#inline(element.children, boxes, true));
+    yield* (this.#isInIndex ? withoutPageNumber(text) : text).split("\n");
     yield* boxes;
   }
 
@@ -300,6 +314,8 @@ export class Reader {
     const { name, attributes } = item;
     if (Object.hasOwn(SYMBOLS, name)) return SYMBOLS[name];
     if (Object.hasOwn(this.#fields, name) && attributes["text:fixed"] !== "true") return this.#fields[name];
+    const isPage = REFERENCES.has(name) && attributes["text:reference-format"] === "page";
+    if (isPage && isPageNumber(item.children.join(""))) return PAGE_NUMBER;
     if (name === "text:s") {
       const count = Math.floor(Number(attributes["text:c"] ?? 1)) || 0;
       if (count > MOST_SPACES) throw new Unreadable("it has too much text");

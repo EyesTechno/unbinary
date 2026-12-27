@@ -201,6 +201,8 @@ test("shows tracked changes, links, pictures and symbols", async (t) => {
       ...field(' HYPERLINK "https://example.com/a" \\t "_blank" ', "this"),
       ", page ",
       ...field(" PAGE ", "3"),
+      " or ",
+      ...field(" PAGEREF a ", "?"),
       ".",
     ]),
     paragraph([
@@ -224,7 +226,7 @@ test("shows tracked changes, links, pictures and symbols", async (t) => {
   ];
   assert.deepEqual(await contentOf(t, makeDocument({ main, tables: { 15: fonts } })), [
     "Due in [-30-]{+14+} days",
-    "See [this](https://example.com/a), page 3.",
+    "See [this](https://example.com/a), page [number] or ?.",
     "up shown",
     "[picture][drawing][symbol Ab F0B7]",
     "rest",

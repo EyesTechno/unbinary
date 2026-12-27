@@ -83,6 +83,12 @@ SAVED = re.compile(
 )
 
 
+def page_number(code, text):
+    """If a field gives a number of page, which unbinary does not show because it changes on its own."""
+    is_page = re.match(r"\s*(page|numpages|sectionpages|pageref)\b", code, re.I)
+    return bool(is_page and re.fullmatch(r"\s*(\d+|[ivxlcdm]+)\s*", text, re.I))
+
+
 # The parts whose checksum is in the text of the file that is being read.
 NAMED = set()
 
