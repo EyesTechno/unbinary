@@ -2,6 +2,7 @@ import { Unreadable } from "./limits.js";
 import { withMerged } from "./merged-cells.js";
 import { checkBox, child, isZip, showProperties, withLabel } from "./office.js";
 import { readTable } from "./opendocument-tables.js";
+import { say } from "./phrase.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
 const names = ["office", "text", "table", "style", "meta", "chart"];
@@ -114,6 +115,13 @@ function formField({ attributes, children }) {
   return valuesOf("Dropdown_ListEntry")[Number(valuesOf("Dropdown_Selected")[0] ?? 0)] ?? "";
 }
 
+// If nobody sees a section, always or because of what its condition gave the last time.
+function isHidden({ name, attributes }) {
+  if (name !== "text:section") return false;
+  const display = attributes["text:display"];
+  return display === "none" || (display === "condition" && attributes["text:is-hidden"] === "true");
+}
+
 // Reads the text inside an element, such as the body of a document or a cell.
 export class Reader {
   #deleted = new Map();
@@ -123,6 +131,7 @@ export class Reader {
   #kinds = new Map();
   // If a space here would be ignored, because it is at the start or after another one.
   #ignoreSpace = true;
+  #isInHidden = false;
   #fields;
 
   // `fields` has the text to show for the ones that change on their own, such as { "text:date": "[date]" }.
@@ -156,8 +165,16 @@ export class Reader {
         const text = this.#inline([item], boxes);
         if (text) yield* text.split("\n");
         yield* boxes;
-      } else yield* this.blocks(item, level);
+      } else if (isHidden(item) && !this.#isInHidden) yield* this.#hiddenSection(item);
+      else yield* this.blocks(item, level);
     }
+  }
+
+  // Every line says it, because in a diff the start of the section can be far away.
+  *#hiddenSection(section) {
+    this.#isInHidden = true;
+    for (const line of this.blocks(section)) yield line.trim() ? say`[hidden] ${line}` : line;
+    this.#isInHidden = false;
   }
 
   *#list(list, level) {
@@ -264,7 +281,7 @@ export class Reader {
       // Each one is the same content, for programs that cannot show the one before.
       const content = children.find((part) => part.name?.startsWith("draw:") || part.name === "table:table");
       if (content) read([content]);
-    } else if (PARAGRAPHS.has(name) || name === "text:list" || name === "table:table") {
+    } else if (PARAGRAPHS.has(name) || name === "text:list" || name === "table:table" || isHidden(item)) {
       const lines = this.#enclosed(() => [...this.blocks({ children: [item] })]);
       // Every shape has a paragraph, even if nobody wrote in it.
       if (lines.some((line) => line.trim())) boxes.push(...lines);

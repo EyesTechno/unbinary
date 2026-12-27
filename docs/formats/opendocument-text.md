@@ -16,6 +16,7 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - One line for each table row, with `<br>` between the paragraphs of a cell.
 - Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above, as in [Word](word.md).
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`, and a new one, which cuts a paragraph in two, is `{+¶+}`.
+- Hidden sections, with `[hidden]` before each of their lines: `[hidden] Internal notes`. If a section is only hidden with a condition, what counts is its last result.
 - Footnotes, endnotes and comments in the place where they are, without their number, so a new one does not change the rest.
 - What somebody chose in the check boxes and lists of forms that come from Word: `☒`, `☐` or the text of the list.
 - Links to other places, and the names of images and embedded files.
