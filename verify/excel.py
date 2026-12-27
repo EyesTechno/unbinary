@@ -80,6 +80,8 @@ def name_lines(path):
 
 
 def sheet_lines(path, sheet, values):
+    # Before the rows, because openpyxl adds the cells that are not there when it goes through them.
+    formats = list(format_lines(sheet.parent, sheet))
     last = 0
     for number, row in enumerate(sheet.iter_rows(min_row=1, min_col=1), 1):
         cells = []
@@ -93,7 +95,7 @@ def sheet_lines(path, sheet, values):
                 yield f"({empty} empty {'row' if empty == 1 else 'rows'})"
             yield " | ".join(cells)
             last = number
-    yield from format_lines(sheet.parent, sheet)
+    yield from formats
     yield from other_lines(sheet)
     yield from setting_lines(path, sheet)
     yield from rule_lines(path, sheet)
