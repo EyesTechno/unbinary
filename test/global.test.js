@@ -1,19 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { main } from "../src/cli.js";
-import { captureOutput, makeWord, temporaryFolder } from "./helpers.js";
+import { captureOutput, git, makeWord, temporaryFolder } from "./helpers.js";
 
 const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
 const CHANGE = /^-In 30 days\.\n\+In 14 days\.$/m;
-
-const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
-    cwd: folder,
-    encoding: "utf8",
-  });
 
 async function run(folder, ...args) {
   const { output, streams } = captureOutput();

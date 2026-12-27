@@ -6,7 +6,9 @@ import { mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, truncateSync, 
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
-import { makeWord, temporaryFolder } from "./helpers.js";
+import { git, ignoreGitConfig, makeWord, temporaryFolder } from "./helpers.js";
+
+ignoreGitConfig();
 
 // The messages as they are. mcp/client.spec.js does the same with the official client.
 const PROGRAM = join(import.meta.dirname, "..", "bin", "unbinary.js");
@@ -15,12 +17,6 @@ const MODERN = {
   "io.modelcontextprotocol/clientCapabilities": {},
 };
 const word = (...texts) => makeWord(texts.map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join(""));
-
-const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], {
-    cwd: folder,
-    encoding: "utf8",
-  });
 
 function commit(folder, files) {
   for (const [name, content] of Object.entries(files)) writeFileSync(join(folder, name), content);

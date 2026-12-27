@@ -1,4 +1,5 @@
-import { compare, Formatting, LARGEST_WITH_FORMATS, onOff, TOO_LARGE } from "./formatting.js";
+import { KINDS } from "./format-kinds.js";
+import { compare, Formatting, LARGEST_WITH_FORMATS, TOO_LARGE } from "./formatting.js";
 import { child } from "./office.js";
 import { PAGE_FIELDS, readTree } from "./opendocument.js";
 import { marginsText, paper } from "./paper.js";
@@ -10,21 +11,21 @@ const PARAGRAPH = {
   shape: [],
   style: [],
   align: [["align"], ({ align, rtl }) => say`align ${word(sideOf(align, rtl))}`],
-  rtl: [["rtl"], ({ rtl }) => (rtl ? say`right to left` : say`left to right`)],
-  left: [["left"], ({ left }) => say`indent left ${left}`],
-  right: [["right"], ({ right }) => say`indent right ${right}`],
+  rtl: KINDS.rtl,
+  left: KINDS.left,
+  right: KINDS.right,
   first: [
     ["first"],
     ({ first }) => (first.startsWith("-") ? say`hanging ${first.slice(1)}` : say`first line ${first}`),
   ],
-  before: [["before"], ({ before }) => say`space before ${before}`],
-  after: [["after"], ({ after }) => say`space after ${after}`],
-  line: [["line"], ({ line }) => say`line ${line}`],
+  before: KINDS.before,
+  after: KINDS.after,
+  line: KINDS.line,
   borders: [["top", "bottom", "borderLeft", "borderRight"], (all) => bordersText(all)],
-  fill: [["fill"], ({ fill }) => (fill === "none" ? say`no fill` : say`fill ${fill}`)],
+  fill: KINDS.fill,
   tabs: [["tabs"], ({ tabs }) => tabs],
-  next: [["next"], ({ next }) => (next ? say`keep with next` : say`not keep with next`)],
-  together: [["together"], ({ together }) => (together ? say`keep lines together` : say`not keep lines together`)],
+  next: KINDS.next,
+  together: KINDS.together,
   breakBefore: [
     ["breakBefore"],
     ({ breakBefore: kind }) => (kind === "no" ? say`no break before` : say`${word(kind)} break before`),
@@ -37,27 +38,27 @@ const PARAGRAPH = {
 const TEXT = {
   character: [],
   font: [["font"], ({ font }) => say`font ${font}`],
-  size: [["size"], ({ size }) => size],
-  bold: onOff("bold", say`bold`, say`not bold`),
-  italic: onOff("italic", say`italic`, say`not italic`),
+  size: KINDS.size,
+  bold: KINDS.bold,
+  italic: KINDS.italic,
   underline: [
     ["underline"],
     ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${underline}`),
   ],
   strike: [["strike", "strikeType"], ({ strike, strikeType }) => strikeText(strike, strikeType)],
   script: [["script"], ({ script }) => (script === "none" ? say`not superscript or subscript` : script)],
-  color: [["color"], ({ color }) => say`color ${color}`],
+  color: KINDS.color,
   highlight: [
     ["highlight"],
     ({ highlight }) => (highlight === "none" ? say`no highlight` : say`highlight ${highlight}`),
   ],
   caps: [["caps"], ({ caps }) => (caps === "none" ? say`not all caps` : caps)],
-  small: onOff("small caps", say`small caps`, say`not small caps`),
-  hidden: onOff("hidden", say`hidden`, say`not hidden`),
-  spacing: [["spacing"], ({ spacing }) => say`letter spacing ${spacing}`],
+  small: KINDS.small,
+  hidden: KINDS.hidden,
+  spacing: KINDS.spacing,
   scale: [["scale"], ({ scale }) => say`width ${scale}`],
-  outlined: onOff("outline", say`outline`, say`not outline`),
-  shadow: onOff("shadow", say`shadow`, say`not shadow`),
+  outlined: KINDS.outlined,
+  shadow: KINDS.shadow,
 };
 const DEFAULTS = {
   align: "start",
