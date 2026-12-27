@@ -3,6 +3,7 @@ import { withMerged } from "./merged-cells.js";
 import { checkBox, child, isZip, showProperties, withLabel } from "./office.js";
 import { readTable } from "./opendocument-tables.js";
 import { isPageNumber, PAGE_NUMBER, withoutPageNumber } from "./page-numbers.js";
+import { shortName } from "./parts.js";
 import { say } from "./phrase.js";
 import { readXml, readXmlParts, readXmlTree } from "./xml.js";
 
@@ -76,7 +77,7 @@ export function* pageLines(zip) {
     for (const item of page.children) {
       const [, kind, which = ""] = /^style:(header|footer)(-left|-first)?$/.exec(item.name) ?? [];
       if (!kind || item.attributes["style:display"] === "false") continue;
-      const lines = [...new Reader(item).blocks(item)];
+      const lines = [...new Reader(item, { zip }).blocks(item)];
       if (!lines.some((line) => line.trim())) continue;
       yield "";
       const title = kind === "header" ? "Header" : "Footer";
@@ -138,10 +139,13 @@ export class Reader {
   #isInHidden = false;
   #isInIndex = false;
   #fields;
+  #zip;
 
-  // `fields` has the text to show for the ones that change on their own, such as { "text:date": "[date]" }.
-  constructor(body, fields = PAGE_FIELDS) {
+  // `fields` has the text to show for the ones that change on their own, such as { "text:date": "[date]" }. `zip` is
+  // the file, for the checksums of its pictures.
+  constructor(body, { fields = PAGE_FIELDS, zip } = {}) {
     this.#fields = fields;
+    this.#zip = zip;
     for (const region of child(body, "text:tracked-changes")?.children ?? []) {
       if (region.name !== "text:changed-region") continue;
       const id = region.attributes["xml:id"] ?? region.attributes["text:id"];
@@ -301,7 +305,8 @@ export class Reader {
       if (lines.some((line) => line.trim())) boxes.push(...lines);
     } else {
       if (EMBEDDED.has(name) && attributes["xlink:href"]) {
-        add(`[${attributes["xlink:href"].replace(/^\.\//, "")}]`);
+        const part = attributes["xlink:href"].replace(/^\.\//, "");
+        add(`[${this.#zip ? shortName(this.#zip, part) : part}]`);
         this.#ignoreSpace = false;
       }
       // The rest of a drawing is only shapes and the text in them.

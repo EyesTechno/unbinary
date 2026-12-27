@@ -19,7 +19,8 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - Hidden sections, with `[hidden]` before each of their lines: `[hidden] Internal notes`. If a section is only hidden with a condition, what counts is its last result.
 - Footnotes, endnotes and comments in the place where they are, without their number, so a new one does not change the rest.
 - What somebody chose in the check boxes and lists of forms that come from Word: `☒`, `☐` or the text of the list.
-- Links to other places, and the names of images and embedded files.
+- Links to other places, and the names of embedded files.
+- Images with the start of their checksum, as in `[image.png 5f8a2c31]`. If a picture changes, this is what you see. The name in the file does not show, because the program chooses it and another version can change it.
 - Headers and footers of each kind of page, in their own section.
 - Formats that are not in a style with a name, such as a word in bold, in their own section, so the text stays easy to read (from version 0.3.0):
 

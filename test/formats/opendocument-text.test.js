@@ -169,6 +169,19 @@ test("shows links, notes, comments, images and text boxes", async (t) => {
   ]);
 });
 
+test("shows a picture by what it has inside, and not by the name that the program gives it", async (t) => {
+  const linesOf = async (name, content) => {
+    const picture = `<draw:frame><draw:image xlink:href="Pictures/${name}"/></draw:frame>`;
+    const { text } = await convertBytes(t, makeText(p(picture), { [`Pictures/${name}`]: content }));
+    return text.split("\n").filter((line) => line.includes("image") || line.includes("Pictures"));
+  };
+  const first = await linesOf("10000201000001F4000001F4AAAAAAAA.png", "a map");
+  assert.equal(first.length, 1);
+  assert.match(first[0], /^\[image\.png [\da-f]{8}\]$/);
+  assert.deepEqual(await linesOf("10000000000001F4000001F4BBBBBBBBBBBBBBBB.png", "a map"), first);
+  assert.notDeepEqual(await linesOf("10000201000001F4000001F4AAAAAAAA.png", "another map"), first);
+});
+
 test("shows headers and footers of each kind of page", async (t) => {
   const page = `<style:header>${p("Draft")}</style:header><style:header-left style:display="false">${p("no")}</style:header-left>
     <style:footer>${p("")}</style:footer><style:footer-first>${p("Page")}</style:footer-first>`;
