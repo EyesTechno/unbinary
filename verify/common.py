@@ -83,6 +83,10 @@ SAVED = re.compile(
 )
 
 
+# The parts whose checksum is in the text of the file that is being read.
+NAMED = set()
+
+
 def short_name(part):
     """The name of a part without the number that Office gives it, and with the start of its checksum."""
     name = str(part.partname)[1:]
@@ -90,7 +94,10 @@ def short_name(part):
     if short == name:
         return name
     base = short.split("/")[-1]
-    return base if base.endswith(".xml") else f"{base} {hashlib.sha256(part.blob).hexdigest()[:8]}"
+    if base.endswith(".xml"):
+        return base
+    NAMED.add(name)
+    return f"{base} {hashlib.sha256(part.blob).hexdigest()[:8]}"
 
 
 def without_number(name):
@@ -107,7 +114,7 @@ def office_parts(path):
             groups["text and formats"].append((name, content))
         elif SAVED.fullmatch(name):
             groups["settings and properties"].append((name, content))
-        else:
+        elif name not in NAMED:
             others.append(part_line(without_number(name), content))
     yield from sorted(others, key=lambda line: line.encode("utf-16-be"))
     for title, parts in groups.items():
@@ -129,6 +136,7 @@ def too_slow(*_):
 def compare(reference, tidy, path):
     run = subprocess.run(["node", PROGRAM, "show", path], capture_output=True)
     ours = run.stdout.decode()
+    NAMED.clear()
     # Some files are made to take forever.
     signal.signal(signal.SIGALRM, too_slow)
     signal.alarm(SECONDS)
