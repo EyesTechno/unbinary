@@ -17,7 +17,7 @@ For `.pdf` files. From version 0.2.0.
 
 ## What it shows
 
-- The text in the order of the file. Hebrew, Arabic and the like are in the order in which people read them, also if the file has them from left to right.
+- The text in the order of the file. Hebrew, Arabic and the like are in the order in which people read them, also if the file has them from left to right. If the file draws an accent and then its letter under it, as TeX does, they are one letter.
 - Each paragraph in one line, also if it goes on in the next column or page. So a new sentence changes its paragraph, and not all the lines and pages after it. A PDF does not say where a paragraph ends, so this comes from where the lines are: a line that has space left for the first word of the next one is the last of its paragraph. Lists, tables, titles and text from right to left keep their lines.
 - `== Page` before the text of each page. If the paragraphs of a document go from one page to the next, all its pages are together under `== Text`. The pages of slides, forms and bills stay apart.
 - What those pages repeat at the top and at the bottom, once, in `== Header` and `== Footer`. `(not on 2 of the pages)` says that some do not have it. The number of the page is `[number]`, or `[number + 4]` if the first page has a 5. The numbers of the pages in a table of contents are `[number]` too.

@@ -105,6 +105,18 @@ test("does not add spaces to a text only because it moved", async (t) => {
   );
 });
 
+test("puts an accent that is drawn on its own on the letter under it", async (t) => {
+  const font = `<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /LastChar 255 /Widths 10 0 R
+    /Encoding /WinAnsiEncoding>>`;
+  const others = { 10: `[${"500 ".repeat(224)}]` };
+  const linesOf = (content) => pageOf(t, makePage(`BT /F 10 Tf 10 50 Td ${content} ET`, { font, others }));
+  // The letter starts where the accent does, and not after it.
+  assert.deepEqual(await linesOf("(Abh) Tj <A8> Tj 15 0 Td (angig) Tj"), ["Abhängig"]);
+  // With no letter under them, they are only signs.
+  assert.deepEqual(await linesOf("(a) Tj <A8> Tj (b) Tj"), ["a¨b"]);
+  assert.deepEqual(await linesOf("(a) Tj <A8> Tj 5 0 Td (1) Tj"), ["a¨1"]);
+});
+
 // A font with these pieces of text, and the instructions that draw some of them.
 function makeLetters(...pieces) {
   const all = [...new Set(pieces)];
