@@ -120,6 +120,8 @@ class Sheet {
     const value = this.#showValue(cell);
     if (cell.formula === undefined) return value;
     const formula = this.#showFormula(cell);
+    // LibreOffice writes an error that somebody typed as a formula with only that error.
+    if (cell.type === "e" && formula === `=${value}`) return value;
     return value === "" ? formula : `${formula} -> ${value}`;
   }
 

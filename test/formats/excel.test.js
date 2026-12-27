@@ -84,6 +84,16 @@ test("shows formulas with their last value", async (t) => {
   assert.deepEqual(await contentOf(t, makeExcel(rows)), ["== Sheet: Budget", "A: =SUM(B[row]:B2) -> 3 | B: {=1+1}"]);
 });
 
+test("shows an error that somebody typed as Excel, also if LibreOffice saved it as a formula", async (t) => {
+  const cell = (text, value) => `<c t="e"><f>${text}</f><v>${value}</v></c>`;
+  const rows = `<row>${cell("#N/A", "#N/A")}${cell("NA()", "#N/A")}${cell("#REF!", "#N/A")}</row>`;
+  // The others are formulas that give an error.
+  assert.deepEqual(await contentOf(t, makeExcel(rows)), [
+    "== Sheet: Budget",
+    "A: #N/A | B: =NA() -> #N/A | C: =#REF! -> #N/A",
+  ]);
+});
+
 test("moves the references of shared formulas", async (t) => {
   const text = `A1+$A$1+A$1+LOG10(A1)&amp;"A1"&amp;'A1 b'!B2&amp;T[A1]&amp;x.A1&amp;A:B&amp;$A:B&amp;1:2&amp;A1_x&amp;XFD1`;
   const rows = `<row r="1">${formula("C1", text, 't="shared" si="0"')}</row>

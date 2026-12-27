@@ -14,7 +14,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 ## What it shows
 
 - One line for each row, with the letter of each column. It has no row numbers, so a new row is one new line and not a change in all the ones below. Empty rows are counted.
-- Formulas, with the last value that Excel saved after `->`.
+- Formulas, with the last value that Excel saved after `->`. An error that somebody typed is only that, such as `#N/A`, although LibreOffice saves it as a formula.
 - The rows next to a formula from its own one: `=B7*C7` in row 7 is `=B[row]*C[row]`, and `B6` there is `B[row-1]`. So a new row does not change the formulas of the ones below, and a formula that looks at another row does change. Cells more than 12 rows away or nearer to the start of the sheet than to the formula, rows with `$` and other sheets keep their number. [The page](https://eyestechno.github.io/unbinary/) shows all the numbers, because it has both versions.
 - Dates and times instead of the numbers that Excel stores.
 - All the digits of whole numbers, such as an account of 20, although Excel only shows 15. Decimals have 15, as in Excel, so `0.1+0.2` is `0.3` and not `0.30000000000000004`.
