@@ -262,7 +262,143 @@ test("reads a drawing that is on every page, such as a logo, without counting it
   assert.deepEqual(text.split("\n").slice(0, 200).filter(Boolean).slice(0, 150), lines);
 });
 
-test("shows links, fields and comments", async (t) => {
+// A file with these pages. Each one is a list of [text, left, height], or only the text, which goes 12 below the last.
+// All the letters are 5 wide and 10 high.
+function makePages(pages) {
+  const others = { 5: `<</Type /Font /Subtype /Type1 /FirstChar 32 /LastChar 255 /Widths [${"500 ".repeat(224)}]>>` };
+  const kids = pages.map((lines, index) => {
+    const number = 100 + index * 2;
+    let down = 380;
+    const content = lines.map((line) => {
+      const [text, left = 20, place = down] = [line].flat();
+      down = place - 12;
+      return `BT /F 10 Tf ${left} ${place} Td <${latin1(text).toString("hex")}> Tj ET`;
+    });
+    others[number] = `<</Type /Page /Parent 2 0 R /Contents ${number + 1} 0 R /Resources <</Font <</F 5 0 R>>>>>>`;
+    others[number + 1] = stream(content.join("\n"));
+    return `${number} 0 R`;
+  });
+  others[2] = `<</Type /Pages /Kids [${kids.join(" ")}] /MediaBox [0 0 390 400]>>`;
+  return makePage("", { others });
+}
+
+const RULES = ["pays", "answers", "travels", "writes", "works", "learns", "leaves", "returns"].map(
+  (action) =>
+    `If one of the sides ${action} later than the agreement says, the other one can ask for the cost of it in the ` +
+    `thirty days after, with a letter that explains what happened, and nobody has to accept it when it ${action} again.`,
+);
+const LINES_ON_PAGE = 10;
+
+// The same as a word processor does: lines of up to 70 letters, a space after each paragraph, and new pages.
+function layOut(paragraphs, { headerOf = () => "Agreement", footerOf = (number) => `Page ${number}` } = {}) {
+  const lines = paragraphs.flatMap((text) => [...text.match(/.{1,70}(?= |$)/g).map((line) => line.trim()), ""]);
+  const pages = [];
+  for (let at = 0; at < lines.length; at += LINES_ON_PAGE) {
+    const number = pages.length + 1;
+    const own = lines.slice(at, at + LINES_ON_PAGE).map((text, index) => [text, 20, 350 - index * 12]);
+    pages.push([[headerOf(number), 20, 380], ...own.filter(([text]) => text), [footerOf(number), 200, 10]]);
+  }
+  return makePages(pages);
+}
+
+// The lines that are only in one of the two, without the ones about the pages.
+async function changesOf(t, before, after) {
+  const [old, now] = await Promise.all(
+    [before, after].map(async (bytes) => {
+      const lines = await contentOf(t, bytes);
+      return lines.slice(0, lines.indexOf("== Pages"));
+    }),
+  );
+  return [
+    ...old.filter((line) => !now.includes(line)).map((line) => `- ${line}`),
+    ...now.filter((line) => !old.includes(line)).map((line) => `+ ${line}`),
+  ];
+}
+
+test("only shows what changed if the text after it moves to other lines and pages", async (t) => {
+  const before = layOut(RULES);
+  assert.deepEqual((await contentOf(t, before)).slice(0, -3), [
+    "== Text",
+    ...RULES,
+    "",
+    "== Header",
+    "Agreement",
+    "",
+    "== Footer",
+    "Page [number]",
+  ]);
+  const added = `${RULES[0]} This one is new.`;
+  assert.deepEqual(await changesOf(t, before, layOut([added, ...RULES])), [`+ ${added}`]);
+  const changed = RULES[2].replace("thirty days", "thirty working days");
+  assert.deepEqual(await changesOf(t, before, layOut(RULES.with(2, changed))), [`- ${RULES[2]}`, `+ ${changed}`]);
+});
+
+test("shows a change in a header or a footer, also if it is on one page", async (t) => {
+  const before = layOut(RULES);
+  const headerOf = (number) => (number === 2 ? "Contract" : "Agreement");
+  assert.deepEqual(await changesOf(t, before, layOut(RULES, { headerOf })), [
+    "+ Contract",
+    "+ (not on 1 of the pages)",
+  ]);
+  const footerOf = (number) => `Page ${number + 4}`;
+  assert.deepEqual(await changesOf(t, before, layOut(RULES, { footerOf })), ["- Page [number]", "+ Page [number + 4]"]);
+});
+
+test("does not take a number that is not the one of the page for it", async (t) => {
+  const pages = (numbers) => makePages(numbers.map((number, index) => [`Total ${number}`, `Text of ${index} here`]));
+  assert.deepEqual(await changesOf(t, pages([12, 15, 11]), pages([12, 16, 11])), ["- Total 15", "+ Total 16"]);
+  const lines = await contentOf(t, pages([1041, 1042, 1043]));
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("Total")),
+    ["Total 1041", "Total 1042", "Total 1043"],
+  );
+});
+
+test("knows the number of slides that show something new in several steps", async (t) => {
+  const slides = (numbers, all) => makePages(numbers.map((number) => ["Terms", [`${number}/${all}`, 300, 10]]));
+  const lines = await contentOf(t, slides([1, 2, 2, 2, 3, 5], 5));
+  assert.equal(lines.filter((line) => line === "[number]/5").length, 6);
+});
+
+test("does not join lines that somebody ended, nor the ones of lists, tables and forms", async (t) => {
+  const long = "This line is as long as the page and the next one goes on with the same";
+  const lines = [
+    long,
+    "sentence.",
+    "A short line",
+    "and another one that the writer did not want next to it, and is also long",
+    "- One thing of a list that is almost as long as the page in which it goes",
+    "- Another thing",
+    long,
+    "and here it ends.",
+  ];
+  assert.deepEqual(await pageOf(t, makePages([lines])), [
+    `${long} sentence.`,
+    ...lines.slice(2, 6),
+    `${long} and here it ends.`,
+  ]);
+});
+
+test("keeps the pages of a form apart, with all that each one says", async (t) => {
+  const formOf = (name, number) => ["Client", [name, 200], `Page ${number} of 3`];
+  const lines = await contentOf(t, makePages([formOf("Ana", 1), formOf("Luis", 2), formOf("Eva", 3)]));
+  const pageWith = (name) => ["== Page", "Client", name, "Page [number] of 3", ""];
+  assert.deepEqual(lines.slice(0, 15), ["Ana", "Luis", "Eva"].flatMap(pageWith));
+});
+
+test("knows if a hyphen at the end of a line is of the word", async (t) => {
+  const joinedWith = async (start, end, ...others) => {
+    const first = `${"Many words before it, so that the line gets to the end of ".padEnd(70 - start.length, "x")} ${start}`;
+    const [line] = await pageOf(t, makePages([[first, `${end} and more words.`, ...others]]));
+    return line.slice(first.length - start.length);
+  };
+  assert.equal(await joinedWith("agree-", "ment"), "agreement and more words.");
+  assert.equal(await joinedWith("well-", "known"), "wellknown and more words.");
+  assert.equal(await joinedWith("well-", "known", "A well-known one."), "well-known and more words.");
+  assert.equal(await joinedWith("well-", "known", "The well is known."), "well-known and more words.");
+});
+
+test("shows links,fields and comments", async (t) => {
   const page = "/Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R]";
   const others = {
     10: "<</Subtype /Link /A <</S /URI /URI (https://example.com)>>>>",

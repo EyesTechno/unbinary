@@ -14,6 +14,8 @@ from functools import partial
 from pathlib import Path
 
 PROGRAM = Path(__file__).parent.parent / "bin" / "unbinary.js"
+# For the formats where the text of unbinary is not in the lines of the file.
+IN_PLACE = Path(__file__).with_name("in-place.js")
 SECONDS = 60
 UNSAFE = re.compile("[\0-\x08\n-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ufeff]")
 
@@ -144,8 +146,8 @@ def too_slow(*_):
     raise TimeoutError(f"the reference took more than {SECONDS} seconds")
 
 
-def compare(reference, tidy, path):
-    run = subprocess.run(["node", PROGRAM, "show", path], capture_output=True)
+def compare(reference, tidy, program, path):
+    run = subprocess.run(["node", program, "show", path], capture_output=True)
     ours = run.stdout.decode()
     NAMED.clear()
     # Some files are made to take forever.
@@ -172,15 +174,15 @@ def compare(reference, tidy, path):
     return "different", f"line {index + 1}\n    unbinary:  {mine!r:.300}\n    reference: {theirs!r:.300}"
 
 
-def main(reference, tidy=None):
+def main(reference, tidy=None, program=PROGRAM):
     """Takes the paths from the arguments, or one per line from the standard input.
 
-    With tidy, the lines of both go through it before they are compared.
+    With tidy, the lines of both go through it before they are compared. The program is what prints the ones of unbinary.
     """
     paths = sys.argv[1:] or sys.stdin.read().splitlines()
     totals = Counter()
     with ProcessPoolExecutor() as pool:
-        for path, (kind, detail) in zip(paths, pool.map(partial(compare, reference, tidy), paths)):
+        for path, (kind, detail) in zip(paths, pool.map(partial(compare, reference, tidy, program), paths)):
             totals[kind] += 1
             if kind != "equal":
                 print(f"{kind}: {path}\n  {detail}")

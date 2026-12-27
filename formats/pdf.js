@@ -1,6 +1,7 @@
-import { checksum } from "../src/checksum.js";
+import { checksum, sha256, shorten } from "../src/checksum.js";
 import { LIMITS, Unreadable } from "../src/limits.js";
 import { section } from "../src/office.js";
+import { joinPages } from "../src/pdf-flow.js";
 import { Pdf } from "../src/pdf-objects.js";
 import { PageReader } from "../src/pdf-page.js";
 import { plainText } from "../src/pdf-plain-text.js";
@@ -48,28 +49,85 @@ export default {
   // Some have something before the start.
   matches: ({ bytes }) => bytes.subarray(0, 1024).includes("%PDF-"),
 
+  // A diff only knows one line at a time, so the text goes in paragraphs, which are the same wherever a page ends.
   *lines({ bytes }) {
     const pdf = new Pdf(bytes);
     const pages = pagesOf(pdf);
-    const reader = new PageReader(pdf);
-    const parts = [];
-    for (const [index, page] of pages.entries()) {
+    const read = readPages(pdf, pages);
+    const { header, footer, parts } = joinPages(read);
+    for (const [index, { texts, from, to }] of parts.entries()) {
+      if (index > 0) yield "";
+      yield from === to ? "== Page" : "== Text";
+      yield* texts;
+      yield* linesAfter(pdf, read.slice(from, to + 1));
+    }
+    yield* section("Header", header);
+    yield* section("Footer", footer);
+    yield* otherSections(pdf, pages);
+    yield* section("Pages", contentLines(read));
+  },
+
+  // The same with everything in the line and the page where the file has it, for a program that has the two versions and
+  // finds out on its own what moved.
+  *linesInPlace({ bytes }) {
+    const pdf = new Pdf(bytes);
+    const pages = pagesOf(pdf);
+    const read = readPages(pdf, pages);
+    for (const [index, page] of read.entries()) {
       if (index > 0) yield "";
       yield "== Page";
-      const { lines, images, content, unknown, isDamaged } = reader.read(page);
-      yield* lines;
-      if (unknown > 0) yield `(the file does not say what ${unknown} of the letters are)`;
-      if (isDamaged) yield "(a part of this page is damaged)";
-      for (const image of images) yield imageLine(pdf, image);
-      yield* extras(pdf, page.page);
-      parts.push(`${sizeOf(pdf, page)}, content ${checksum(content)}`);
+      yield* page.lines.map(({ text }) => text);
+      yield* linesAfter(pdf, [page]);
     }
-    yield* section("Bookmarks", bookmarks(pdf));
-    yield* section("Attachments", attachments(pdf, pages));
-    yield* section("Properties", properties(pdf));
-    yield* section("Pages", parts);
+    yield* otherSections(pdf, pages);
+    yield* section(
+      "Pages",
+      read.map((page) => contentLines([page])[0]),
+    );
   },
 };
+
+function* otherSections(pdf, pages) {
+  yield* section("Bookmarks", bookmarks(pdf));
+  yield* section("Attachments", attachments(pdf, pages));
+  yield* section("Properties", properties(pdf));
+}
+
+// What each page has, with its size and the checksum of its instructions in place of them.
+function readPages(pdf, pages) {
+  const reader = new PageReader(pdf);
+  return pages.map((page) => {
+    const { content, ...found } = reader.read(page);
+    const own = { page: page.page, size: sizeOf(pdf, page), isWide: isWide(pdf, page) };
+    return { ...found, ...own, bytes: content.length, hash: sha256(content) };
+  });
+}
+
+// What goes after the text of some pages.
+function* linesAfter(pdf, pages) {
+  const unknown = pages.reduce((sum, page) => sum + page.unknown, 0);
+  if (unknown > 0) yield `(the file does not say what ${unknown} of the letters are)`;
+  for (const { isDamaged } of pages) if (isDamaged) yield "(a part of this page is damaged)";
+  for (const { images } of pages) for (const image of images) yield imageLine(pdf, image);
+  for (const { page } of pages) yield* extras(pdf, page);
+}
+
+// One line for the pages of the same size that go one after another, because a new word can change the instructions of
+// all of them.
+function contentLines(pages) {
+  const groups = [];
+  for (const page of pages) {
+    if (groups.at(-1)?.[0].size === page.size) groups.at(-1).push(page);
+    else groups.push([page]);
+  }
+  return groups.map((group) => {
+    const [{ size, bytes, hash }] = group;
+    if (group.length === 1) return `${size}, content ${bytes} bytes ${shorten(hash)}`;
+    const allBytes = group.reduce((sum, page) => sum + page.bytes, 0);
+    const allHashes = sha256(group.map((page) => page.hash).join(" "));
+    return `${group.length} pages of ${size}, content ${allBytes} bytes ${shorten(allHashes)}`;
+  });
+}
 
 const imageLine = (pdf, image) =>
   say`[image ${pdf.find(image, "Width")} x ${pdf.find(image, "Height")}] ${checksum(image.data)}`;
@@ -106,6 +164,12 @@ function sizeOf(pdf, { box, rotation }) {
   const isKnown = Number.isFinite(top - bottom + right - left);
   const size = isKnown ? `${round(right - left)} x ${round(top - bottom)}` : "without a size";
   return rotation ? `${size} turned ${rotation}` : size;
+}
+
+function isWide(pdf, { box, rotation = 0 }) {
+  const [left, bottom, right, top] = pdf.list(box);
+  const isTurned = rotation % 180 !== 0;
+  return isTurned !== Math.abs(right - left) > Math.abs(top - bottom);
 }
 
 // Links, fields and comments go over the page, and their text is not in it.

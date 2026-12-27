@@ -46,7 +46,8 @@ export function readFile(bytes, formats) {
       phrases = new Map();
       if (id === "sqlite" || bytes.toString("latin1", 0, 4) === "wOF2") throw new Unreadable(ONLY_COMMAND);
       let at = 0;
-      for (const line of format.lines(file)) {
+      // The page has the two versions, so it can follow what moved to another place.
+      for (const line of format.linesInPlace ? format.linesInPlace(file) : format.lines(file)) {
         if (line instanceof Phrase) phrases.set(at, line);
         at++;
         yield line;
