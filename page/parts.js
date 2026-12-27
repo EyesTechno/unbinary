@@ -10,13 +10,13 @@ const PARTS = [
   [/(^|\/)media\/|^Pictures\/|\.(png|jpe?g|gif|emf|wmf|svg)$/i, "picture"],
   [/(^|\/)theme\//, "theme"],
   [/(^|\/)charts?\//, "chart"],
-  [/vbaProject/, "macros"],
+  [/vbaProject|^\(macros\)$/, "macros"],
   [/^\(text and formats\)$/, "shown"],
   [/^\(settings and properties\)$/, "saved"],
 ];
 const SEEN = ["picture", "chart", "theme", "macros"];
 // These are not the name of a file inside, but many of them together.
-const IN_WORDS = new Set(["shown", "saved"]);
+const TOGETHER = /^\((text and formats|settings and properties|macros)\)$/;
 const partOf = (name) => PARTS.find(([pattern]) => pattern.test(name))?.[1];
 
 // The pages of a PDF are numbers, and the parts of the others are names.
@@ -51,7 +51,7 @@ const makePage = ({ name, kind }) => make("li", { textContent: t.page(name) + t.
 
 function makePart({ name, kind }) {
   const about = t.partNames[partOf(name)];
-  if (IN_WORDS.has(partOf(name))) return make("li", { textContent: about });
+  if (TOGETHER.test(name)) return make("li", { textContent: about });
   const text = (about ? `: ${about}` : "") + t.partKinds[kind];
   return make("li", {}, make("code", { textContent: escapeUnsafe(name) }), text);
 }

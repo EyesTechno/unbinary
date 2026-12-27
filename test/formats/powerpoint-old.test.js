@@ -170,7 +170,7 @@ test("shows the properties and the parts", async (t) => {
   const file = makeSlides([{}], { "\x05SummaryInformation": makeProperties({ 2: "Results", 4: "Ana" }) });
   const { text: shown } = await convertBytes(t, file);
   assert.match(shown, /== Slide\n\n== Properties\nTitle: Results\nAuthor: Ana\n\n== Parts\n/);
-  assert.match(shown, /\nPowerPoint Document \d+ bytes [\da-f]{16}\n/);
+  assert.match(shown, /\n\(text and formats\) \d+ bytes [\da-f]{16}\n/);
 });
 
 test("says why it cannot read a file", async (t) => {

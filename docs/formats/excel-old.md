@@ -22,11 +22,11 @@ The lines are like the ones of [`.xlsx` files](excel.md):
 - Comments, names, links, merged cells, hidden rows and columns, frozen rows, and which sheets are hidden, protected, charts or have macros of Excel 4.
 - The text of shapes, text boxes and buttons, such as `[shape] Do not edit`, after the comments of each sheet.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. The rows, formats and charts are all in one part, `Workbook`.
+- Its macros, embedded files and other parts with their size and checksum, and two lines for the rest: `(text and formats)` and `(settings and properties)`. If only the colors changed, the first one is what you see.
 
 ## What it does not show
 
-- Formats of cells, conditional formats, validation rules, filters, charts, pivot tables, pictures and shapes without text. If only one of these changes, you only see the new checksum of `Workbook`.
+- Formats of cells, conditional formats, validation rules, filters, charts, pivot tables, pictures and shapes without text. If only one of these changes, you only see the new checksum of `(text and formats)`.
 - The code of macros. You see that its part changed.
 - The spaces that someone wrote in a formula. A formula that it does not understand is `=?`, with its value.
 - The passwords of protected sheets, or if one changed.

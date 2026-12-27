@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { convertBytes, makeWord } from "./helpers.js";
+import { Ole } from "../src/ole.js";
+import { listStreams } from "../src/parts.js";
+import { convertBytes, makeOle, makeWord } from "./helpers.js";
 
 const paragraph = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 
@@ -51,4 +53,31 @@ test("notices a name that moved from one part to another", async (t) => {
   const before = await partsOf(t, "Hi", named("word/header2.xml"));
   const after = await partsOf(t, "Hi", named("word/footer2.xml"));
   assert.deepEqual(without(changed(before, after)), ["(text and formats)"]);
+});
+
+test("lists the parts of an old Office file in the same way, with its macros in one line", () => {
+  const streams = {
+    WordDocument: "text",
+    "1Table": "formats",
+    Data: "a picture",
+    "\x05SummaryInformation": "Monday",
+    "MsoDataStore/Item": "x",
+    "Macros/Module1": "macro",
+    "Macros/Module2": "macro",
+    "Macros/__SRP_0": "cache",
+  };
+  const linesOf = (changes) => [...listStreams(new Ole(makeOle({ ...streams, ...changes })))];
+  const before = linesOf({});
+  assert.deepEqual(without(before), [
+    "",
+    "== Parts",
+    "Data",
+    "(macros)",
+    "(text and formats)",
+    "(settings and properties)",
+  ]);
+  const saved = linesOf({ "\x05SummaryInformation": "Friday", "Macros/__SRP_0": "another" });
+  assert.deepEqual(without(changed(before, saved)), ["(settings and properties)"]);
+  const inText = linesOf({ WordDocument: "TEXT", "1Table": "FORMATS" });
+  assert.deepEqual(without(changed(before, inText)), ["(text and formats)"]);
 });

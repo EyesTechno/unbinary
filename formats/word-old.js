@@ -1,6 +1,7 @@
 import { Unreadable } from "../src/limits.js";
 import { section, withLabel } from "../src/office.js";
-import { isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
+import { isOle, Ole, olePropertyLines } from "../src/ole.js";
+import { listStreams } from "../src/parts.js";
 import { choiceInData } from "../src/old-forms.js";
 import { say } from "../src/phrase.js";
 import { changesIn, FORMAT, WordFile } from "../src/word-binary.js";

@@ -76,7 +76,7 @@ SHOWN = re.compile(
     r"|(.*/)?(content|styles)\.xml"
 )
 SAVED = re.compile(
-    r"\[Content_Types\]\.xml|.*\.rels|META-INF/manifest\.xml|(docProps|Thumbnails|Configurations2)/.*"
+    r"mimetype|manifest\.rdf|layout-cache|\[Content_Types\]\.xml|.*\.rels|META-INF/manifest\.xml|(docProps|Thumbnails|Configurations2)/.*"
     r"|(.*/)?(meta|settings)\.xml|word/(webSettings|fontTable|stylesWithEffects)\.xml|customXml/itemProps\d+\.xml"
     r"|xl/calcChain\.xml|.*/printerSettings/[^/]+"
     r"|ppt/(viewProps|presProps|tableStyles|revisionInfo)\.xml|ppt/changesInfos/.*"
@@ -117,6 +117,11 @@ def office_parts(path):
         elif name not in NAMED:
             others.append(part_line(without_number(name), content))
     yield from sorted(others, key=lambda line: line.encode("utf-16-be"))
+    yield from group_lines(groups)
+
+
+def group_lines(groups):
+    """One line for all the parts of each group that is not empty."""
     for title, parts in groups.items():
         if parts:
             together = b"".join(f"{name} {len(content)}\n".encode() + content for name, content in parts)
