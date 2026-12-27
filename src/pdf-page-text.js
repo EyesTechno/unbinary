@@ -11,6 +11,24 @@ const SAME_DIRECTION = 0.95;
 // Before a letter that is to the left of the others, with and without a space.
 const GAP_BACK = Symbol("a space, and back");
 const BACK = Symbol("back");
+// Before a letter that goes under the accent that was drawn before it, and how far back it starts, in halves of the size.
+const UNDER = Symbol("under");
+const BELOW = -0.4;
+// The accents that TeX draws on their own, with the mark that goes after a letter for each one.
+const ACCENTS = {
+  "`": "\u0300",
+  "´": "\u0301",
+  ˆ: "\u0302",
+  "˜": "\u0303",
+  "¯": "\u0304",
+  "˘": "\u0306",
+  "˙": "\u0307",
+  "¨": "\u0308",
+  "˚": "\u030a",
+  "˝": "\u030b",
+  ˇ: "\u030c",
+  "¸": "\u0327",
+};
 
 // The text of a page. Letters go in the order of the file, and where they are says if there is a space or a new line
 // before them.
@@ -22,6 +40,7 @@ export class PageText {
   #endsInSpace = false;
   // Where the last letter ends, with its shape.
   #end;
+  #lastLetter;
 
   add(text, x, y, shape, width) {
     if (this.#length > LIMITS.outputLength) throw tooMuchText();
@@ -33,6 +52,7 @@ export class PageText {
     this.#length += shown.length + 1;
     // Looking for it in all the text of the page would take longer with each letter.
     if (before || shown) this.#endsInSpace = shown === "" || /\s$/.test(shown);
+    if (shown) this.#lastLetter = shown.at(-1);
     // The marks on a letter do not take more place than the letter.
     if (this.#line.runs && !isNewLine && width === 0) return;
     this.#end = { x: x + shape.right * width, y: y + shape.up * width, shape };
@@ -71,6 +91,9 @@ export class PageText {
     const away = Math.abs(across * up - down * right);
     const isTurned = direction[0] * across + direction[1] * down < SAME_DIRECTION;
     if (isTurned || away > half) return "\n";
+    // TeX draws an accent and then goes back for its letter.
+    const isBelow = along < half * BELOW && along > -size && !this.#line.runs && !isRightToLeft(text);
+    if (isBelow && Object.hasOwn(ACCENTS, this.#lastLetter) && /^\p{L}/u.test(text)) return UNDER;
     if (along < -half) return this.#goBack(text, x, y, shape, width);
     return along > half * SPACE && this.#needsSpace(text, width) ? " " : "";
   }
@@ -108,6 +131,10 @@ class Line {
 
   // `before` is what the separator of a page gives, except a new line.
   add(text, before, x, y) {
+    if (before === UNDER) {
+      this.text = this.text.slice(0, -1) + withAccent(text, ACCENTS[this.text.at(-1)]);
+      return;
+    }
     if (!this.runs && !isRightToLeft(text)) {
       this.text += before + text;
       return;
@@ -141,6 +168,13 @@ class Line {
     const text = this.runs ? this.runs.flat().join("") : this.text;
     return text.split(letter).length - 1;
   }
+}
+
+// The letters i and j have no dot under an accent, and Unicode only puts together the ones that do.
+const WITH_DOT = { ı: "i", ȷ: "j" };
+function withAccent(text, accent) {
+  const [first] = text;
+  return ((WITH_DOT[first] ?? first) + accent).normalize("NFC") + text.slice(first.length);
 }
 
 const SPECIAL = /[\0-\x1f\x7f-\x9f\ufb00-\ufb06\ufffe\uffff]/;
