@@ -2,7 +2,16 @@
 
 from openpyxl.cell import Cell
 from openpyxl.styles import Font
+from openpyxl.styles.colors import COLOR_INDEX
 from openpyxl.utils import get_column_letter
+
+# The colors of the workbook that is open, by their number.
+palette = []
+
+
+def use_palette(book):
+    # openpyxl has none if the workbook only has the last colors that somebody chose. The last two are of the system.
+    palette[:] = (book._colors or COLOR_INDEX)[:64]
 
 
 def format_lines(book, sheet):
@@ -96,7 +105,7 @@ def color(value):
         return value.rgb[2:] + tint
     if value.type == "theme":
         return f"theme {value.theme}{tint}"
-    return f"indexed {value.indexed}{tint}" if value.type == "indexed" and value.indexed < 64 else "auto"
+    return f"{palette[value.indexed][2:]}{tint}" if value.type == "indexed" and value.indexed < len(palette) else "auto"
 
 
 def text(item, normal):

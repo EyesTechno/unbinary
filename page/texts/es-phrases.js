@@ -121,7 +121,6 @@ export default {
   "not superscript or subscript": "ni superíndice ni subíndice",
   "color {1}": "color {1}",
   "theme {1}": "tema {1}",
-  "indexed {1}": "de la paleta {1}",
   "{1} tint {2}": "{1} aclarado {2}",
   "{1} shade {2}": "{1} oscurecido {2}",
   "highlight {1}": "resaltado {1}",

@@ -67,7 +67,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 - The views that somebody saved, with their own filters and pages.
 - Widths of columns, windows that are split but not frozen, pivot tables, SmartArt, what a filter hides, and the details of data bars. You only see that something changed, not where or how.
 - The colors and the rest of the formats of charts, the shapes added to them, and the series of the newest kinds, such as waterfall charts, which only show their title. The kinds have the names of the file: columns are `bar`, and bars are `bar, horizontal`.
-- Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
+- Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`. The ones of the old palette of Excel show as what they are, such as `FF0000`.
 - That a new column is only that: it moves the letters of all the ones after it, so their rows change.
 - More than 50 groups of cells with the same format: it says how many are left. A new row moves the cells of the formats below it.
 - The code of macros.
