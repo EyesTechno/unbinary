@@ -286,6 +286,20 @@ test("shows links, fields and comments", async (t) => {
   ]);
 });
 
+test("leaves out only the links that an editor puts on each title and that go nowhere", async (t) => {
+  const others = {
+    10: "<</Subtype /Link /A <</S /URI /URI (af://n146)>>>>",
+    11: "<</Subtype /Link /A <</S /URI /URI (https://example.com/af://n146)>>>>",
+    12: "<</Subtype /Link /A <</S /URI /URI (af://notes)>>>>",
+  };
+  const page = "/Annots [10 0 R 11 0 R 12 0 R]";
+  assert.deepEqual(await pageOf(t, makePage(show("(Text) Tj"), { page, others })), [
+    "Text",
+    "[link] https://example.com/af://n146",
+    "[link] af://notes",
+  ]);
+});
+
 test("shows bookmarks, attachments and properties", async (t) => {
   const root = "/Outlines 10 0 R /Names <</EmbeddedFiles <</Names [(a) 14 0 R]>>>>";
   const others = {
