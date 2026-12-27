@@ -83,14 +83,14 @@ export default {
   partNames: {
     picture: "imagen",
     theme: "colores y fuentes",
-    chart: "gráfico",
+    charts: "gráficos",
     macros: "macros",
     shown: "texto y formatos",
     saved: "ajustes y propiedades, como las fechas",
   },
   seenParts: {
     picture: (count) => plural(count, "imagen", "imágenes"),
-    chart: (count) => plural(count, "gráfico", "gráficos"),
+    charts: () => "los gráficos",
     theme: () => "los colores y fuentes del diseño",
     macros: () => "las macros",
   },

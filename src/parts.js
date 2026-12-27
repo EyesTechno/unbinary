@@ -23,6 +23,9 @@ const SAVED = [
   /^xl\/calcChain\.xml$|\/printerSettings\/[^/]+$/,
   /^ppt\/(viewProps|presProps|tableStyles|revisionInfo)\.xml$|^ppt\/changesInfos\//,
 ];
+// The lines show the text of charts, but not all their formats. Programs write all the charts again when somebody saves
+// the file, with other numbers inside for their axes.
+const CHARTS = /^(word|ppt|xl)\/charts\/[^/]+\.xml$/;
 // The same for the old files, which have streams and not parts. The caches of macros are among the ones of saving.
 const SHOWN_STREAMS = [/^(\w+\/)?(WordDocument|[01]Table|Workbook|Book|PowerPoint Document)$/];
 const SAVED_STREAMS = [
@@ -34,7 +37,7 @@ const MACROS = /^(_VBA_PROJECT_CUR|Macros)\//;
 const isOneOf = (patterns, name) => patterns.some((pattern) => pattern.test(name));
 
 // The parts of an Office file that the text does not show, such as pictures and macros, each one with its checksum. The
-// others have one line for all of them, because a small change in the text changes many.
+// others have one line for all the ones of a group, because a small change in the text changes many.
 export function* listOfficeParts(zip) {
   const names = partNames(zip);
   const isShown = (name) => isOneOf(SHOWN, name);
@@ -42,8 +45,10 @@ export function* listOfficeParts(zip) {
   yield "";
   yield "== Parts";
   const inText = named.get(zip) ?? new Set();
-  const others = names.filter((name) => !isShown(name) && !isSaved(name) && !inText.has(name));
+  const isChart = (name) => CHARTS.test(name);
+  const others = names.filter((name) => !isShown(name) && !isSaved(name) && !isChart(name) && !inText.has(name));
   yield* others.map((name) => lineOf(zip, name, withoutNumber(name))).sort(compareTexts);
+  yield* groupLine("charts", zip, names.filter(isChart));
   yield* groupLine("text and formats", zip, names.filter(isShown));
   yield* groupLine("settings and properties", zip, names.filter(isSaved));
 }
@@ -90,10 +95,10 @@ function hashOf(bytes) {
 // Office gives a number to each picture, such as "ppt/media/image12.png", and changes it when others are added or
 // removed. LibreOffice gives them a long one, such as "Pictures/10000201000002930000010C41725253.png", and another when a
 // different version saves the file. So the name goes without it, and what tells apart two pictures is what they have
-// inside.
+// inside. The data in "customXml/item1.xml" can also have another number each time that Office saves the file.
 const withoutNumber = (name) =>
   name
-    .replace(/^((?:word|ppt|xl)\/.*[a-z_])\d+(\.\w+)$/i, "$1$2")
+    .replace(/^((?:word|ppt|xl|customXml)\/.*[a-z_])\d+(\.\w+)$/i, "$1$2")
     .replace(/^(Pictures|media)\/[^/]+?(\.\w+)$/, "$1/image$2");
 
 // The parts of each file whose checksum is in the text.

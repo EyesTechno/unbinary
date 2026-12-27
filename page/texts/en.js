@@ -80,7 +80,7 @@ export default {
   partNames: {
     picture: "picture",
     theme: "colors and fonts",
-    chart: "chart",
+    charts: "charts",
     macros: "macros",
     shown: "text and formats",
     saved: "settings and properties, such as dates",
@@ -88,7 +88,7 @@ export default {
   // What the lines do not show, in plain words.
   seenParts: {
     picture: (count) => plural(count, "picture", "pictures"),
-    chart: (count) => plural(count, "chart", "charts"),
+    charts: () => "the charts",
     theme: () => "the colors and fonts of the design",
     macros: () => "the macros",
   },

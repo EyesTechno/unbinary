@@ -23,9 +23,9 @@ const DOCUMENT = {
   "customXml/item1.xml": "<a/>",
 };
 
-test("lists the parts that the text does not show, and the others in two lines", async (t) => {
+test("lists the parts that the text does not show, and the others in one line for each group", async (t) => {
   assert.deepEqual(without(await partsOf(t, "Hi", DOCUMENT)), [
-    "customXml/item1.xml",
+    "customXml/item.xml",
     "word/media/image.png",
     "word/vbaProject.bin",
     "(text and formats)",
@@ -40,6 +40,24 @@ test("says once that the text changed, and once that somebody saved the file", a
   const saved = { "docProps/core.xml": "<a>Tuesday</a>", "word/settings.xml": "<b/>", "word/webSettings.xml": "<a/>" };
   const again = await partsOf(t, "Hi", { ...DOCUMENT, ...saved });
   assert.deepEqual(without(changed(before, again)), ["(settings and properties)"]);
+});
+
+test("says once that the charts changed", async (t) => {
+  const charts = (axis) => ({
+    "word/charts/chart1.xml": `<a id="${axis}"/>`,
+    "word/charts/chart2.xml": `<b id="${axis}"/>`,
+    "word/charts/colors1.xml": "<c/>",
+  });
+  const before = await partsOf(t, "Hi", { ...DOCUMENT, ...charts(1) });
+  const after = await partsOf(t, "Hi", { ...DOCUMENT, ...charts(2) });
+  assert.deepEqual(without(changed(before, after)), ["(charts)"]);
+});
+
+test("says nothing if the data that somebody added only have other numbers in their names", async (t) => {
+  const { "customXml/item1.xml": data, ...others } = DOCUMENT;
+  const before = await partsOf(t, "Hi", { ...others, "customXml/item1.xml": data, "customXml/item2.xml": "<b/>" });
+  const after = await partsOf(t, "Hi", { ...others, "customXml/item1.xml": "<b/>", "customXml/item3.xml": data });
+  assert.deepEqual(after, before);
 });
 
 test("says which picture changed", async (t) => {

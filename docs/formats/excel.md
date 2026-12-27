@@ -60,7 +60,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
   ```
 
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some.
+- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If there are charts, they have another line, `(charts)`, which also changes with their colors.
 
 ## What it does not show
 
