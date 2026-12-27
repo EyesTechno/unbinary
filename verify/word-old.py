@@ -23,6 +23,7 @@ class Document:
         self.letters = []
         self.paragraphs = []
         self.parents = {}
+        self.choices = {int(place): text for kind, place, text in self.lines if kind == "form"}
         self.style_ids = self.read_styles()
         for kind, place, text in self.lines:
             if kind == "paragraph":
@@ -76,13 +77,17 @@ class Document:
         for at in range(start, end):
             letter = self.letters[at][0]
             if letter == "\x13":
-                stack.append([at, None])
+                stack.append([at, None, None])
+            elif letter == "\x01" and stack and self.letters[at][3]:
+                stack[-1][2] = stack[-1][2] or self.choices.get(at)
             elif letter == "\x14" and stack:
                 stack[-1][1] = stack[-1][1] or at
             elif letter == "\x15" and stack:
-                begin, middle = stack.pop()
+                begin, middle, choice = stack.pop()
                 middle = middle or at
                 hidden.update(range(begin, middle))
+                if choice:
+                    shown[at] = choice
                 link = LINK.match("".join(self.letters[i][0] for i in range(begin + 1, middle)))
                 if link and link[1] and middle < at - 1:
                     shown[middle] = "["

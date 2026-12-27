@@ -126,3 +126,21 @@ test("reads files that are cut or have too many groups", async (t) => {
   assert.match((await read("{\\rtf1 \\bin99999999999999999999 a")).text, /^\n?== File/);
   assert.match((await read(`{\\rtf1 ${"{".repeat(5000)}`)).text, /too many groups/);
 });
+
+test("shows what somebody chose in the check boxes and lists of forms", async (t) => {
+  const field = (code, data) =>
+    `{\\field{\\*\\fldinst{ ${code} }{\\*\\datafield 6500}{\\*\\formfield{${data}}}}{\\fldrslt }}`;
+  const box = (data) => field("FORMCHECKBOX", `\\fftype1${data}\\ffhps20{\\*\\ffname Check1}`);
+  const list = (data) => field("FORMDROPDOWN", `\\fftype2${data}{\\*\\ffl Card}{\\*\\ffl Cash \\'80}`);
+  const body = `Paid: ${box("\\ffres1\\ffdefres0")}\\par Signed: ${box("\\ffres0\\ffdefres1")}\\par
+    Usual: ${box("\\ffres25\\ffdefres1")} ${box("")} {\\revised ${box("\\ffres1")}}\\par
+    By: ${list("\\ffres1")}, ${list("\\ffres25\\ffdefres0")}, ${list("\\ffres9")}.\\par
+    Name: {\\field{\\*\\fldinst{ FORMTEXT }{\\*\\formfield{\\fftype0{\\*\\ffdeftext x}}}}{\\fldrslt Ann}}`;
+  assert.deepEqual(await linesOf(t, body.replace(/\n */g, "\n")), [
+    "Paid: ☒",
+    "Signed: ☐",
+    "Usual: ☒ ☐ {+☒+}",
+    "By: Cash €, Card, .",
+    "Name: Ann",
+  ]);
+});

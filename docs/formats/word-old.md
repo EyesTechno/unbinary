@@ -21,6 +21,7 @@ The lines are like the ones of [`.docx` files](word.md):
 - One line for each paragraph, with `#` for headings and `-` for lists.
 - One line for each table row, with `<br>` between the paragraphs of a cell.
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`, and a new one, which cuts a paragraph in two, is `{+¶+}`.
+- What somebody chose in the check boxes and lists of forms: `☒`, `☐` or the text of the list.
 - Links, and `[picture]` and `[drawing]` where there is one.
 - Footnotes, endnotes, comments, headers and footers, and text boxes, each in its section. Notes and comments have a number by their order.
 - Formats that are not in a style, and the size and margins of the pages, in their own section like [in `.docx` files](word.md) (from version 0.3.0).
@@ -31,7 +32,7 @@ The lines are like the ones of [`.docx` files](word.md):
 
 - The formats of comments and of the styles themselves, the ones of cells and whole tables, and the indents of lists. You only see that a part changed, not how.
 - The formats of documents with more than a million parts with their own format, or 200,000 lines of formats.
-- The numbers of lists, what somebody chose in the check boxes and lists of forms, and fields such as page numbers beyond their last result.
+- The numbers of lists, and fields such as page numbers beyond their last result.
 - Which picture is in each place, and the text of charts and embedded files. The code of macros has its own parts.
 - The author and date of tracked changes, and the ones of whole rows.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
@@ -57,6 +58,7 @@ Compared line by line with Apache POI 5.4.1, and with olefile 0.47 for the parts
 - In most of the different ones, POI gives a paragraph the style, the formats or the table of the one next to it, or no list when it comes from its style. In others it does not use the font that the file has for text without one. The words are the same.
 - For the formats, the script works letter by letter with what POI gives for each part of the text and for its styles. POI does not give borders, fills, tab stops, outline levels, the width of letters, or the places of headers and footers, so those are not compared. In half of the files the formats add 4 lines or fewer, and 30% more lines in all.
 - To see that changes are shown, POI made one change in the first paragraph of 147 of the files. A change to bold, size or left margin was shown in all of them, to color in 141, to the indent in 137 and to the alignment in 119. In most of the rest, POI wrote the change in the way of Word 97 in a paragraph that also has the newer one, which is the one that counts.
+- These files were compared before unbinary showed the choices in forms. Those were compared with the ones that POI finds in 2 files made for it with LibreOffice, and are equal.
 - The one that only POI could read is damaged on purpose.
 - Of the 125, 29 are from Word 95 or before and 4 have a password. The rest are damaged or are not Word files.
 - The words were also compared with the ones of antiword 0.37 and of textutil in macOS. What they have and unbinary does not is what it leaves out on purpose: the numbers of lists and what fields do.

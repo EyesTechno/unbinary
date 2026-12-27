@@ -10,6 +10,8 @@ import org.apache.poi.hpsf.PropertySetFactory;
 import org.apache.poi.hpsf.SummaryInformation;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.hwpf.HWPFDocument;
+import org.apache.poi.hwpf.model.FFData;
+import org.apache.poi.hwpf.model.FFDataBase;
 import org.apache.poi.hwpf.sprm.CharacterSprmUncompressor;
 import org.apache.poi.hwpf.sprm.ParagraphSprmUncompressor;
 import org.apache.poi.hwpf.sprm.SprmBuffer;
@@ -89,11 +91,27 @@ class OldOffice {
             facts.append(run.isSpecialCharacter() ? " special" : " -").append(run.isData() ? " data" : " -");
             if (run.isSymbol()) facts.append(' ').append(String.format("%04X", (int) run.getSymbolCharacter())).append(' ').append(run.getSymbolFont().getMainFontName());
             print("run", facts.toString(), "");
+            if (run.isData() && run.text().contains("\1")) print("form", String.valueOf(run.getStartOffset()), choice(document.getDataStream(), run.getPicOffset()));
         }
         try {
             formats(document);
         } catch (Exception error) {
             print("no formats", "", error);
+        }
+    }
+
+    // What somebody chose in a check box or a list, after the header that all the pictures and forms have.
+    static String choice(byte[] data, int place) {
+        try {
+            int start = place + (data[place + 4] & 255);
+            var base = new FFDataBase(data, start);
+            if (base.getVersion() != 0xffffffffL && base.getVersion() != -1 || base.getIType() == FFDataBase.ITYPE_TEXT) return null;
+            var form = new FFData(data, start);
+            int chosen = base.getIRes() == 25 ? form.getDefaultDropDownItemIndex() : base.getIRes();
+            if (base.getIType() == FFDataBase.ITYPE_CHCK) return chosen == 1 ? "☒" : "☐";
+            return chosen < form.getDropList().length ? form.getDropList()[chosen] : null;
+        } catch (RuntimeException error) {
+            return null;
         }
     }
 

@@ -1,6 +1,7 @@
 import { checksum } from "./checksum.js";
 import { Decoder } from "./encoding.js";
 import { LIMITS, Unreadable } from "./limits.js";
+import { formChoice } from "./old-forms.js";
 import { Styles } from "./rtf-styles.js";
 import { Text } from "./rtf-text.js";
 
@@ -234,6 +235,15 @@ export class Reader {
       if (state.isStylesheet) reader.#startStyle(value, state);
       else if (!state.skipped) state.text.heading = reader.#styles.headingOf(value);
     },
+    fftype: (reader, value, state) => {
+      if (state.form) state.form.kind = value;
+    },
+    ffres: (reader, value, state) => {
+      if (state.form) state.form.chosen = value;
+    },
+    ffdefres: (reader, value, state) => {
+      if (state.form) state.form.usual = value;
+    },
     sbasedon: (reader, value, state) => {
       if (state.style) state.style.parent = value;
     },
@@ -287,6 +297,12 @@ export class Reader {
 
   // Says if the group is of a kind with its own place, or with nothing to show.
   #startGroup(word, state, isOptional) {
+    if (word === "ffl" && state.form) {
+      state.skipped = false;
+      state.key = "entry";
+      state.form.entries.push("");
+      return true;
+    }
     if (state.skipped && !(state.isInfo || word === "ud")) return false;
     if (word === "fonttbl") state.isFontTable = true;
     if (word === "stylesheet") state.isStylesheet = true;
@@ -325,6 +341,7 @@ export class Reader {
       state.onEnd = () => this.#addPagePart(PAGE_PARTS[word.slice(0, 6)], state.text.end());
     } else if (word === "field") state.field = { instruction: "" };
     else if (word === "fldinst" && state.field) state.key = "instruction";
+    else if (word === "formfield" && state.field && !state.skipped) this.#startForm(state);
     else if (word === "fldrslt" && state.field) this.#startLink(state);
     else if (isOptional && !KEPT.has(word)) state.skipped = true;
     else return false;
@@ -368,6 +385,17 @@ export class Reader {
       const digits = image.hex.join("").replace(/\s+/g, "");
       const content = Buffer.concat([Buffer.from(digits, "hex"), ...image.binary]);
       text.line += `[${image.type} ${checksum(content)}]`;
+    };
+  }
+
+  #startForm(state) {
+    const { text, change } = state;
+    const form = { entries: [] };
+    state.skipped = true;
+    state.form = form;
+    state.onEnd = () => {
+      const choice = formChoice(form);
+      if (choice) text.line += mark(choice, change);
     };
   }
 
@@ -435,6 +463,7 @@ export class Reader {
     if (state.skipped || text === "\0") return;
     if (state.key === "instruction") state.field.instruction += text;
     else if (state.key === "label") state.label.text += text;
+    else if (state.key === "entry") state.form.entries[state.form.entries.length - 1] += text;
     else if (state.key === "style") state.style.name += text;
     else if (state.key) this.properties[state.key] += text;
     else if (text === "\n") {
