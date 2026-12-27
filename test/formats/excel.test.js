@@ -273,6 +273,22 @@ test("shows the formats of cells, rows and columns, and which are merged or hidd
   ]);
 });
 
+test("does not repeat the format of a column in its cells, unless one has another format", async (t) => {
+  const styles = `<fonts><font/><font><b/></font><font><i/></font></fonts>
+    <cellXfs><xf/><xf fontId="1"/><xf fontId="2"/></cellXfs>`;
+  const before = '<cols><col min="2" max="3" style="1"/></cols>';
+  // Each row has the styles of B and C.
+  const formatsOf = async (...rows) => {
+    const cells = rows.map((row) => `<row>${row.map((style) => `<c s="${style}"/>`).join("")}</row>`);
+    return (await contentOf(t, makeExcel(cells.join(""), { styles, before }))).slice(1);
+  };
+  const bold = [0, 1, 1];
+  assert.deepEqual(await formatsOf(bold, bold), ["[format B:C] bold"]);
+  assert.deepEqual(await formatsOf(bold, bold, bold), ["[format B:C] bold"]);
+  assert.deepEqual(await formatsOf(bold, [0, 1, 0], bold), ["[format B:C B1:C1 B2 B3:C3] bold"]);
+  assert.deepEqual(await formatsOf(bold, [0, 1, 2]), ["[format B:C B1:C1 B2] bold", "[format C2] italic"]);
+});
+
 test("does not list all the ranges of a format when they are too many", async (t) => {
   const styles = '<fonts><font/><font><b/></font></fonts><cellXfs><xf/><xf fontId="1"/></cellXfs>';
   const rows = Array.from(

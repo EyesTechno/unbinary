@@ -38,11 +38,25 @@ def format_lines(book, sheet):
                 current[run] = [row, row]
                 groups.setdefault(run[0], []).append((run, current[run]))
         above, row_number = current, row
+    same = columns_with_one_format(sheet, describe)
     for shown in sorted(groups, key=lambda text: text.encode("utf-16-be")):
         ranges = groups[shown]
+        cells = {column for item in ranges if len(item) == 2 for column in range(item[0][1], item[0][2] + 1)}
+        if cells <= same:
+            ranges = [item for item in ranges if len(item) == 3]
         names = whole(ranges, "column") + whole(ranges, "row") + [name(*item) for item in ranges if len(item) == 2]
         more = f" and {len(names) - 50} more" if len(names) > 50 else ""
         yield f"[format {' '.join(names[:50])}{more}] {shown}"
+
+
+def columns_with_one_format(sheet, describe):
+    """The columns where all the cells have the format of the column, so their cells are not listed."""
+    formats = {}
+    for item in sheet.column_dimensions.values():
+        if shown := describe(item):
+            formats.update(dict.fromkeys(range(item.min, item.max + 1), shown))
+    different = {column for (_, column), cell in sheet._cells.items() if describe(cell) != formats.get(column, "")}
+    return formats.keys() - different
 
 
 def normal_format(book):
