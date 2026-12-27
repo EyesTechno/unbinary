@@ -277,17 +277,56 @@ test("shows links, notes, comments, headers and images", async (t) => {
     "word/media/image1.png": "image",
   };
   assert.deepEqual(await contentOf(t, makeWord(body, links, parts)), [
-    "[site](https://example.com/?a=1&b=2)[footnote 2][comment 0][image.png 6105d6cc]",
+    "[site](https://example.com/?a=1&b=2)[footnote][comment][image.png 6105d6cc]",
     "",
     "== Comments (word/comments.xml)",
-    "[comment 0] Ann: Why?",
+    "[comment] Ann: Why?",
     "Really",
     "",
     "== Footnotes (word/footnotes.xml)",
-    "[footnote 2] A note",
+    "[footnote] A note",
     "",
     "== Header (word/header1.xml)",
     "Draft",
+  ]);
+});
+
+test("shows notes and comments in the order of the text, and without the number that a new one changes", async (t) => {
+  const mark = (name, id) => `<w:r><w:${name}Reference w:id="${id}"/></w:r>`;
+  const words = (text) => `<w:r><w:t>${text}</w:t></w:r>`;
+  const body = `<w:p>${words("One")}${mark("footnote", 7)}${mark("comment", 5)}${mark("endnote", 9)}</w:p>
+    <w:p>${words("Two")}${mark("footnote", 3)}${mark("comment", 4)}${mark("endnote", 8)}</w:p>`;
+  const note = (name, id, text) => `<w:${name} w:id="${id}" w:author="Ann">${p(text)}</w:${name}>`;
+  const notes = (name, first, second) =>
+    wordXml(`${name}s`, note(name, 1, "Without a mark") + note(name, second, "Of two") + note(name, first, "Of one"));
+  const links = {
+    rId1: ["footnotes", "footnotes.xml"],
+    rId2: ["comments", "comments.xml"],
+    rId3: ["endnotes", "endnotes.xml"],
+  };
+  const parts = {
+    "word/footnotes.xml": notes("footnote", 7, 3),
+    "word/comments.xml": notes("comment", 5, 4),
+    "word/endnotes.xml": notes("endnote", 9, 8),
+  };
+  assert.deepEqual(await contentOf(t, makeWord(body, links, parts)), [
+    "One[footnote][comment][endnote]",
+    "Two[footnote][comment][endnote]",
+    "",
+    "== Comments (word/comments.xml)",
+    "[comment] Ann: Of one",
+    "[comment] Ann: Of two",
+    "[comment] Ann: Without a mark",
+    "",
+    "== Endnotes (word/endnotes.xml)",
+    "[endnote] Of one",
+    "[endnote] Of two",
+    "[endnote] Without a mark",
+    "",
+    "== Footnotes (word/footnotes.xml)",
+    "[footnote] Of one",
+    "[footnote] Of two",
+    "[footnote] Without a mark",
   ]);
 });
 

@@ -38,8 +38,8 @@ class Document:
                 self.letters = [(letter, "-", False, False, []) for letter in letters]
         self.marks = {}
         for number, label, size in ((2, "footnote", 2), (46, "endnote", 2), (4, "comment", 30)):
-            for index, place in enumerate(self.places(number, size)[0][:-1]):
-                self.marks[place] = f"[{label} {index + 1}]"
+            for place in self.places(number, size)[0][:-1]:
+                self.marks[place] = f"[{label}]"
         self.section_ends = {place - 1 for place in self.places(6, 12)[0]}
 
     def read_styles(self):
@@ -218,9 +218,9 @@ def reference(path):
         data = data[2 + size :]
     authors = [names[number] if (number := struct.unpack_from("<H", item, 20)[0]) < len(names) else "" for item in document.places(4, 30)[1]]
     sections = {
-        "Footnotes": document.stories(1, 3, 0, lambda index: f"[footnote {index + 1}]"),
-        "Endnotes": document.stories(5, 47, 0, lambda index: f"[endnote {index + 1}]"),
-        "Comments": document.stories(4, 5, 0, lambda index: f"[comment {index + 1}] {authors[index]}:"),
+        "Footnotes": document.stories(1, 3, 0, lambda index: "[footnote]"),
+        "Endnotes": document.stories(5, 47, 0, lambda index: "[endnote]"),
+        "Comments": document.stories(4, 5, 0, lambda index: f"[comment] {authors[index]}:"),
         "Headers and footers": document.stories(2, 11, 0, lambda index: index >= 6 and f"[{HEADERS[index % 6]}]"),
         "Text boxes": [*document.stories(6, 56, 22, lambda index: "[text box]"), *document.stories(7, 58, 22, lambda index: "[text box]")],
     }
