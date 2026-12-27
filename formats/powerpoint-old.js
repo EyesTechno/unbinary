@@ -1,6 +1,7 @@
 import { Unreadable } from "../src/limits.js";
 import { withLabel } from "../src/office.js";
-import { isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
+import { isOle, Ole, olePropertyLines } from "../src/ole.js";
+import { listStreams } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 import { shapesOf } from "../src/slide-old-shapes.js";
 import { readLinks, textsIn } from "../src/slide-old-text.js";

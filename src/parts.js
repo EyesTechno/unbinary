@@ -18,10 +18,19 @@ const SHOWN = [
 const SAVED = [
   /^\[Content_Types\]\.xml$|\.rels$|^META-INF\/manifest\.xml$/,
   /^docProps\/|^Thumbnails\/|^Configurations2\/|(^|\/)(meta|settings)\.xml$/,
+  /^(mimetype|manifest\.rdf|layout-cache)$/,
   /^word\/(webSettings|fontTable|stylesWithEffects)\.xml$|^customXml\/itemProps\d+\.xml$/,
   /^xl\/calcChain\.xml$|\/printerSettings\/[^/]+$/,
   /^ppt\/(viewProps|presProps|tableStyles|revisionInfo)\.xml$|^ppt\/changesInfos\//,
 ];
+// The same for the old files, which have streams and not parts. The caches of macros are among the ones of saving.
+const SHOWN_STREAMS = [/^(\w+\/)?(WordDocument|[01]Table|Workbook|Book|PowerPoint Document)$/];
+const SAVED_STREAMS = [
+  /^\u0005(Document)?SummaryInformation$|^\u0001(CompObj|Ole)$|^MsoDataStore\//,
+  /^(Current User|User Names|Revision Log)$|\/(__SRP_\w+|_VBA_PROJECT)$/,
+];
+const MACROS = /^(_VBA_PROJECT_CUR|Macros)\//;
+
 const isOneOf = (patterns, name) => patterns.some((pattern) => pattern.test(name));
 
 // The parts of an Office file that the text does not show, such as pictures and macros, each one with its checksum. The
@@ -37,6 +46,24 @@ export function* listOfficeParts(zip) {
   yield* others.map((name) => lineOf(zip, name, withoutNumber(name))).sort(compareTexts);
   yield* groupLine("text and formats", zip, names.filter(isShown));
   yield* groupLine("settings and properties", zip, names.filter(isSaved));
+}
+
+// The same for an old Office file. Its macros are in many streams.
+export function* listStreams(ole) {
+  const { names } = ole;
+  const isShown = (name) => isOneOf(SHOWN_STREAMS, name);
+  const isSaved = (name) => isOneOf(SAVED_STREAMS, name);
+  const others = names.filter((name) => !isShown(name) && !isSaved(name));
+  yield "";
+  yield "== Parts";
+  yield* others.filter((name) => !MACROS.test(name)).map((name) => lineOf(ole, name));
+  yield* groupLine(
+    "macros",
+    ole,
+    others.filter((name) => MACROS.test(name)),
+  );
+  yield* groupLine("text and formats", ole, names.filter(isShown));
+  yield* groupLine("settings and properties", ole, names.filter(isSaved));
 }
 
 // Every part with its checksum.

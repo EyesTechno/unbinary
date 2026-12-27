@@ -432,7 +432,7 @@ test("shows the properties and the parts", async (t) => {
   const others = { "\x05SummaryInformation": makeProperties({ 2: "Contract", 4: "Ann", 8: "Bob" }), Data: "abc" };
   const { text } = await convertBytes(t, makeDocument({ main: [paragraph("Hi")], others }));
   assert.match(text, /^Hi\n\n== Properties\nTitle: Contract\nAuthor: Ann\n\n== Parts\n/);
-  assert.match(text, /\nData 3 bytes ba7816bf8f01cfea\nWordDocument \d+ bytes [\da-f]{16}\n/);
+  assert.match(text, /\nData 3 bytes ba7816bf8f01cfea\n\(text and formats\) \d+ bytes [\da-f]{16}\n/);
 });
 
 test("says when one is encrypted, damaged or too old", async (t) => {

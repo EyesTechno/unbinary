@@ -1,7 +1,8 @@
 import { Book } from "../src/excel-old-book.js";
 import { sheetLines } from "../src/excel-old-sheet.js";
 import { section } from "../src/office.js";
-import { isOle, listStreams, Ole, olePropertyLines } from "../src/ole.js";
+import { isOle, Ole, olePropertyLines } from "../src/ole.js";
+import { listStreams } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 
 const STREAMS = ["Workbook", "Book"];

@@ -21,7 +21,7 @@ The lines are like the ones of [`.pptx` files](powerpoint.md):
 - The notes and comments of each slide.
 - `[slide number]`, `[date]`, `[header]` and `[footer]` for the ones that PowerPoint fills in on its own. A text box with nothing else is left out.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. The slides are all in one part, `PowerPoint Document`, and pictures in `Pictures`.
+- Its pictures, all of them in one part, `Pictures`, and embedded files with their size and checksum, and two lines for the rest: `(text and formats)` and `(settings and properties)`. If only a position or a color changed, the first one is what you see.
 
 PowerPoint can leave the old version of a slide in the file after somebody changes it. unbinary only shows the last one.
 

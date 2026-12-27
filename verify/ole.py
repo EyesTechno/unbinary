@@ -1,6 +1,5 @@
 """The properties of old Office files with Apache POI, and their streams with olefile."""
 
-import hashlib
 import os
 import re
 import subprocess
@@ -8,7 +7,14 @@ from pathlib import Path
 
 import olefile
 
+from common import group_lines, part_line
+
 TITLES = "Title Subject Author Manager Company Category Keywords Description".split()
+SHOWN = re.compile(r"(\w+/)?(WordDocument|[01]Table|Workbook|Book|PowerPoint Document)")
+SAVED = re.compile(
+    r"\x05(Document)?SummaryInformation|\x01(CompObj|Ole)|MsoDataStore/.*|Current User|User Names|Revision Log"
+    r"|.*/(__SRP_\w+|_VBA_PROJECT)"
+)
 
 
 def poi(path, program="OldOffice.java"):
@@ -37,6 +43,15 @@ def parts(path):
     with olefile.OleFileIO(path) as file:
         names = sorted(("/".join(name) for name in file.listdir()), key=lambda name: name.encode("utf-16-be"))
         yield from ["", "== Parts"]
+        groups = {"macros": [], "text and formats": [], "settings and properties": []}
         for name in names:
             content = file.openstream(name).read()
-            yield f"{name} {len(content)} bytes {hashlib.sha256(content).hexdigest()[:16]}"
+            if SHOWN.fullmatch(name):
+                groups["text and formats"].append((name, content))
+            elif SAVED.fullmatch(name):
+                groups["settings and properties"].append((name, content))
+            elif name.startswith(("Macros/", "_VBA_PROJECT_CUR/")):
+                groups["macros"].append((name, content))
+            else:
+                yield part_line(name, content)
+        yield from group_lines(groups)

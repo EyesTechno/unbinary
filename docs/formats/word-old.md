@@ -26,7 +26,7 @@ The lines are like the ones of [`.docx` files](word.md):
 - Footnotes, endnotes, comments, headers and footers, and text boxes, each in its section. Notes and comments have a number by their order.
 - Formats that are not in a style, and the size and margins of the pages, in their own section like [in `.docx` files](word.md) (from version 0.3.0).
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. The text and most formats are in `WordDocument` and `1Table`, and pictures in `Data`.
+- Its pictures, which are all in one part, `Data`, its macros and embedded files with their size and checksum, and two lines for the rest: `(text and formats)` and `(settings and properties)`. If only a style changed, the first one is what you see.
 
 ## What it does not show
 

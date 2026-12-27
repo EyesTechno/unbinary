@@ -287,7 +287,10 @@ test("shows the properties, and all the parts inside", async (t) => {
     text,
     /== Properties\nTitle: Costs\nAuthor: Ann\nCompany: Acme\nDescription: One<br>two\nClient \(custom\): x-1\nYear \(custom\): 7\n\n== Parts\n/,
   );
-  assert.match(text, /\nWorkbook \d+ bytes [\da-f]{16}\n_VBA_PROJECT_CUR\/VBA 5000 bytes [\da-f]{16}\n/);
+  assert.match(
+    text,
+    /\n== Parts\n\(macros\) 5000 bytes [\da-f]{16}\n\(text and formats\) \d+ bytes [\da-f]{16}\n\(settings and properties\)/,
+  );
 });
 
 test("says when one is encrypted, damaged or too old", async (t) => {

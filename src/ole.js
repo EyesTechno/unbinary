@@ -1,4 +1,3 @@
-import { checksum } from "./checksum.js";
 import { Decoder } from "./encoding.js";
 import { LIMITS, Unreadable } from "./limits.js";
 import { section } from "./office.js";
@@ -172,12 +171,6 @@ function numbersOf(bytes) {
 }
 
 const damaged = () => new Unreadable("its container is damaged");
-
-// Every stream with its checksum. Images, macros and formats only show up here.
-export function* listStreams(ole) {
-  const lines = ole.names.map((name) => `${name} ${checksum(ole.read(name))}`);
-  yield* section("Parts", lines);
-}
 
 const CODE_PAGES = {
   874: "windows-874",
