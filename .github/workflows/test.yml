@@ -79,6 +79,13 @@ jobs:
           - { browser: firefox, projects: --project=firefox }
           - { browser: webkit, projects: --project=webkit }
     runs-on: ubuntu-latest
+    # The browsers and their system packages are already in the image, because downloading the packages can take
+    # half an hour. Its version is the one of @playwright/test in page/package-lock.json: with another one,
+    # Playwright stops and says which image it needs.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      # The user of the runner. Firefox does not start as root in a home folder of another user.
+      options: --user 1001
     timeout-minutes: 10
     defaults:
       run:
@@ -87,11 +94,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npx playwright test ${{ matrix.projects }}
 
   # The action from start to end, with a Word file that changes.
