@@ -42,8 +42,8 @@ test("shows the example of Word with one click", async ({ page }) => {
   await expect(rows(page, "removed").locator("del")).toHaveText(["80", "30", "no", "1", "1F3864"]);
   await expect(rows(page, "added").last()).toContainText("color C00000");
   await expect(page.getByRole("heading", { name: "Footnotes" })).toBeVisible();
-  await page.getByText("4 parts inside the file are different").click();
-  await expect(page.getByText("word/styles.xml: styles")).toBeVisible();
+  await page.getByText("1 part inside the file is different").click();
+  await expect(page.getByText("text and formats", { exact: true })).toBeVisible();
 });
 
 test("leaves the focus where the person put it in the meantime", async ({ page }) => {
