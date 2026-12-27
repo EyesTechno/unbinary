@@ -50,11 +50,95 @@ test("shows each style in one line, by name", async (t) => {
   assert.deepEqual(lines.slice(lines.indexOf("== Styles")), [
     "== Styles",
     "Defaults: font minorHAnsi (theme), cs font Arial, 11 pt",
-    "Grid (table, based on Gone): tblInd w=0 type=dxa, border top+bottom single 0.5 pt auto, border left none, firstRow [fill FDE9D9]",
+    "Grid (table, based on Gone): border top+bottom single 0.5 pt auto, border left none, firstRow [fill FDE9D9]",
     "Normal (paragraph): line exactly 12 pt, tab left at 5 pt",
-    "Title (paragraph, based on Normal): keep with next, space before 12 pt, space after 0 pt, line 1.15, indent left 36 pt, hanging 0.25 pt, " +
-      "align center, bold, not italic, cs italic, color 2F5496 (theme accent1 shade BF), letter spacing -0.5 pt, 16.5 pt, underline single, kern 28",
+    "Title (paragraph, based on Normal): keep with next, space before 12 pt, line 1.15, indent left 36 pt, hanging 0.25 pt, " +
+      "align center, bold, cs italic, color 2F5496 (theme accent1 shade BF), letter spacing -0.5 pt, 16.5 pt, underline single, kern 28",
   ]);
+});
+
+// The styles of a document that uses all of them, except the one of what is not in a list.
+async function stylesOf(t, styles) {
+  const ids = [...styles.matchAll(/(?<!w:default="1" )w:styleId="(\w+)"/g)].map(([, id]) => id);
+  const uses = ids.map((id) => p("Text", `<w:pStyle w:val="${id}"/>`));
+  const parts = { "word/styles.xml": wordXml("styles", styles) };
+  const lines = await contentOf(t, makeWord(uses.join(""), { rId1: ["styles", "styles.xml"] }, parts));
+  return lines.slice(lines.indexOf("== Styles") + 1);
+}
+
+const paragraphStyle = (name, paragraph, text = "", base = "") =>
+  `<w:style w:type="paragraph" w:styleId="${name.replace(" ", "")}"><w:name w:val="${name}"/>
+     ${base && `<w:basedOn w:val="${base}"/>`}<w:pPr>${paragraph}</w:pPr><w:rPr>${text}</w:rPr></w:style>`;
+
+test("shows the same styles from Word as from LibreOffice, which writes what they inherit too", async (t) => {
+  const defaults = (inside) =>
+    `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:lang w:val="es-ES"/></w:rPr>
+      </w:rPrDefault><w:pPrDefault><w:pPr>${inside}</w:pPr></w:pPrDefault></w:docDefaults>`;
+  const tableOf = (left, more = "") =>
+    `<w:style w:type="table" w:styleId="T"><w:name w:val="Normal Table"/><w:tblPr>${more}<w:tblCellMar><w:${left} w:w="108"/></w:tblCellMar></w:tblPr></w:style>`;
+  const fromWord =
+    defaults("<w:suppressAutoHyphens/>") +
+    paragraphStyle("Normal", '<w:spacing w:after="160" w:line="259" w:lineRule="auto"/>') +
+    paragraphStyle(
+      "heading 1",
+      "<w:keepNext/>",
+      '<w:color w:val="2F5496" w:themeColor="accent1" w:themeShade="BF"/>',
+      "Normal",
+    ) +
+    tableOf("left", '<w:tblInd w:w="0" w:type="dxa"/>') +
+    '<w:style w:type="numbering" w:default="1" w:styleId="N"><w:name w:val="No List"/></w:style>';
+  const fromLibreOffice =
+    defaults('<w:suppressAutoHyphens w:val="true"/>') +
+    paragraphStyle(
+      "Normal",
+      `<w:widowControl/><w:suppressAutoHyphens w:val="true"/><w:bidi w:val="0"/>
+       <w:spacing w:lineRule="auto" w:line="259" w:before="0" w:after="160"/><w:jc w:val="start"/>`,
+      '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="auto"/><w:kern w:val="0"/><w:sz w:val="22"/><w:lang w:val="es-ES"/>',
+    ) +
+    paragraphStyle(
+      "Heading 1",
+      '<w:keepNext w:val="true"/><w:spacing w:before="0" w:after="160"/>',
+      '<w:color w:val="2f5496" w:themeColor="accent1" w:themeShade="bf"/>',
+      "Normal",
+    ) +
+    tableOf("start");
+  const styles = await stylesOf(t, fromWord);
+  assert.deepEqual(styles, [
+    "Defaults: font Arial, 11 pt, lang es-ES, suppressAutoHyphens",
+    "Normal (paragraph): space after 8 pt, line 1.079",
+    "Normal Table (table): tblCellMar [left w=108]",
+    "heading 1 (paragraph, based on Normal): keep with next, color 2F5496 (theme accent1 shade BF)",
+  ]);
+  assert.deepEqual(await stylesOf(t, fromLibreOffice), styles);
+});
+
+test("shows what a style says to take away what it would inherit", async (t) => {
+  const base = paragraphStyle(
+    "Base",
+    '<w:keepNext/><w:spacing w:before="120" w:line="360"/><w:ind w:left="200" w:hanging="100"/>',
+    "<w:b/>",
+  );
+  const away = paragraphStyle(
+    "Away",
+    '<w:keepNext w:val="0"/><w:spacing w:before="0" w:line="240"/><w:ind w:left="0" w:firstLine="0"/>',
+    '<w:b w:val="0"/>',
+    "Base",
+  );
+  const [shown] = await stylesOf(t, base + away);
+  assert.equal(
+    shown,
+    "Away (paragraph, based on Base): not keep with next, space before 0 pt, line 1, indent left 0 pt, first line 0 pt, not bold",
+  );
+  const tab = (kind, at) => `<w:tab w:val="${kind}" w:pos="${at}"/>`;
+  const withTab = paragraphStyle("Base", `<w:tabs>${tab("left", 200)}</w:tabs>`);
+  const cleared = paragraphStyle("Away", `<w:tabs>${tab("clear", 200)}${tab("clear", 700)}</w:tabs>`, "", "Base");
+  assert.equal((await stylesOf(t, withTab + cleared))[0], "Away (paragraph, based on Base): tab clear at 10 pt");
+  // In a table, a paragraph has the format of the table unless its style says another one.
+  const table =
+    '<w:style w:type="table" w:styleId="T"><w:pPr><w:spacing w:after="80"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>';
+  const plain = paragraphStyle("Plain", '<w:spacing w:before="0" w:after="0"/>', '<w:i w:val="0"/>');
+  assert.equal((await stylesOf(t, plain))[0], "Plain (paragraph)");
+  assert.equal((await stylesOf(t, plain + table))[0], "Plain (paragraph): space after 0 pt, not italic");
 });
 
 test("shows only the styles that something uses, unless it is a template", async (t) => {
@@ -64,24 +148,24 @@ test("shows only the styles that something uses, unless it is a template", async
     style("Normal", "", 'w:default="1"'),
     style("Base"),
     style("Used", '<w:basedOn w:val="Base"/>'),
-    style("Header"),
+    style("Caption"),
     style("Unused"),
   ];
   const links = { rId1: ["styles", "styles.xml"], rId2: ["header", "header1.xml"] };
   const parts = {
     "word/styles.xml": wordXml("styles", styles.join("")),
-    "word/header1.xml": wordXml("hdr", p("Draft", '<w:pStyle w:val="Header"/>')),
+    "word/header1.xml": wordXml("hdr", p("Draft", '<w:pStyle w:val="Caption"/>')),
   };
   const namesOf = async (more = {}) => {
     const lines = await contentOf(t, makeWord(p("Text", '<w:pStyle w:val="Used"/>'), links, { ...parts, ...more }));
     return lines.slice(lines.indexOf("== Styles") + 1).map((line) => line.split(" ")[0]);
   };
-  assert.deepEqual(await namesOf(), ["Base", "Header", "Normal", "Used"]);
+  assert.deepEqual(await namesOf(), ["Base", "Normal", "Used", "caption"]);
   const type = "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml";
   const template = {
     "[Content_Types].xml": `<Types><Override PartName="/word/document.xml" ContentType="${type}"/></Types>`,
   };
-  assert.deepEqual(await namesOf(template), ["Base", "Header", "Normal", "Unused", "Used"]);
+  assert.deepEqual(await namesOf(template), ["Base", "Normal", "Unused", "Used", "caption"]);
 });
 
 test("shows a table row in one line, with tables inside others", async (t) => {

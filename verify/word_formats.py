@@ -11,7 +11,7 @@ from docx.oxml.ns import qn
 from docx.oxml.parser import OxmlElement
 from docx.styles.style import ParagraphStyle
 from formatting import End, is_any, is_asian, is_seen, quote, sections
-from word_styles import borders, decimal, local
+from word_styles import borders, decimal, local, style_name
 
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
@@ -167,7 +167,7 @@ class Styles:
         return found[::-1]
 
     def name(self, name):
-        return (value(self.by_id[name], "name") or name) if name in self.by_id else None
+        return style_name(value(self.by_id[name], "name") or name) if name in self.by_id else None
 
     def inherited(self, name, table=None):
         """What a paragraph has before its own formats."""

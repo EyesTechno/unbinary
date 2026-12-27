@@ -4,7 +4,7 @@ import { child, contents, readOfficeTree } from "./office.js";
 import { isPageField, PAGE_NUMBER } from "./page-numbers.js";
 import { marginsText, paper } from "./paper.js";
 import { isSame, list, say, word } from "./phrase.js";
-import { borders, inPoints, isDrawn, isOn, line, nameOfColor, points } from "./word-styles.js";
+import { ALIGNMENTS, borders, inPoints, isDrawn, isOn, line, nameOfColor, points, styleName } from "./word-styles.js";
 
 // The styles that Word puts on its own. Their names are in English in every language.
 const AUTOMATIC = new RegExp(
@@ -338,7 +338,7 @@ export class WordFormats {
   }
 
   #nameOf(id) {
-    return this.#styles.has(id) ? (valueOf(this.#styles.get(id), "w:name") ?? id) : undefined;
+    return this.#styles.has(id) ? styleName(valueOf(this.#styles.get(id), "w:name") ?? id) : undefined;
   }
 
   // A style and the ones it is based on. The limit is for loops.
@@ -471,8 +471,6 @@ function readText(element, themeFonts) {
   return facts;
 }
 
-const ALIGN = { start: "left", end: "right", both: "justify" };
-
 function readParagraph(element) {
   const facts = {};
   if (!element) return facts;
@@ -480,7 +478,7 @@ function readParagraph(element) {
     if (found !== undefined) facts[name] = text;
   };
   const align = valueOf(element, "w:jc");
-  set("align", align, ALIGN[align] ?? align);
+  set("align", align, ALIGNMENTS[align] ?? align);
   Object.assign(facts, readIndent(child(element, "w:ind")));
   const spacing = child(element, "w:spacing")?.attributes ?? {};
   for (const side of ["before", "after"]) {

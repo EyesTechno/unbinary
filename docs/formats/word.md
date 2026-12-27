@@ -53,7 +53,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
   - Only what is different from the style: font, size, color, bold and the like, alignment, indents, spacing, tabs, borders and fill. Also which style a paragraph or some words use, if it is not the usual one.
   - `"Service" to "Price"` is all the text from one paragraph to the other. In a style with 10 paragraphs or more, what most of its text has is said once.
   - One line for each size of page, with its margins, columns and borders.
-- The styles that the document uses, one in each line, with the font, size, color, spacing, borders and the rest of what they set:
+- The styles that the document uses, one in each line, with the font, size, color, spacing, borders and the rest of what they set. What a style repeats from the one that it is based on does not show, because LibreOffice writes all of it when it saves a file of Word, and Word does not. It does show if the style of a table says something else:
 
   ```diff
   -Title (paragraph, based on Normal): font Arial, 20 pt, bold, color 2F5496 (theme accent1 shade BF)
