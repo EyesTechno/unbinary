@@ -26,6 +26,12 @@ test("shows paragraphs and headings, with the spaces that count", async (t) => {
   assert.deepEqual(await contentOf(t, makeText(body)), ["## Terms", "One & two   x\t y", "z", ""]);
 });
 
+test("reads a document with a font that has no name", async (t) => {
+  const fonts = "<office:font-face-decls><style:font-face/></office:font-face-decls>";
+  const styles = `<office:document-styles ${NAMESPACES}>${fonts}</office:document-styles>`;
+  assert.deepEqual(await contentOf(t, makeText(p("Text"), { "styles.xml": styles })), ["Text"]);
+});
+
 test("shows lists inside others, and headings in lists", async (t) => {
   const item = (content) => `<text:list-item>${content}</text:list-item>`;
   const inner = `<text:list>${item(p("b"))}</text:list>`;

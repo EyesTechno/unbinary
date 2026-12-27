@@ -467,7 +467,8 @@ function fontsOf(root) {
   for (const { name, attributes } of child(root, "office:font-face-decls")?.children ?? []) {
     if (name !== "style:font-face") continue;
     const own = attributes["style:name"];
-    found.push([own, family(attributes["svg:font-family"] ?? own)]);
+    // Without a name, no style can use it.
+    if (own !== undefined) found.push([own, family(attributes["svg:font-family"] ?? own)]);
   }
   return found;
 }
