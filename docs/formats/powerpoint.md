@@ -54,7 +54,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 - Text of the master slides and layouts, the names of sections and the alternative text of images.
 - If a comment is resolved, and what part of the slide it is about.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
-- Old `.ppt` files and files with a password.
+- Files with a password. Old `.ppt` files have [their own page](powerpoint-old.md).
 
 The text is in the order of the file, which is from the back of the slide to the front. It can be different from the order on the screen.
 

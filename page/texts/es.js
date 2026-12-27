@@ -179,7 +179,7 @@ export default {
     [
       "Qué lee",
       [
-        "Word: .docx, .doc y .rtf. Excel: .xlsx y .xls. PowerPoint: .pptx, pero no el antiguo .ppt.",
+        "Word: .docx, .doc y .rtf. Excel: .xlsx y .xls. PowerPoint: .pptx y .ppt.",
         "Archivos PDF que tienen texto. En un PDF escaneado las páginas son imágenes: solo se ve cuáles son distintas.",
         "OpenDocument (.odt, .ods, .odp), libros EPUB y texto, como .txt y .csv.",
         "También archivos ZIP y tar, imágenes PNG y JPEG, certificados, fuentes y listas de propiedades.",
@@ -191,7 +191,7 @@ export default {
       [
         "El texto, línea a línea, y también lo que es fácil pasar por alto: notas al pie, encabezados, comentarios, control de cambios, fórmulas, hojas ocultas y notas de diapositivas.",
         "En Word (.docx y .doc), PowerPoint y OpenDocument de texto y diapositivas, una sección llamada Formatos después del texto tiene lo que alguien dio a una parte de él, como negrita, una fuente, un color o la alineación.",
-        "En los archivos .docx también ves lo que define cada estilo, y en los .xlsx los formatos de las celdas. En los archivos .xls, .ods, RTF y EPUB no ves formatos.",
+        "En los archivos .docx también ves lo que define cada estilo, y en los .xlsx los formatos de las celdas. En los archivos .xls, .ppt, .ods, RTF y EPUB no ves formatos.",
         "No muestra el aspecto de las páginas, como dónde está una imagen o los bordes de una tabla de Word.",
         "En un PDF se comparan las palabras. Si solo pasaron a otra línea o a otra página, no es un cambio.",
         "En Excel, cada fila es una línea con su número y las letras de sus columnas. Si añades o quitas filas, las de debajo y las fórmulas que las siguen no cuentan como cambios.",

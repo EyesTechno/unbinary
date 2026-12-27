@@ -132,7 +132,7 @@ export default {
     [
       "What it reads",
       [
-        "Word: .docx, .doc and .rtf. Excel: .xlsx and .xls. PowerPoint: .pptx, but not the old .ppt.",
+        "Word: .docx, .doc and .rtf. Excel: .xlsx and .xls. PowerPoint: .pptx and .ppt.",
         "PDF files that have text. In a scanned PDF, the pages are pictures: you only see which ones are different.",
         "OpenDocument (.odt, .ods, .odp), EPUB books, and plain text such as .txt and .csv.",
         "Also ZIP and tar files, PNG and JPEG images, certificates, fonts and property lists.",
@@ -144,7 +144,7 @@ export default {
       [
         "The text, line by line, and also what is easy to miss: footnotes, headers, comments, tracked changes, formulas, hidden sheets and notes of slides.",
         "In Word (.docx and .doc), PowerPoint and OpenDocument text and slides, a section called Formats after the text has what someone gave to a part of it, such as bold, a font, a color or the alignment.",
-        "In .docx files you also see what each style sets, and in .xlsx files the formats of the cells. In .xls, .ods, RTF and EPUB files you do not see formats.",
+        "In .docx files you also see what each style sets, and in .xlsx files the formats of the cells. In .xls, .ppt, .ods, RTF and EPUB files you do not see formats.",
         "It does not show how the pages look, such as where an image is or the borders of a table in Word.",
         "In a PDF, it compares the words. If they only moved to another line or page, that is not a change.",
         "In Excel, each row is a line with its number and the letters of its columns. If you add or remove rows, the ones below and the formulas that follow them do not count as changes.",
