@@ -30,6 +30,7 @@ For `.pdf` files. From version 0.2.0.
 ## What it does not show
 
 - Where the lines and the pages end, and which page has each header. If only that changes, the checksum of the pages is different and the text is the same.
+- Where each paragraph ends, for sure. Two short ones can be in one line, or one in two lines.
 - If a hyphen at the end of a line is of the word. It stays if the same word, or each of its halves, is somewhere else in the file, and if not it goes: `agree-` and `ment` are `agreement`.
 - Tables and columns. A PDF only says where each letter goes, so in a table with long texts, a new word can still change more than one line.
 - The right order, if the program that made the file wrote the text in another one.

@@ -67,6 +67,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 ## What it does not show
 
 - In the formats, what nobody would see or Word writes on its own: the language, spelling marks, how the text is cut in pieces, the font of a script that the text does not have, a format that is equal to the one of the style, spaces and commas, and the entries of a table of contents.
+- Which text got another format, if that changes what most of the text of a style has. Then the line `Most text` changes, and the lines of the rest of that style too, also for text that nobody changed.
 - The width, borders and vertical position of tables and cells, the format of the numbers of lists and of empty paragraphs, text effects such as glow, and the position of images. You only see that something changed, not where or how.
 - The formats of comments, and of documents with more than 50 MB of text once unpacked or 200,000 lines of formats.
 - What styles say about the menus of Word, and the styles that nothing in the document uses. Those are only shown in templates, `.dotx` and `.dotm`.
