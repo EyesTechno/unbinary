@@ -11,10 +11,10 @@ import olefile
 TITLES = "Title Subject Author Manager Company Category Keywords Description".split()
 
 
-def poi(path):
-    """What OldOffice.java prints. The folder in POI has the .jar files."""
+def poi(path, program="OldOffice.java"):
+    """What a program in this folder prints. The folder in POI has the .jar files."""
     jars = ":".join(str(jar) for jar in Path(os.environ["POI"]).glob("*.jar"))
-    run = subprocess.run(["java", "-cp", jars, Path(__file__).parent / "OldOffice.java", path], capture_output=True)
+    run = subprocess.run(["java", "-cp", jars, Path(__file__).parent / program, path], capture_output=True)
     if run.returncode:
         raise ValueError("POI: " + run.stderr.decode().strip().split("\n")[0])
     undo = lambda text: re.sub(r"\\(.)", lambda match: {"n": "\n", "r": "\r", "t": "\t"}.get(match[1], match[1]), text)
