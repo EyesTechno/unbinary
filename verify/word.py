@@ -156,7 +156,7 @@ class Reader:
         linked = ""
         if name in ("drawing", "pict", "object"):
             found = self.linked(item)
-            linked = "".join(f"[{part}]" for part in dict.fromkeys(rel.target_ref if rel.is_external else str(rel.target_part.partname)[1:] for rel in found))
+            linked = "".join(f"[{part}]" for part in dict.fromkeys(rel.target_ref if rel.is_external else common.short_name(rel.target_part) for rel in found))
             boxes.extend(graphic_lines(found))
         text = self.inline(item, boxes)
         if name in ("ins", "moveTo"):

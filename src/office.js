@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import { Unreadable } from "./limits.js";
+import { shortName } from "./parts.js";
 import { Phrase, say } from "./phrase.js";
 import { readXml, readXmlTree } from "./xml.js";
 
@@ -194,9 +195,9 @@ export function drawingLinks(drawing, links) {
   return [...found];
 }
 
-export function linkedParts(drawing, links) {
-  const names = new Set(drawingLinks(drawing, links).map(({ part, url }) => part ?? url));
-  return [...names].map((name) => `[${name}]`).join("");
+export function linkedParts(zip, drawing, links) {
+  const names = drawingLinks(drawing, links).map(({ part, url }) => (part ? shortName(zip, part) : url));
+  return [...new Set(names)].map((name) => `[${name}]`).join("");
 }
 
 // `label` is a text or a phrase.

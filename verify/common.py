@@ -83,9 +83,24 @@ SAVED = re.compile(
 )
 
 
+def short_name(part):
+    """The name of a part without the number that Office gives it, and with the start of its checksum."""
+    name = str(part.partname)[1:]
+    short = without_number(name)
+    if short == name:
+        return name
+    base = short.split("/")[-1]
+    return base if base.endswith(".xml") else f"{base} {hashlib.sha256(part.blob).hexdigest()[:8]}"
+
+
+def without_number(name):
+    return re.sub(r"^((?:word|ppt|xl)/.*[a-z_])\d+(\.\w+)$", r"\1\2", name, flags=re.I)
+
+
 def office_parts(path):
     """The parts that the text does not show, and then the others in two lines."""
     groups = {"text and formats": [], "settings and properties": []}
+    others = []
     yield from ["", "== Parts"]
     for name, content in read_parts(path):
         if SHOWN.fullmatch(name):
@@ -93,7 +108,8 @@ def office_parts(path):
         elif SAVED.fullmatch(name):
             groups["settings and properties"].append((name, content))
         else:
-            yield part_line(name, content)
+            others.append(part_line(without_number(name), content))
+    yield from sorted(others, key=lambda line: line.encode("utf-16-be"))
     for title, parts in groups.items():
         if parts:
             together = b"".join(f"{name} {len(content)}\n".encode() + content for name, content in parts)

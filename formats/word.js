@@ -166,7 +166,7 @@ function inline(element, context, boxes) {
     else if (name === "w:hyperlink") text += hyperlink(item, inline(item, context, boxes), context);
     else {
       if (name === "w:drawing" || name === "w:pict" || name === "w:object") {
-        text += linkedParts(item, context.links);
+        text += linkedParts(context.zip, item, context.links);
         boxes.push(...graphicLines(context.zip, item, context.links));
       }
       text += inline(item, context, boxes);

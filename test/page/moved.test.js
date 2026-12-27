@@ -4,7 +4,7 @@ import { Comparison } from "../../page/comparison.js";
 import { makeRandom } from "../helpers.js";
 
 const compare = (before, after, id = "word") =>
-  new Comparison(...[before, after].map((lines) => ({ id, lines, parts: new Map() })));
+  new Comparison(...[before, after].map((lines) => ({ id, lines, parts: [] })));
 const SIGNS = { removed: "-", added: "+", moved: "~", arrived: "to", left: "from" };
 const show = (comparison) =>
   comparison

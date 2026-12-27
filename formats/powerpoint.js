@@ -73,10 +73,10 @@ function* slideLines(zip, part, authors, formats) {
   formats.read(part, slide, links, `Formats of the slide${heading}`);
 
   const background = child(content, "p:bg");
-  const image = background ? linkedParts(background, links) : "";
+  const image = background ? linkedParts(zip, background, links) : "";
   if (image) yield image;
   for (const shape of shapes) {
-    yield* shapeLines(shape, links, shape === title);
+    yield* shapeLines(zip, shape, links, shape === title);
     yield* graphicLines(zip, shape, links);
   }
 
@@ -99,15 +99,15 @@ const placeholder = ({ children }) => {
   return child(child(properties, "p:nvPr"), "p:ph")?.attributes.type;
 };
 
-function* shapeLines(shape, links, isTitle = false) {
+function* shapeLines(zip, shape, links, isTitle = false) {
   if (shape.name !== "p:sp") {
-    const linked = linkedParts(shape, links);
+    const linked = linkedParts(zip, shape, links);
     if (linked) yield linked;
     yield* tableRows(shape, links);
     return;
   }
   // Without the text, because its links are shown there.
-  const linked = linkedParts({ children: shape.children.filter(({ name }) => name !== "p:txBody") }, links);
+  const linked = linkedParts(zip, { children: shape.children.filter(({ name }) => name !== "p:txBody") }, links);
   if (linked) yield linked;
   if (!isTitle) yield* textOf(shape, links);
 }
@@ -167,7 +167,7 @@ function inline(element, links) {
 function* notesLines(zip, part) {
   const links = relationships(zip, part);
   const shapes = shapesOf(child(child(readOfficeTree(zip, part), "p:cSld"), "p:spTree"));
-  const lines = [...shapes].flatMap((shape) => [...shapeLines(shape, links)]);
+  const lines = [...shapes].flatMap((shape) => [...shapeLines(zip, shape, links)]);
   if (lines.length > 0) yield* withLabel(say`[notes] `, lines);
 }
 

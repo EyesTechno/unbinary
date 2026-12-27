@@ -7,7 +7,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
  Sales by region
 -| North | 120 |
 +| North | 125 |
- [ppt/charts/chart1.xml]
+ [chart.xml]
 +[notes] Say that the south is late.
 ```
 
@@ -17,11 +17,11 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 - One line for each paragraph, with two spaces for each level, and one for each table row.
 - Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above, as in [Word](word.md).
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
-- Links, and the names of images, charts, SmartArt, videos and embedded files.
+- Links, and the names of images, charts, SmartArt, videos and embedded files. They go without their number, which changes when there is a new one before, and with the start of their checksum, as in `[image.png 5f8a2c31]`. The list of parts has the same name and checksum.
 - The titles, labels, values, kinds and axes of charts, and the text of SmartArt as a list, under their name:
 
   ```diff
-   [ppt/charts/chart1.xml]
+   [chart.xml]
      Sales by region
   -  2024 (bar): North = 120 | South = 80
   +  2024 (bar): North = 125 | South = 80

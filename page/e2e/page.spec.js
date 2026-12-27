@@ -42,8 +42,8 @@ test("shows the example of Word with one click", async ({ page }) => {
   await expect(rows(page, "removed").locator("del")).toHaveText(["80", "30", "no", "1", "1F3864"]);
   await expect(rows(page, "added").last()).toContainText("color C00000");
   await expect(page.getByRole("heading", { name: "Footnotes" })).toBeVisible();
-  await page.getByText("4 parts inside the file are different").click();
-  await expect(page.getByText("word/styles.xml: styles")).toBeVisible();
+  await page.getByText("1 part inside the file is different").click();
+  await expect(page.getByText("text and formats", { exact: true })).toBeVisible();
 });
 
 test("leaves the focus where the person put it in the meantime", async ({ page }) => {
@@ -364,7 +364,7 @@ test("tells apart identical files and files where only a part is different", asy
   await expect(status(page)).toHaveText("The text is the same, but the files are not.");
   await expect(page.getByText("Also different: 1 picture. The page does not show what changed there.")).toBeVisible();
   await page.getByText("Technical details").click();
-  await expect(page.getByText("word/media/image1.png: picture")).toBeVisible();
+  await expect(page.getByText("word/media/image.png: picture")).toBeVisible();
   // Saving a file again changes its dates.
   const saved = (date) => makeWord(paragraph("a"), {}, { "docProps/core.xml": `<a>${date}</a>` });
   await choose(page, saved(1), saved(2));
