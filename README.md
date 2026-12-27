@@ -33,6 +33,8 @@ It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, ma
 
 [docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program. If something is not in version 0.1.0, it says from which one.
 
+On 99 real changes of Office files and PDFs from public repositories, not used to improve it, the diff showed the change and little else in 87. This is measured on the code after version 0.6.0. The most common problem was extra lines, above all in PDFs.
+
 Word, PowerPoint and OpenDocument text and slides also have the formats, such as a word made bold or another margin, in their own section after the text.
 
 Every file ends with its size and checksum, and Office files also list the parts that the text does not show, such as images. A change there is still visible. There is never an empty diff for a file that changed.
