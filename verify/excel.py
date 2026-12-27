@@ -170,6 +170,8 @@ def show_cell(formula, cell):
         formula = "{data table " + formula.ref + "}"
     elif not (isinstance(formula, str) and formula.startswith("=") and formula != cell.value):
         return value
+    elif cell.data_type == "e" and formula == f"={value}":
+        return value
     return f"{formula} -> {value}" if value else formula
 
 
