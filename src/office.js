@@ -99,6 +99,17 @@ const PROPERTIES = {
   "app:HyperlinkBase": "Base of the links",
 };
 
+// What Microsoft Office says about the file, and LibreOffice then keeps with the properties that the author added.
+const WRITTEN_BY_OFFICE = {
+  __proto__: null,
+  AppVersion: /^\d+\.\d{4}$/,
+  DocSecurity: /^0$/,
+  HyperlinksChanged: /^(0|1|true|false)$/,
+  LinksUpToDate: /^(0|1|true|false)$/,
+  ScaleCrop: /^(0|1|true|false)$/,
+  ShareDoc: /^(0|1|true|false)$/,
+};
+
 // What the document says about itself, and the properties that its author added.
 export function propertyLines(zip) {
   return showProperties(PROPERTIES, function* () {
@@ -118,7 +129,9 @@ export function* showProperties(titles, readItems) {
     const known = Object.entries(titles).flatMap(([name, title]) =>
       items.filter((item) => item.name === name).map((item) => `${title}: ${oneLine(item)}`),
     );
-    const custom = items.filter((item) => item.custom !== undefined);
+    const custom = items.filter(
+      (item) => item.custom !== undefined && !WRITTEN_BY_OFFICE[item.custom]?.test(oneLine(item)),
+    );
     return [...known, ...custom.map((item) => `${item.custom} (custom): ${oneLine(item)}`)];
   });
   yield* section("Properties", lines);

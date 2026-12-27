@@ -49,7 +49,7 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - The numbers of pages, also in the table of contents: they say `[number]`, because one new paragraph can change all of them.
 - Text inside formulas and charts, other forms, and the alternative text of images.
 - The author and date of tracked changes, and changes of format.
-- The properties that change on every save: dates, the last user, and counts of words or versions.
+- The properties that change on every save: dates, the last user, and counts of words or versions. Nor the ones that LibreOffice adds to a file of Microsoft Office, such as `AppVersion`, if they have what Office writes there.
 - Files with a password: only the parts. `.fodt` files are text already, so git compares them on its own.
 
 LibreOffice writes `meta.xml`, `settings.xml` and the thumbnail again on every save, so their checksums change even if you only save the file.
