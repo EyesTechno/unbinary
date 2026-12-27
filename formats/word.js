@@ -7,6 +7,7 @@ import {
   checkBox,
   child,
   contents,
+  descendants,
   findMainPart,
   linkedParts,
   propertyLines,
@@ -22,7 +23,13 @@ import { WordFormats } from "../src/word-formats.js";
 import { styleLines, stylesIn } from "../src/word-styles.js";
 import { readTable } from "../src/word-tables.js";
 
-const NOTES = { footnotes: "w:footnote", endnotes: "w:endnote" };
+// Notes and comments go without their number, so a new one does not change the rest.
+const NOTES = {
+  footnotes: { name: "w:footnote", mark: "w:footnoteReference", label: say`[footnote]` },
+  endnotes: { name: "w:endnote", mark: "w:endnoteReference", label: say`[endnote]` },
+  comments: { name: "w:comment", mark: "w:commentReference", label: say`[comment]` },
+};
+const MARKS = new Map(Object.values(NOTES).map(({ mark, label }) => [mark, label]));
 const TITLES = {
   header: "Header",
   footer: "Footer",
@@ -66,7 +73,7 @@ export default {
       const context = { zip, links: relationships(zip, part), styles };
       const root = readOfficeTree(zip, part);
       roots.push(root);
-      const lines = [...partLines(type, root, context)];
+      const lines = [...partLines(type, root, context, document)];
       if (!lines.some((line) => line.trim())) continue;
       yield "";
       yield `== ${TITLES[type]} (${part})`;
@@ -84,24 +91,28 @@ export default {
 const isTemplate = (zip) =>
   zip.has("[Content_Types].xml") && /template\.(main|macroEnabledTemplate)/.test(zip.read("[Content_Types].xml"));
 
-function* partLines(type, root, context) {
-  if (type === "comments") {
-    for (const comment of root.children) {
-      if (comment.name !== "w:comment") continue;
-      const { "w:id": id, "w:author": author = "" } = comment.attributes;
-      yield* withLabel(say`[comment ${id}] ${author}: `, blocks(comment, context));
-    }
-  } else if (type in NOTES) {
-    for (const note of root.children) {
-      // The others are the lines that separate the notes from the page.
-      if (note.name !== NOTES[type] || (note.attributes["w:type"] ?? "normal") !== "normal") continue;
-      yield* withLabel(say`${noteLabel(type, note)} `, blocks(note, context));
-    }
-  } else yield* blocks(root, context);
+function* partLines(type, root, context, document) {
+  if (!(type in NOTES)) {
+    yield* blocks(root, context);
+    return;
+  }
+  const { name, mark, label } = NOTES[type];
+  // The others are the lines that separate the notes from the page.
+  const isNote = (item) => item.name === name && (item.attributes["w:type"] ?? "normal") === "normal";
+  for (const note of inOrderOf(document, mark, root.children.filter(isNote))) {
+    const start = type === "comments" ? say`${label} ${note.attributes["w:author"] ?? ""}: ` : say`${label} `;
+    yield* withLabel(start, blocks(note, context));
+  }
 }
 
-const noteLabel = (type, { attributes }) =>
-  type === "footnotes" ? say`[footnote ${attributes["w:id"]}]` : say`[endnote ${attributes["w:id"]}]`;
+// The notes in the order of their marks in the text, which tells whose they are. The file can have them in another one.
+function inOrderOf(document, mark, notes) {
+  const marks = [...descendants(document)].filter(({ name }) => name === mark);
+  const ids = [...new Set(marks.map(({ attributes }) => attributes["w:id"]))];
+  const places = new Map(ids.map((id, index) => [id, index]));
+  const placeOf = ({ attributes }) => places.get(attributes["w:id"]) ?? places.size;
+  return notes.toSorted((a, b) => placeOf(a) - placeOf(b));
+}
 
 // Paragraphs and tables, wherever they are inside an element.
 function* blocks(element, context) {
@@ -165,9 +176,7 @@ function inline(element, context, boxes) {
     else if (name === "w:noBreakHyphen") text += "\u2011";
     else if (name === "w:sym") text += `[symbol ${attributes["w:font"]} ${attributes["w:char"]}]`;
     else if (name === "w:ffData") text += formField(item);
-    else if (name === "w:footnoteReference") text += noteLabel("footnotes", item);
-    else if (name === "w:endnoteReference") text += noteLabel("endnotes", item);
-    else if (name === "w:commentReference") text += `[comment ${attributes["w:id"]}]`;
+    else if (MARKS.has(name)) text += MARKS.get(name);
     else if (name === "w:p") boxes.push(...paragraph(item, context));
     else if (name === "w:tbl") boxes.push(...table(item, context));
     else if (INSERTED.has(name)) text += marked(inline(item, context, boxes), INSERTED_SIGNS);

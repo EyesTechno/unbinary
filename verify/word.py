@@ -62,6 +62,7 @@ def signs_of(element, properties, *changes):
 class Reader:
     def __init__(self, document, part):
         self.styles = {style.get(qn("w:styleId")): style for style in document.styles.element.style_lst}
+        self.document = document
         self.rels = part.rels
         self.row_signs = None
         self.numbers, self.before, self.after = {}, {}, {}
@@ -70,11 +71,12 @@ class Reader:
     def section(self, kind, root):
         if kind in ("header", "footer"):
             yield from self.blocks(root)
-        for item in root.iterchildren(qn("w:footnote"), qn("w:endnote"), qn("w:comment")):
+        marks = self.document.element.xpath(f"//w:{kind[:-1]}Reference/@w:id")
+        place = lambda item: marks.index(item.get(qn("w:id"))) if item.get(qn("w:id")) in marks else len(marks)
+        for item in sorted(root.iterchildren(qn("w:footnote"), qn("w:endnote"), qn("w:comment")), key=place):
             if item.get(qn("w:type"), "normal") != "normal":
                 continue
-            number = item.get(qn("w:id"))
-            label = f"[{kind[:-1]} {number}]" + (f" {item.get(qn('w:author'), '')}:" if kind == "comments" else "")
+            label = f"[{kind[:-1]}]" + (f" {item.get(qn('w:author'), '')}:" if kind == "comments" else "")
             lines = list(self.blocks(item))
             yield f"{label} {lines[0].lstrip()}" if lines else label
             yield from lines[1:]
@@ -165,7 +167,7 @@ class Reader:
         if name == "sym":
             return f"[symbol {item.get(qn('w:font'))} {item.get(qn('w:char'))}]"
         if name in ("footnoteReference", "endnoteReference", "commentReference"):
-            return f"[{name.removesuffix('Reference')} {item.get(qn('w:id'))}]"
+            return f"[{name.removesuffix('Reference')}]"
         if name == "p":
             boxes.extend(self.paragraph(item))
             return ""

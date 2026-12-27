@@ -17,10 +17,11 @@ const HEADERS = [
   say`header of the first page`,
   say`footer of the first page`,
 ];
+// They go without their number, so a new one does not change the rest.
 const MARKS = [
-  { table: "footnoteMarks", label: "footnote", size: 2 },
-  { table: "endnoteMarks", label: "endnote", size: 2 },
-  { table: "commentMarks", label: "comment", size: 30 },
+  { table: "footnoteMarks", label: "[footnote]", size: 2 },
+  { table: "endnoteMarks", label: "[endnote]", size: 2 },
+  { table: "commentMarks", label: "[comment]", size: 30 },
 ];
 const PICTURE = "[picture]";
 const [CELL, LINE, PAGE, COLUMN] = ["\x07", "\x0b", "\x0c", "\x0e"];
@@ -40,8 +41,8 @@ export default {
     const ole = new Ole(bytes);
     const document = new Document(new WordFile(ole));
     yield* document.story("main");
-    yield* section("Footnotes", [...document.notes("footnotes", (number) => say`[footnote ${number}] `)]);
-    yield* section("Endnotes", [...document.notes("endnotes", (number) => say`[endnote ${number}] `)]);
+    yield* section("Footnotes", [...document.notes("footnotes", say`[footnote] `)]);
+    yield* section("Endnotes", [...document.notes("endnotes", say`[endnote] `)]);
     yield* section("Comments", [...document.comments()]);
     yield* section("Headers and footers", [...document.headers()]);
     yield* section("Text boxes", [...document.boxes()]);
@@ -64,7 +65,7 @@ class Document {
     this.#styles = readStyles(file.table("styles"));
     this.#fonts = readFonts(file.table("fonts"));
     for (const { table, label, size } of MARKS) {
-      file.places(table, size).forEach(({ from }, index) => this.#marks.set(from, `[${label} ${index + 1}]`));
+      for (const { from } of file.places(table, size)) this.#marks.set(from, label);
     }
     this.#sectionEnds = new Set(file.places("sections", 12).map(({ to }) => to - 1));
   }
@@ -74,8 +75,8 @@ class Document {
     yield* this.#blocks(from, to);
   }
 
-  *notes(name, labelOf) {
-    for (const [index, lines] of this.#parts(name)) yield* withLabel(labelOf(index + 1), lines);
+  *notes(name, label) {
+    for (const [, lines] of this.#parts(name)) yield* withLabel(label, lines);
   }
 
   *comments() {
@@ -83,7 +84,7 @@ class Document {
     const marks = this.#file.places("commentMarks", 30);
     for (const [index, lines] of this.#parts("comments")) {
       const author = authors[marks[index]?.data.readUInt16LE(20)] ?? "";
-      yield* withLabel(say`[comment ${index + 1}] ${author}: `, lines);
+      yield* withLabel(say`[comment] ${author}: `, lines);
     }
   }
 

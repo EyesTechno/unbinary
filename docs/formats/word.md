@@ -38,7 +38,7 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
      [y axis] Euros, from 0 to 200
   ```
 
-- Comments, footnotes, endnotes, headers and footers, each in its section.
+- Comments, footnotes, endnotes, headers and footers, each in its section. Notes and comments go in the order of their marks in the text, without their number, so a new one does not change the rest.
 - Formats that are not in a style, such as a word in bold, in their own section, so the text stays easy to read (from version 0.3.0):
 
   ```diff
