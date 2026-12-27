@@ -1,6 +1,6 @@
 import { compare, Formatting, LARGEST_WITH_FORMATS, onOff, TOO_LARGE } from "./formatting.js";
 import { child } from "./office.js";
-import { readTree } from "./opendocument.js";
+import { PAGE_FIELDS, readTree } from "./opendocument.js";
 import { marginsText, paper } from "./paper.js";
 import { isSame, list, say, word } from "./phrase.js";
 
@@ -144,7 +144,6 @@ const SKIP = new Set([
 ]);
 const BLOCKS = new Set(["text:p", "text:h", "text:list", "table:table"]);
 const SIGNS = { "text:tab": " ", "text:line-break": " ", "text:s": " " };
-const NUMBERS = { "text:page-number": "[number]", "text:page-count": "[number]" };
 
 // What the places of a slide are for.
 const SHAPES = { title: say`titles`, outline: say`the text of slides`, subtitle: say`the text of slides` };
@@ -167,7 +166,7 @@ export class OpenDocumentFormats {
   #found = new Formatting({ paragraph: Object.keys(PARAGRAPH), text: Object.keys(TEXT), everywhere: ["style"] });
 
   // `content` is the tree of content.xml, and `fields` the text of the ones that change on their own.
-  constructor(zip, content, fields = NUMBERS) {
+  constructor(zip, content, fields = PAGE_FIELDS) {
     this.#fields = fields;
     this.#isTooLarge = zip.read("content.xml").length > LARGEST_WITH_FORMATS;
     if (this.#isTooLarge) return;

@@ -88,7 +88,11 @@ class Document:
                 hidden.update(range(begin, middle))
                 if choice:
                     shown[at] = choice
-                link = LINK.match("".join(self.letters[i][0] for i in range(begin + 1, middle)))
+                code, result = ("".join(self.letters[i][0] for i in range(*ends)) for ends in ((begin + 1, middle), (middle + 1, at)))
+                if common.page_number(code, result):
+                    hidden.update(range(begin, at))
+                    shown[at] = "[number]"
+                link = LINK.match(code)
                 if link and link[1] and middle < at - 1:
                     shown[middle] = "["
                     shown[at] = f"]({link[1]})".replace("\\\\", "\\")

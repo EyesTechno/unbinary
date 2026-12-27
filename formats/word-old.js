@@ -1,6 +1,7 @@
 import { Unreadable } from "../src/limits.js";
 import { section, withLabel } from "../src/office.js";
 import { isOle, Ole, olePropertyLines } from "../src/ole.js";
+import { isPageField, isPageNumber, PAGE_NUMBER } from "../src/page-numbers.js";
 import { listStreams } from "../src/parts.js";
 import { choiceInData } from "../src/old-forms.js";
 import { say } from "../src/phrase.js";
@@ -296,9 +297,12 @@ class Fields {
         else if (sign === RESULT && open.length > 0) open.at(-1).result ??= place;
         else if (sign === FIELD_END && open.length > 0) {
           const { start, result = place, choice } = open.pop();
-          this.#hidden.push([start, result]);
+          const code = textIn(file, start + 1, Math.min(result, start + 5000));
+          const isNumber = isPageField(code) && isPageNumber(textIn(file, result + 1, place));
+          this.#hidden.push([start, isNumber ? place : result]);
+          if (isNumber) this.#signs.set(place, PAGE_NUMBER);
           if (choice) this.#signs.set(place, choice);
-          const url = linkIn(file, start + 1, Math.min(result, start + 5000));
+          const url = linkIn(code);
           if (url && result < place - 1) this.#signs.set(result, "[").set(place, `](${url})`);
         }
       }
@@ -332,12 +336,14 @@ function choiceIn(file, format) {
   }
 }
 
-// Where a link goes. The ones to a place in the same document, with "\\l", only show their text.
-function linkIn(file, from, to) {
+function textIn(file, from, to) {
   let text = "";
   for (const run of file.runs(from, to)) text += run.text;
-  return /^\s*HYPERLINK\s+(?:\\[hn]\s+)*"([^"]*)"/i.exec(text)?.[1].replaceAll("\\\\", "\\");
+  return text;
 }
+
+// Where a link goes. The ones to a place in the same document, with "\\l", only show their text.
+const linkIn = (code) => /^\s*HYPERLINK\s+(?:\\[hn]\s+)*"([^"]*)"/i.exec(code)?.[1].replaceAll("\\\\", "\\");
 
 // For each style, the level if it is a heading, its list, and its changes of format.
 function readStyles(bytes) {

@@ -348,3 +348,21 @@ test("shows what somebody chose in the check boxes and lists of forms", async (t
     "Paid: ",
   ]);
 });
+
+test("shows a word in the place of the numbers of pages, which change when the text moves", async (t) => {
+  const reference = (text) =>
+    `<text:bookmark-ref text:reference-format="page" text:ref-name="a">${text}</text:bookmark-ref>`;
+  const contents = `<text:table-of-content><text:index-body>${p("Terms<text:tab/>12")}${p("Year 2026")}</text:index-body></text:table-of-content>`;
+  const body = `${contents}${p(`See page ${reference("7")}, not ${reference("Error")}`)}${p("Total<text:tab/>12")}`;
+  const footer = `<style:footer>${p("Page <text:page-number>3</text:page-number> of <text:page-count>9</text:page-count>")}</style:footer>`;
+  const styles = `<office:document-styles ${NAMESPACES}><office:master-styles><style:master-page style:name="Standard">${footer}</style:master-page></office:master-styles></office:document-styles>`;
+  assert.deepEqual(await contentOf(t, makeText(body, { "styles.xml": styles })), [
+    "Terms\t[number]",
+    "Year 2026",
+    "See page [number], not Error",
+    "Total\t12",
+    "",
+    "== Footer (Standard)",
+    "Page [number] of [number]",
+  ]);
+});

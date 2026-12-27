@@ -573,3 +573,31 @@ test("shows what somebody chose in the check boxes and lists of old forms", asyn
     "Paid: ",
   ]);
 });
+
+test("shows a word in the place of the numbers of pages, which change when the text moves", async (t) => {
+  const sign = (type) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const words = (text) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const field = (code, result) =>
+    `${sign("begin")}<w:r><w:instrText> ${code} </w:instrText></w:r>${sign("separate")}${result}${sign("end")}`;
+  const body = [
+    `<w:p>${sign("begin")}<w:r><w:instrText>TOC</w:instrText></w:r>${sign("separate")}${words("Terms ")}${field("PAGEREF _Toc1 \\h", words("12"))}</w:p>`,
+    `<w:p>${words("Payment ")}${field("PAGEREF _Toc2 \\h", words("x") + words("iv"))}</w:p>`,
+    `<w:p>${words("Notes ")}${field("PAGEREF _Toc3 \\h", words("No bookmark"))}${sign("end")}</w:p>`,
+    `<w:p>${words("Year ")}${field("QUOTE 2026", words("2026"))}</w:p>`,
+  ];
+  const footer = `<w:p>${words("Page ")}<w:fldSimple w:instr=" PAGE ">${words("3")}</w:fldSimple>${words(" of ")}${field("NUMPAGES", words("9"))}</w:p>`;
+  const file = makeWord(
+    body.join(""),
+    { rId1: ["footer", "footer1.xml"] },
+    { "word/footer1.xml": wordXml("ftr", footer) },
+  );
+  assert.deepEqual(await contentOf(t, file), [
+    "Terms [number]",
+    "Payment [number]",
+    "Notes No bookmark",
+    "Year 2026",
+    "",
+    "== Footer (word/footer1.xml)",
+    "Page [number] of [number]",
+  ]);
+});

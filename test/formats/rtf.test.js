@@ -26,7 +26,7 @@ test("shows once the text that is also there for programs without Unicode", asyn
 test("shows lists, tables and links", async (t) => {
   const body = `{\\listtext 1.\\tab}\\ls1 One\\par\\pard{\\listtext a.\\tab}\\ilvl1 Two\\par\\pard
     \\trowd\\intbl A\\cell B\\par C\\cell\\row \\trowd\\intbl {\\listtext -}D\\cell\\cell\\row\\pard
-    {\\field{\\*\\fldinst{HYPERLINK "https://example.com/" \\\\l "a"}}{\\fldrslt{\\ul site}}} {\\field{\\*\\fldinst PAGE}{\\fldrslt 7}}`.replace(
+    {\\field{\\*\\fldinst{HYPERLINK "https://example.com/" \\\\l "a"}}{\\fldrslt{\\ul site}}} {\\field{\\*\\fldinst PAGE}{\\fldrslt 7}} {\\field{\\*\\fldinst PAGEREF a}{\\fldrslt ?}}`.replace(
     /\n */g,
     "\n",
   );
@@ -35,7 +35,7 @@ test("shows lists, tables and links", async (t) => {
     "  - Two",
     "| A | B<br>C |",
     "| - D |  |",
-    "[site](https://example.com/#a) 7",
+    "[site](https://example.com/#a) [number] ?",
   ]);
 });
 

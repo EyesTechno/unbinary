@@ -1,6 +1,7 @@
 import { compare, cutByFont, Formatting, LATIN, onOff, quote } from "./formatting.js";
 import { Unreadable } from "./limits.js";
 import { child, contents, readOfficeTree } from "./office.js";
+import { isPageField, PAGE_NUMBER } from "./page-numbers.js";
 import { marginsText, paper } from "./paper.js";
 import { isSame, list, say, word } from "./phrase.js";
 import { borders, inPoints, isDrawn, isOn, line, nameOfColor, points } from "./word-styles.js";
@@ -167,9 +168,6 @@ const TEXT = {
 // Scripts such as Arabic have their own font, size, bold and italic.
 const COMPLEX = { ascii: "csFont", size: "csSize", bold: "csBold", italic: "csItalic" };
 
-// Fields with a number that Word counts again.
-const NUMBER = /^\s*(page|numpages|sectionpages)\b/i;
-
 // What is in the text without being letters.
 const SIGNS = { "w:tab": " ", "w:br": " ", "w:cr": " ", "w:noBreakHyphen": "\u2011" };
 
@@ -281,9 +279,9 @@ export class WordFormats {
       const text = name === "w:t" ? item.children.join("") : SIGNS[name];
       if (name === "w:p" || name === "w:tbl") boxes.push(item);
       else if (text !== undefined) {
-        const filled = fields.open.find((field) => NUMBER.test(field.code));
+        const filled = fields.open.find((field) => isPageField(field.code));
         if (!filled) runs.push({ text, properties });
-        else if (!filled.isShown) runs.push({ text: "[number]", properties });
+        else if (!filled.isShown) runs.push({ text: PAGE_NUMBER, properties });
         if (filled) filled.isShown = true;
       } else if (name === "w:fldChar") {
         if (attributes["w:fldCharType"] === "begin") fields.open.push({ code: "" });

@@ -44,7 +44,8 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - In the formats, what nobody would see or LibreOffice writes on its own: the language, the marks of each time that it was edited, how the text is cut in pieces, a format that is equal to the one of the style, spaces and commas, and the entries of a table of contents.
 - The width, borders and position of tables and images, the format of lists, and the height of headers.
 - The formats of documents with more than 50 MB of text once unpacked, or with more than 200,000 lines of formats.
-- The numbers of lists, and fields such as page numbers beyond their last result.
+- The numbers of lists, and what fields do. You only see their last result.
+- The numbers of pages, also in the table of contents: they say `[number]`, because one new paragraph can change all of them.
 - Text inside formulas and charts, other forms, and the alternative text of images.
 - The author and date of tracked changes, and changes of format.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
