@@ -12,6 +12,18 @@ export function temporaryFolder(t) {
   return folder;
 }
 
+// The configuration of the person who runs the tests must not change the results, or be changed.
+export function ignoreGitConfig() {
+  process.env.GIT_CONFIG_GLOBAL = join(import.meta.dirname, "no-such-file");
+  process.env.GIT_CONFIG_NOSYSTEM = "1";
+}
+
+// Runs git in a folder, and gives what it writes.
+export function git(folder, ...args) {
+  const author = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+  return execFileSync("git", [...author, ...args], { cwd: folder, encoding: "utf8" });
+}
+
 // Converts a file with these bytes, the way git diff would.
 export async function convertBytes(t, bytes, limits) {
   const path = join(temporaryFolder(t), "file");

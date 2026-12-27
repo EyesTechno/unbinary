@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   existsSync,
@@ -14,18 +14,11 @@ import {
 import { join } from "node:path";
 import { test } from "node:test";
 import { main } from "../src/cli.js";
-import { captureOutput, makeWord, temporaryFolder } from "./helpers.js";
+import { captureOutput, git, ignoreGitConfig, makeWord, temporaryFolder } from "./helpers.js";
+
+ignoreGitConfig();
 
 const word = (text) => makeWord(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`);
-
-// The configuration of the person who runs the tests must not change the results, or be changed.
-Object.assign(process.env, { GIT_CONFIG_GLOBAL: join(import.meta.dirname, "no-such-file"), GIT_CONFIG_NOSYSTEM: "1" });
-
-const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
-    cwd: folder,
-    encoding: "utf8",
-  });
 
 // A repository with a Word file that changed.
 function makeRepository(t) {

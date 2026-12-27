@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { summarize } from "../src/summary.js";
-import { makeWord, temporaryFolder } from "./helpers.js";
+import { git, ignoreGitConfig, makeWord, temporaryFolder } from "./helpers.js";
+
+ignoreGitConfig();
 
 const word = (...texts) => makeWord(texts.map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join(""));
-
-Object.assign(process.env, { GIT_CONFIG_GLOBAL: join(import.meta.dirname, "no-such-file"), GIT_CONFIG_NOSYSTEM: "1" });
-
-const git = (folder, ...args) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: folder, stdio: "pipe" });
 
 // A repository with two commits: these files, and then what `change` does to them.
 function makeRepository(t, files, change) {

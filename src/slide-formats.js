@@ -1,4 +1,5 @@
-import { compare, cutByFont, Formatting, LARGEST_WITH_FORMATS, onOff, TOO_LARGE } from "./formatting.js";
+import { KINDS } from "./format-kinds.js";
+import { compare, cutByFont, Formatting, LARGEST_WITH_FORMATS, TOO_LARGE } from "./formatting.js";
 import { child, contents, isTrue, readOfficeTree, relationships } from "./office.js";
 import { say, word } from "./phrase.js";
 
@@ -7,31 +8,28 @@ const PARAGRAPH = {
   cell: [],
   shape: [],
   align: [["align"], ({ align }) => say`align ${word(align)}`],
-  rtl: [["rtl"], ({ rtl }) => (rtl ? say`right to left` : say`left to right`)],
+  rtl: KINDS.rtl,
   bullet: [["bullet"], ({ bullet }) => (bullet === "none" ? say`no bullet` : bullet)],
-  left: [["left"], ({ left }) => say`indent left ${left}`],
-  right: [["right"], ({ right }) => say`indent right ${right}`],
+  left: KINDS.left,
+  right: KINDS.right,
   first: [["first"], ({ first }) => first],
-  before: [["before"], ({ before }) => say`space before ${before}`],
-  after: [["after"], ({ after }) => say`space after ${after}`],
-  line: [["line"], ({ line }) => say`line ${line}`],
+  before: KINDS.before,
+  after: KINDS.after,
+  line: KINDS.line,
 };
 const TEXT = {
   font: [["latin"], ({ latin }) => say`font ${latin}`],
   eastAsia: [["ea"], ({ ea }) => say`eastAsia font ${ea}`],
-  size: [["size"], ({ size }) => size],
-  bold: onOff("bold", say`bold`, say`not bold`),
-  italic: onOff("italic", say`italic`, say`not italic`),
-  underline: [
-    ["underline"],
-    ({ underline }) => (underline === "none" ? say`not underlined` : say`underline ${word(underline)}`),
-  ],
+  size: KINDS.size,
+  bold: KINDS.bold,
+  italic: KINDS.italic,
+  underline: KINDS.underline,
   strike: [["strike"], ({ strike }) => (strike === "none" ? say`not strikethrough` : strike)],
   script: [["script"], ({ script }) => (script === "none" ? say`not superscript or subscript` : script)],
-  color: [["color"], ({ color }) => say`color ${color}`],
+  color: KINDS.color,
   highlight: [["highlight"], ({ highlight }) => say`highlight ${highlight === "none" ? word("none") : highlight}`],
   caps: [["caps"], ({ caps }) => (caps === "none" ? say`not all caps or small caps` : caps)],
-  spacing: [["spacing"], ({ spacing }) => say`letter spacing ${spacing}`],
+  spacing: KINDS.spacing,
 };
 const DEFAULTS = {
   align: "left",
