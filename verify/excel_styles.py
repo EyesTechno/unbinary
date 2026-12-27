@@ -2,7 +2,16 @@
 
 from openpyxl.cell import Cell
 from openpyxl.styles import Font
+from openpyxl.styles.colors import COLOR_INDEX
 from openpyxl.utils import get_column_letter
+
+# The colors of the workbook that is open, by their number.
+palette = []
+
+
+def use_palette(book):
+    # openpyxl has none if the workbook only has the last colors that somebody chose. The last two are of the system.
+    palette[:] = (book._colors or COLOR_INDEX)[:64]
 
 
 def format_lines(book, sheet):
@@ -38,11 +47,25 @@ def format_lines(book, sheet):
                 current[run] = [row, row]
                 groups.setdefault(run[0], []).append((run, current[run]))
         above, row_number = current, row
+    same = columns_with_one_format(sheet, describe)
     for shown in sorted(groups, key=lambda text: text.encode("utf-16-be")):
         ranges = groups[shown]
+        cells = {column for item in ranges if len(item) == 2 for column in range(item[0][1], item[0][2] + 1)}
+        if cells <= same:
+            ranges = [item for item in ranges if len(item) == 3]
         names = whole(ranges, "column") + whole(ranges, "row") + [name(*item) for item in ranges if len(item) == 2]
         more = f" and {len(names) - 50} more" if len(names) > 50 else ""
         yield f"[format {' '.join(names[:50])}{more}] {shown}"
+
+
+def columns_with_one_format(sheet, describe):
+    """The columns where all the cells have the format of the column, so their cells are not listed."""
+    formats = {}
+    for item in sheet.column_dimensions.values():
+        if shown := describe(item):
+            formats.update(dict.fromkeys(range(item.min, item.max + 1), shown))
+    different = {column for (_, column), cell in sheet._cells.items() if describe(cell) != formats.get(column, "")}
+    return formats.keys() - different
 
 
 def normal_format(book):
@@ -96,7 +119,7 @@ def color(value):
         return value.rgb[2:] + tint
     if value.type == "theme":
         return f"theme {value.theme}{tint}"
-    return f"indexed {value.indexed}{tint}" if value.type == "indexed" and value.indexed < 64 else "auto"
+    return f"{palette[value.indexed][2:]}{tint}" if value.type == "indexed" and value.indexed < len(palette) else "auto"
 
 
 def text(item, normal):

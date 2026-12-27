@@ -45,6 +45,7 @@ export function ruleLines(elements, styles) {
   const conditions = [];
   const validations = [];
   for (const element of elements) {
+    styles.nameColors(element);
     // The rules that older versions do not know are in another place, with other prefixes.
     for (const item of [element, ...descendants(element)]) {
       if (local(item) === "conditionalFormatting") conditions.push(...conditionsOf(item, styles));

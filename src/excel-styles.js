@@ -1,5 +1,5 @@
 import { dateKind, NUMBER_FORMATS } from "./excel-dates.js";
-import { child, readOfficeTree } from "./office.js";
+import { child, descendants, readOfficeTree } from "./office.js";
 import { isSame, list, say, word } from "./phrase.js";
 
 const FONT_SWITCHES = {
@@ -9,6 +9,15 @@ const FONT_SWITCHES = {
 };
 const SIDES = ["left", "right", "top", "bottom", "diagonal"];
 
+// The colors that old versions of Excel had, by their number. The first 8 are there twice.
+const FIRST_COLORS = "000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF";
+const PALETTE = `${FIRST_COLORS} ${FIRST_COLORS}
+  800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF
+  000080 FF00FF FFFF00 00FFFF 800080 800000 008080 0000FF 00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99
+  3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333`.split(
+  /\s+/,
+);
+
 // What the styles of a workbook say about the cells, which only have a number.
 export class Styles {
   #formats = [];
@@ -16,6 +25,8 @@ export class Styles {
   #fills = [];
   #borders = [];
   #changes = [];
+  // A workbook can have its own.
+  #palette = PALETTE;
   #numberFormats = new Map(Object.entries(NUMBER_FORMATS));
   #described = [];
   #known = new Map();
@@ -23,6 +34,9 @@ export class Styles {
   constructor(zip, part) {
     if (!part) return;
     const root = readOfficeTree(zip, part);
+    const own = child(child(root, "s:colors"), "s:indexedColors")?.children.filter(({ name }) => name === "s:rgbColor");
+    if (own) this.#palette = own.map(({ attributes }) => attributes.rgb);
+    this.nameColors(root);
     const items = (name) => child(root, `s:${name}`)?.children.filter((item) => item.name) ?? [];
     this.#formats = items("cellXfs");
     this.#fonts = items("fonts");
@@ -31,6 +45,13 @@ export class Styles {
     this.#changes = items("dxfs");
     for (const { attributes } of items("numFmts"))
       this.#numberFormats.set(attributes.numFmtId, attributes.formatCode ?? "");
+  }
+
+  // Puts the colors inside an element in the place of their numbers, because LibreOffice saves the same ones without them.
+  nameColors(element) {
+    for (const { attributes } of descendants(element)) {
+      if (attributes.indexed !== undefined) attributes.rgb ??= this.#palette[Number(attributes.indexed)];
+    }
   }
 
   // "date" or "duration" if the number of a cell is one.
@@ -187,11 +208,10 @@ function describeAlignment(alignment) {
 }
 
 export function color(element) {
-  const { rgb, theme, indexed, tint } = element?.attributes ?? {};
+  const { rgb, theme, tint } = element?.attributes ?? {};
   if (theme !== undefined) return withTint(say`theme ${theme}`, tint);
   // The first two digits are the transparency, which Excel does not use.
   if (rgb !== undefined) return withTint(rgb.length === 8 ? rgb.slice(2) : rgb, tint);
-  if (indexed !== undefined && Number(indexed) < 64) return withTint(say`indexed ${indexed}`, tint);
   return word("auto");
 }
 

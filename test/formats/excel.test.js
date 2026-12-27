@@ -285,7 +285,8 @@ test("shows the formats of cells, rows and columns, and which are merged or hidd
 
 test("shows a letter inside a number format as LibreOffice does, whoever saved it", async (t) => {
   const formatOf = async (code, id = 164) => {
-    const styles = `<numFmts><numFmt numFmtId="164" formatCode='${code}'/></numFmts><cellXfs><xf/><xf numFmtId="${id}"/></cellXfs>`;
+    const styles = `<numFmts><numFmt numFmtId="164" formatCode='${code}'/></numFmts>
+      <cellXfs><xf/><xf numFmtId="${id}"/></cellXfs>`;
     const [, , line] = await contentOf(t, makeExcel(`<row>${number("A1", 1, 1)}</row>`, { styles }));
     return line.replace("[format A1] number format ", "");
   };
@@ -295,6 +296,42 @@ test("shows a letter inside a number format as LibreOffice does, whoever saved i
   assert.equal(await formatOf(String.raw`0\"a"b"`), String.raw`0\"a\b`);
   // A format that the file does not explain only has its number.
   assert.equal(await formatOf("0", 170), "number 170");
+});
+
+test("shows the color of a number, so it is the same if another program saves the color", async (t) => {
+  const formatsOf = async (first, second, more = "") => {
+    const fill = (color) => `<fill><patternFill patternType="solid"><fgColor ${color}/></patternFill></fill>`;
+    const styles = `<fills>${fill("")}${fill(first)}</fills><cellXfs><xf/><xf fillId="1"/></cellXfs>${more}`;
+    const after = `<conditionalFormatting sqref="A1"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/>
+      <cfvo type="max"/><color ${second}/></dataBar></cfRule></conditionalFormatting>`;
+    return (await contentOf(t, makeExcel(`<row>${number("A1", 1, 1)}</row>`, { styles, after }))).slice(2, 4);
+  };
+  const byNumber = await formatsOf('indexed="40"', 'indexed="10"');
+  assert.deepEqual(byNumber, ["[format A1] fill 00CCFF", "[conditional A1] bars min to max FF0000"]);
+  assert.deepEqual(await formatsOf('rgb="FF00CCFF"', 'rgb="FFFF0000"'), byNumber);
+  const own = '<colors><indexedColors><rgbColor rgb="00123456"/><rgbColor rgb="00ABCDEF"/></indexedColors></colors>';
+  assert.deepEqual(await formatsOf('indexed="1"', 'indexed="0"', own), [
+    "[format A1] fill ABCDEF",
+    "[conditional A1] bars min to max 123456",
+  ]);
+  // The last numbers are the colors of the window, which each computer has.
+  assert.equal((await formatsOf('indexed="2"', 'indexed="64"'))[1], "[conditional A1] bars min to max auto");
+});
+
+test("does not repeat the format of a column in its cells, unless one has another format", async (t) => {
+  const styles = `<fonts><font/><font><b/></font><font><i/></font></fonts>
+    <cellXfs><xf/><xf fontId="1"/><xf fontId="2"/></cellXfs>`;
+  const before = '<cols><col min="2" max="3" style="1"/></cols>';
+  // Each row has the styles of B and C.
+  const formatsOf = async (...rows) => {
+    const cells = rows.map((row) => `<row>${row.map((style) => `<c s="${style}"/>`).join("")}</row>`);
+    return (await contentOf(t, makeExcel(cells.join(""), { styles, before }))).slice(1);
+  };
+  const bold = [0, 1, 1];
+  assert.deepEqual(await formatsOf(bold, bold), ["[format B:C] bold"]);
+  assert.deepEqual(await formatsOf(bold, bold, bold), ["[format B:C] bold"]);
+  assert.deepEqual(await formatsOf(bold, [0, 1, 0], bold), ["[format B:C B1:C1 B2 B3:C3] bold"]);
+  assert.deepEqual(await formatsOf(bold, [0, 1, 2]), ["[format B:C B1:C1 B2] bold", "[format C2] italic"]);
 });
 
 test("does not list all the ranges of a format when they are too many", async (t) => {
