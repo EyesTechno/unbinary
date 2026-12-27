@@ -33,6 +33,9 @@ const COMMENTS = new Set([
   "PolyLine",
   "FileAttachment",
 ]);
+// What some editors of Markdown write on each title, such as "af://n146". It goes nowhere, and a new title changes the
+// number in all the ones after it.
+const TITLE_LINK = /^af:\/\/n\d+$/;
 // Fields that are a password, and buttons, which have no value.
 const PASSWORD = 1 << 13;
 const BUTTON = 1 << 16;
@@ -121,7 +124,9 @@ function extraLine(pdf, item) {
   if (kind === "Widget") return fieldLine(pdf, item);
   if (kind === "Link") {
     const url = pdf.find(item, "A", "URI");
-    return url instanceof Text ? say`[link] ${oneLine(plainText(url))}` : undefined;
+    if (!(url instanceof Text)) return undefined;
+    const address = oneLine(plainText(url));
+    return TITLE_LINK.test(address) ? undefined : say`[link] ${address}`;
   }
   const text = oneLine(plainText(pdf.find(item, "Contents")));
   if (!COMMENTS.has(kind) || !text) return undefined;

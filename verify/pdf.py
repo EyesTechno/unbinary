@@ -99,7 +99,7 @@ def extras(page):
         kind = str(item.get("/Subtype"))[1:]
         if kind == "Widget":
             lines.append(field(item))
-        elif kind == "Link" and "/URI" in item.get("/A", {}):
+        elif kind == "Link" and "/URI" in item.get("/A", {}) and not re.fullmatch(r"af://n\d+", one_line(item.A.URI)):
             lines.append(f"[link] {one_line(item.A.URI)}")
         elif kind in COMMENTS.split() and one_line(item.get("/Contents")):
             author = one_line(item.get("/T"))
