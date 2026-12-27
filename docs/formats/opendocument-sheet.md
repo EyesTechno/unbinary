@@ -15,7 +15,7 @@ For `.ods` and `.ots` files, from LibreOffice and others.
 
 - One line for each row, with the letter of each column, the same as for [Excel](excel.md). It has no row numbers, so a new row is one new line and not a change in all the ones below. Empty rows are counted.
 - Formulas, with the last value that the program saved after `->`. References are like `A1:B2`, without the `[.A1:.B2]` of the file.
-- All the digits of whole numbers that the file has, and 15 of decimals, as Excel and LibreOffice show.
+- All the digits of whole numbers that the file has, and 15 of decimals, as Excel and LibreOffice show. The results of formulas have 13, because LibreOffice calculates them again and the last ones can change.
 - Text in quotes if it looks like something else, such as `"12"`.
 - Merged cells, and hidden rows and columns, also the ones that a filter hides, after the rows of each sheet:
 

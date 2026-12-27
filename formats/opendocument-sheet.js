@@ -159,14 +159,14 @@ class Sheet {
 
   #showCell(cell) {
     const { attributes } = cell;
-    const value = this.#showValue(cell);
-    if (attributes["table:formula"] === undefined) return value;
+    if (attributes["table:formula"] === undefined) return this.#showValue(cell);
+    const value = this.#showValue(cell, showResult);
     let formula = showFormula(attributes["table:formula"]);
     if (attributes["table:number-matrix-rows-spanned"]) formula = `{${formula}}`;
     return value === "" ? formula : `${formula} -> ${value}`;
   }
 
-  #showValue(cell) {
+  #showValue(cell, show = showNumber) {
     const { attributes, children } = cell;
     const text = () => {
       // Without its comment, and the images and shapes that go with it.
@@ -179,7 +179,7 @@ class Sheet {
       case "float":
       case "percentage":
       case "currency":
-        return attributes["office:value"] === undefined ? words() : showNumber(attributes["office:value"]);
+        return attributes["office:value"] === undefined ? words() : show(attributes["office:value"]);
       case "date":
         return showDate(attributes["office:date-value"]) ?? words();
       case "time":
@@ -190,6 +190,14 @@ class Sheet {
         return words();
     }
   }
+}
+
+// LibreOffice calculates the formulas again when it saves the file, and the last digits of a long result can change with
+// the version or the computer.
+const RESULT_DIGITS = 13;
+function showResult(text) {
+  const isLong = /\.\d{6,}/.test(text) && Number.isFinite(Number(text));
+  return showNumber(isLong ? String(Number(Number(text).toPrecision(RESULT_DIGITS))) : text);
 }
 
 const withoutZeros = (seconds) =>

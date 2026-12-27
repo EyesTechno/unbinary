@@ -76,6 +76,20 @@ test("shows all the digits of whole numbers and 15 of decimals", async (t) => {
   ]);
 });
 
+test("does not show the last digits of a long result, which change when it is calculated again", async (t) => {
+  const result = (value) => number(value, 'table:formula="of:=1/[.A1]"');
+  const linesOf = (...values) => contentOf(t, makeSheet(row(values.map(result).join(""))));
+  assert.deepEqual(await linesOf("0.322580645161291", "123456789012.34", "12345678901234567"), [
+    "== Sheet: Budget",
+    "A: =1/A1 -> 0.3225806451613 | B: =1/A1 -> 123456789012.34 | C: =1/A1 -> 12345678901234567",
+  ]);
+  assert.deepEqual(await linesOf("0.322580645161291"), await linesOf("0.32258064516129"));
+  assert.deepEqual(await contentOf(t, makeSheet(row(number("0.322580645161291")))), [
+    "== Sheet: Budget",
+    "A: 0.322580645161291",
+  ]);
+});
+
 test("shows formulas with their last value", async (t) => {
   const formula = `of:=SUM([.A1:.B$2];[$&apos;My .x&apos;.C3])&amp;"[.A1]"`;
   const cells =
