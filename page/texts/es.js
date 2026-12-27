@@ -116,6 +116,7 @@ export default {
       /^it is of a kind that only/,
       "esta página no lee bases de datos SQLite ni fuentes WOFF2, pero la línea de comandos sí",
     ],
+    [/^it is not a document, but/, "no es un documento, sino la nota que Office deja mientras hay uno abierto"],
     [/^it is encrypted, damaged or/, "no es uno de los tipos de archivo que conoce la página, o está dañado"],
     [/^it is too large$/, "tiene más de 100 MB"],
     [

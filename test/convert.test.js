@@ -70,6 +70,24 @@ test("shows one line with the reason, the size and the checksum when it cannot r
   }
 });
 
+test("says when a file is only the note that Office leaves while a document is open", async (t) => {
+  const note = (size, name) => {
+    const bytes = Buffer.alloc(size);
+    bytes[0] = name.length;
+    bytes.write(name, 1, "latin1");
+    bytes.writeUInt16LE(name.length, size / 3);
+    bytes.write(name, size / 3 + 2, "utf16le");
+    return bytes;
+  };
+  for (const size of [162, 165]) {
+    const { problem } = await convertBytes(t, note(size, "Ann"));
+    assert.equal(problem, "it is not a document, but the note that Office leaves while one is open");
+  }
+  for (const other of [note(162, ""), note(162, "\x01"), note(168, "Ann"), Buffer.alloc(162, 0xff)]) {
+    assert.match((await convertBytes(t, other)).problem, /^it is encrypted, damaged or/);
+  }
+});
+
 test("shows control characters in the reason too", async (t) => {
   const zip = makeZip({ "a\x1b[2J\nb": "x" }, (_, entry) => Object.assign(entry, { crc: 0 }));
   const { text } = await convertBytes(t, zip);

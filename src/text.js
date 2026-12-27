@@ -4,6 +4,9 @@ import { Decoder } from "./encoding.js";
 import { escapeUnsafe } from "./escape.js";
 import { LIMITS, Unreadable } from "./limits.js";
 
+// The one of Word, and the one of Excel and PowerPoint.
+const LOCK_SIZES = [162, 165];
+
 // The text to compare. Throws Unreadable if there is none.
 export function toText(file, formats) {
   const { bytes } = file;
@@ -24,7 +27,20 @@ export function toText(file, formats) {
   if (text !== undefined) return text;
   const old = oldText(bytes);
   if (old !== undefined) return join(old.replace(/\n$/, "").split("\n"), bytes);
+  if (isLockFile(bytes)) {
+    throw new Unreadable("it is not a document, but the note that Office leaves while one is open");
+  }
   throw new Unreadable("it is encrypted, damaged or in a format that unbinary does not know");
+}
+
+// The files such as "~$report.docx", which only have the name of who opened the document: in the letters of one country
+// and then in UTF-16, each one after its length. The second one starts at one third of the file.
+function isLockFile(bytes) {
+  if (!LOCK_SIZES.includes(bytes.length)) return false;
+  const start = bytes.length / 3;
+  const letters = bytes.readUInt16LE(start);
+  const name = bytes.toString("utf16le", start + 2, start + 2 + letters * 2);
+  return bytes[0] > 0 && bytes[0] < start && letters > 0 && letters < start && !/\p{Cc}/u.test(name);
 }
 
 // The text of a file that is only text, or undefined. If all its lines end like in Windows, that is one line at the
