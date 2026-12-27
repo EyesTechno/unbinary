@@ -1,5 +1,6 @@
 import { chartLines } from "../src/excel-charts.js";
 import { commentLines, readPeople } from "../src/excel-comments.js";
+import { sayNearRows } from "../src/excel-references.js";
 import { tableLines } from "../src/excel-rules.js";
 import { workbookLocks } from "../src/excel-settings.js";
 import { shapeLines } from "../src/excel-shapes.js";
@@ -28,44 +29,48 @@ export default {
 
   matches: (file) => findMainPart(file, "s:workbook") !== undefined,
 
-  *lines(file) {
-    const { zip } = file;
-    const main = findMainPart(file, "s:workbook");
-    const links = relationships(zip, main);
-    const partOf = (type) => links.find((link) => link.type === type && link.part && zip.has(link.part))?.part;
-    const { sheets, names, locks, date1904 } = readWorkbook(zip, main);
-    const book = {
-      zip,
-      date1904,
-      strings: readStrings(zip, partOf("sharedStrings")),
-      styles: new Styles(zip, partOf("styles")),
-    };
-    const people = readPeople(zip, partOf("person"));
-
-    let first = true;
-    for (const { name, state, id } of sheets) {
-      if (!first) yield "";
-      first = false;
-      const link = links.find((item) => item.id === id);
-      const notes = [KINDS[link?.type], state !== "visible" && state].filter(Boolean);
-      yield `== Sheet: ${name}${notes.length ? ` (${notes.join(", ")})` : ""}`;
-      if (!link?.part || !zip.has(link.part)) {
-        yield "(its content is missing)";
-        continue;
-      }
-      yield* sheetLines(book, link.part);
-      yield* tableLines(zip, link.part);
-      yield* commentLines(zip, link.part, people);
-      yield* shapeLines(zip, link.part);
-      yield* chartLines(zip, link.part, name);
-    }
-    yield* section("Names", names);
-    yield* section("Protection", locks);
-    yield* section("Normal format", book.styles.normal ? [book.styles.normal] : []);
-    yield* propertyLines(zip);
-    yield* listOfficeParts(zip);
-  },
+  lines: (file) => bookLines(file, sayNearRows),
+  linesInPlace: (file) => bookLines(file, (formula) => formula),
 };
+
+function* bookLines(file, showRows) {
+  const { zip } = file;
+  const main = findMainPart(file, "s:workbook");
+  const links = relationships(zip, main);
+  const partOf = (type) => links.find((link) => link.type === type && link.part && zip.has(link.part))?.part;
+  const { sheets, names, locks, date1904 } = readWorkbook(zip, main);
+  const book = {
+    zip,
+    date1904,
+    strings: readStrings(zip, partOf("sharedStrings")),
+    styles: new Styles(zip, partOf("styles")),
+    showRows,
+  };
+  const people = readPeople(zip, partOf("person"));
+
+  let first = true;
+  for (const { name, state, id } of sheets) {
+    if (!first) yield "";
+    first = false;
+    const link = links.find((item) => item.id === id);
+    const notes = [KINDS[link?.type], state !== "visible" && state].filter(Boolean);
+    yield `== Sheet: ${name}${notes.length ? ` (${notes.join(", ")})` : ""}`;
+    if (!link?.part || !zip.has(link.part)) {
+      yield "(its content is missing)";
+      continue;
+    }
+    yield* sheetLines(book, link.part);
+    yield* tableLines(zip, link.part);
+    yield* commentLines(zip, link.part, people);
+    yield* shapeLines(zip, link.part);
+    yield* chartLines(zip, link.part, name);
+  }
+  yield* section("Names", names);
+  yield* section("Protection", locks);
+  yield* section("Normal format", book.styles.normal ? [book.styles.normal] : []);
+  yield* propertyLines(zip);
+  yield* listOfficeParts(zip);
+}
 
 function readWorkbook(zip, part) {
   const sheets = [];

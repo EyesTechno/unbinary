@@ -7,14 +7,14 @@ For `.ods` and `.ots` files, from LibreOffice and others.
  A: Team | B: Cost | C: Since
 -A: Infra | B: 500 | C: 2024-01-31
 +A: Infra | B: 950 | C: 2024-01-31
--A: Total | B: =SUM(B2:B3) -> 1700
-+A: Total | B: =SUM(B2:B3) -> 2150
+-A: Total | B: =SUM(B2:B[row-1]) -> 1700
++A: Total | B: =SUM(B2:B[row-1]) -> 2150
 ```
 
 ## What it shows
 
 - One line for each row, with the letter of each column, the same as for [Excel](excel.md). It has no row numbers, so a new row is one new line and not a change in all the ones below. Empty rows are counted.
-- Formulas, with the last value that the program saved after `->`. References are like `A1:B2`, without the `[.A1:.B2]` of the file.
+- Formulas, with the last value that the program saved after `->`. References are like `A1:B2`, without the `[.A1:.B2]` of the file, and the rows next to a formula are said from its own one, such as `B[row-1]`, as in [Excel](excel.md).
 - All the digits of whole numbers that the file has, and 15 of decimals, as Excel and LibreOffice show. The results of formulas have 13, because LibreOffice calculates them again and the last ones can change.
 - Text in quotes if it looks like something else, such as `"12"`.
 - Merged cells, and hidden rows and columns, also the ones that a filter hides, after the rows of each sheet:

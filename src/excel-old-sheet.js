@@ -46,9 +46,10 @@ const READERS = {
   [RECORD.note]: (sheet, data) => sheet.addNote(data),
 };
 
-export function* sheetLines(book, start) {
+// `showRows` writes the rows of a formula, as sayNearRows.
+export function* sheetLines(book, start, showRows) {
   if (start >= book.bytes.length) throw damaged();
-  const sheet = new Sheet(book);
+  const sheet = new Sheet(book, showRows);
   for (const { type, data, more } of readRecords(book.bytes, start)) READERS[type]?.(sheet, data, more);
   yield* sheet.lines();
 }
@@ -74,8 +75,11 @@ class Sheet {
   // What the next text is in, as { kind, number }.
   #lastObject;
 
-  constructor(book) {
+  #showRows;
+
+  constructor(book, showRows) {
     this.book = book;
+    this.#showRows = showRows;
   }
 
   #add(row, column, cell) {
@@ -226,12 +230,12 @@ class Sheet {
   #showFormula({ pieces, extra }, row, column) {
     // Only the place of a formula that several cells share.
     const isShared = pieces[0] === 1 || pieces[0] === 2;
-    if (!isShared) return `=${this.book.formula(pieces, extra)}`;
+    if (!isShared) return `=${this.#showRows(this.book.formula(pieces, extra), row + 1)}`;
     if (pieces.length < 5) return "=?";
     const found = this.#shared.get(`${pieces.readUInt16LE(1)},${pieces.readUInt16LE(3)}`);
     if (!found) return "=?";
     if (found.table) return `{data table ${found.table}}`;
-    const text = this.book.formula(found.pieces, found.extra, { base: { row, column } });
+    const text = this.#showRows(this.book.formula(found.pieces, found.extra, { base: { row, column } }), row + 1);
     return found.isArray ? `{=${text}}` : `=${text}`;
   }
 

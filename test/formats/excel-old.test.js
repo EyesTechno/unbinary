@@ -124,9 +124,9 @@ test("puts formulas together again", async (t) => {
   ];
   assert.deepEqual(await contentOf(t, one(rows)), [
     "== Sheet: Budget",
-    "C: =(A1+$B$2)*2 -> 6",
+    "C: =(A[row]+$B$2)*2 -> 6",
     'C: =IF(A1>1,"a""b",) -> a"b',
-    "C: =SUM(A1:B2)&PI() -> #VALUE!",
+    "C: =SUM(A1:B[row-1])&PI() -> #VALUE!",
     'C: ={1,"x";TRUE,#N/A} -> 1',
     "C: =? -> 0",
   ]);

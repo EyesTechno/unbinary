@@ -211,4 +211,4 @@ def show_text(raw):
 
 
 if __name__ == "__main__":
-    common.main(reference)
+    common.main(reference, program=common.IN_PLACE)

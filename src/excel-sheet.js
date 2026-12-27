@@ -12,7 +12,8 @@ const WHOLE = new Set([...RULES, ...SETTINGS]);
 // How some person looked at the sheet, with filters and pages that are not the ones of the sheet.
 const VIEWS = "s:customSheetViews";
 
-// `book` has what the sheets share: { zip, date1904, strings, styles }.
+// `book` has what the sheets share: { zip, date1904, strings, styles, showRows }. The last one writes the rows of a
+// formula, as sayNearRows.
 export const sheetLines = (book, part) => new Sheet(book, part).lines();
 
 class Sheet {
@@ -136,14 +137,15 @@ class Sheet {
   }
 
   #showFormula({ row, column, formula, formulaAttributes: { t: type, si: group, ref } }) {
-    if (type === "array") return `{=${formula}}`;
+    const { showRows } = this.#book;
+    if (type === "array") return `{=${showRows(formula, row)}}`;
     if (type === "dataTable") return `{data table ${ref}}`;
-    if (type !== "shared") return `=${formula}`;
+    if (type !== "shared") return `=${showRows(formula, row)}`;
     // Only the first cell of a group has the formula. The others move its references.
     if (formula) this.#shared.set(group, { row, column, formula });
     const base = this.#shared.get(group);
     if (!base) return "=?";
-    return `=${moveFormula(base.formula, row - base.row, column - base.column)}`;
+    return `=${showRows(moveFormula(base.formula, row - base.row, column - base.column), row)}`;
   }
 }
 

@@ -7,14 +7,15 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
  A: Team | B: Cost | C: Since
 -A: Infra | B: 500 | C: 2024-01-31
 +A: Infra | B: 950 | C: 2024-01-31
--A: Total | B: =SUM(B2:B3) -> 1700
-+A: Total | B: =SUM(B2:B3) -> 2150
+-A: Total | B: =SUM(B2:B[row-1]) -> 1700
++A: Total | B: =SUM(B2:B[row-1]) -> 2150
 ```
 
 ## What it shows
 
 - One line for each row, with the letter of each column. It has no row numbers, so a new row is one new line and not a change in all the ones below. Empty rows are counted.
 - Formulas, with the last value that Excel saved after `->`.
+- The rows next to a formula from its own one: `=B7*C7` in row 7 is `=B[row]*C[row]`, and `B6` there is `B[row-1]`. So a new row does not change the formulas of the ones below, and a formula that looks at another row does change. Cells more than 12 rows away or nearer to the start of the sheet than to the formula, rows with `$` and other sheets keep their number. [The page](https://eyestechno.github.io/unbinary/) shows all the numbers, because it has both versions.
 - Dates and times instead of the numbers that Excel stores.
 - All the digits of whole numbers, such as an account of 20, although Excel only shows 15. Decimals have 15, as in Excel, so `0.1+0.2` is `0.3` and not `0.30000000000000004`.
 - Text in quotes if it looks like something else, such as `"12"`.
@@ -67,6 +68,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 - Widths of columns, windows that are split but not frozen, pivot tables, SmartArt, what a filter hides, and the details of data bars. You only see that something changed, not where or how.
 - The colors and the rest of the formats of charts, the shapes added to them, and the series of the newest kinds, such as waterfall charts, which only show their title. The kinds have the names of the file: columns are `bar`, and bars are `bar, horizontal`.
 - Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
+- That a new column is only that: it moves the letters of all the ones after it, so their rows change.
 - More than 50 groups of cells with the same format: it says how many are left. A new row moves the cells of the formats below it.
 - The code of macros.
 - The passwords of protected sheets, or if one changed. You only see that there is one.

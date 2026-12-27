@@ -81,7 +81,7 @@ test("puts text in quotes when it looks like something else", async (t) => {
 
 test("shows formulas with their last value", async (t) => {
   const rows = `<row r="1"><c r="A1"><f>SUM(B1:B2)</f><v>3</v></c>${formula("B1", "1+1", 't="array" ref="B1"')}</row>`;
-  assert.deepEqual(await contentOf(t, makeExcel(rows)), ["== Sheet: Budget", "A: =SUM(B1:B2) -> 3 | B: {=1+1}"]);
+  assert.deepEqual(await contentOf(t, makeExcel(rows)), ["== Sheet: Budget", "A: =SUM(B[row]:B2) -> 3 | B: {=1+1}"]);
 });
 
 test("moves the references of shared formulas", async (t) => {
@@ -89,9 +89,57 @@ test("moves the references of shared formulas", async (t) => {
   const rows = `<row r="1">${formula("C1", text, 't="shared" si="0"')}</row>
     <row r="2">${formula("D2", "", 't="shared" si="0"')}</row><row r="3">${formula("D3", "", 't="shared" si="9"')}</row>`;
   assert.deepEqual((await contentOf(t, makeExcel(rows))).slice(2), [
-    `D: =B2+$A$1+B$1+LOG10(B2)&"A1"&'A1 b'!C3&T[A1]&x.A1&B:C&$A:C&2:3&A1_x&A2`,
+    `D: =B[row]+$A$1+B$1+LOG10(B[row])&"A1"&'A1 b'!C3&T[A1]&x.A1&B:C&$A:C&2:3&A1_x&A[row]`,
     "D: =?",
   ]);
+});
+
+// A price list with these rows, where the formulas are as Excel leaves them.
+function makeInvoice(products, { totalFrom = 2 } = {}) {
+  const start = `<row r="1">${number("A1", 21)}</row>`;
+  const rows = products.map((price, index) => {
+    const row = index + 2;
+    const own = [
+      number(`A${row}`, price),
+      formula(`B${row}`, `A${row}*$A$1`),
+      formula(`C${row}`, `C${row - 1}+B${row}`),
+    ];
+    return `<row r="${row}">${own.join("")}</row>`;
+  });
+  const last = products.length + 1;
+  const total = `<row r="${last + 1}">${formula(`B${last + 1}`, `SUM(B${totalFrom}:B${last})`)}</row>`;
+  return makeExcel(start + rows.join("") + total);
+}
+
+test("only shows the new row if the formulas below follow it", async (t) => {
+  const prices = [10, 20, 30, 40, 50];
+  const before = await contentOf(t, makeInvoice(prices));
+  assert.deepEqual(before.slice(3), [
+    ...prices.slice(1).map((price) => `A: ${price} | B: =A[row]*$A$1 | C: =C[row-1]+B[row]`),
+    "B: =SUM(B2:B[row-1])",
+  ]);
+  const after = await contentOf(t, makeInvoice(prices.toSpliced(3, 0, 35)));
+  assert.deepEqual(after, before.toSpliced(5, 0, "A: 35 | B: =A[row]*$A$1 | C: =C[row-1]+B[row]"));
+  // A total that leaves out a row is another one.
+  assert.equal((await contentOf(t, makeInvoice(prices, { totalFrom: 3 }))).at(-1), "B: =SUM(B3:B[row-1])");
+});
+
+test("does not say the row of a cell that does not move with the formula", async (t) => {
+  const formulaOf = async (row, text) => {
+    const lines = await contentOf(t, makeExcel(`<row r="${row}">${formula(`B${row}`, text)}</row>`));
+    return lines.at(-1);
+  };
+  // Another sheet, a text, a name, a table and whole columns.
+  const others = `Costs!A20+Costs!A20:B20+'A 20'!A20&amp;"A20"&amp;A20_x&amp;x.A20&amp;T[A20]&amp;A:A&amp;$A$20&amp;A$20`;
+  assert.equal(await formulaOf(20, others), `B: =${others.replaceAll("&amp;", "&")}`);
+  assert.equal(await formulaOf(30, "A17+A18+A42+A43"), "B: =A17+A[row-12]+A[row+12]+A43");
+  assert.equal(await formulaOf(6, "A3+A4"), "B: =A3+A[row-2]");
+});
+
+test("reads the formula that Google Sheets saves inside a text", async (t) => {
+  const text = `IFERROR(__xludf.DUMMYFUNCTION("TRANSLATE(A20, ""en"", ""A20"")"),"A20")`;
+  const lines = await contentOf(t, makeExcel(`<row r="20">${formula("B20", text)}</row>`));
+  assert.equal(lines.at(-1), `B: =IFERROR(__xludf.DUMMYFUNCTION("TRANSLATE(A[row], ""en"", ""A20"")"),"A20")`);
 });
 
 test("shows dates and times instead of their numbers", async (t) => {
