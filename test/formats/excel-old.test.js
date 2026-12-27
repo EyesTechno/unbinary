@@ -231,6 +231,35 @@ test("shows links, comments, and what is merged, hidden, frozen or protected", a
   ]);
 });
 
+test("shows the text of shapes after the comments, and not the boxes of these again", async (t) => {
+  const [COMMENT, RECTANGLE, BUTTON] = [0x19, 2, 7];
+  const box = (kind, number, text) => [
+    record(0x5d, u16(0x15, 0x12, kind, number)),
+    record(0x1b6, Buffer.alloc(10), u16(text.length, 0), u32(0)),
+    ...(text ? [record(0x3c, wide(text)), record(0x3c, u32(0))] : []),
+  ];
+  const rows = [
+    number(0, 0, 1),
+    ...box(RECTANGLE, 1, "Do not\nedit €"),
+    ...box(COMMENT, 2, "Why?"),
+    ...box(RECTANGLE, 3, ""),
+    ...box(BUTTON, 4, "Send"),
+    // A comment whose box says that it is something else, and a box without its comment.
+    ...box(RECTANGLE, 5, "Since when?"),
+    ...box(COMMENT, 6, "Lost"),
+    record(0x1c, u16(1, 1, 0, 2, 3), letters("Ann")),
+    record(0x1c, u16(2, 1, 0, 5, 3), letters("Bob")),
+  ];
+  assert.deepEqual(await contentOf(t, one(rows)), [
+    "== Sheet: Budget",
+    "A: 1",
+    "[comment B2] Ann: Why?",
+    "[comment B3] Bob: Since when?",
+    "[shape] Do not<br>edit €",
+    "[shape] Send",
+  ]);
+});
+
 test("reads files of Excel 95, which have the letters of one country", async (t) => {
   const sheet = join(
     start(0x10, 0x500),

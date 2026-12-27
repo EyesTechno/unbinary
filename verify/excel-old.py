@@ -27,18 +27,49 @@ def tidy(text):
     return text
 
 
-def sheet_list(path):
-    """All of them, because xlrd leaves out the ones of charts and macros."""
+def workbook(path):
     with olefile.OleFileIO(path) as file:
-        data = file.openstream("Workbook" if file.exists("Workbook") else "Book").read()
+        return file.openstream("Workbook" if file.exists("Workbook") else "Book").read()
+
+
+def sheet_list(data):
+    """All of them, because xlrd leaves out the ones of charts and macros."""
     at, found = 0, []
     while at + 4 <= len(data):
         kind, size = struct.unpack_from("<HH", data, at)
         if kind == 0x0A:
             return found
         if kind == 0x85:
-            found.append((data[at + 8] & 3, data[at + 9]))
+            found.append((data[at + 8] & 3, data[at + 9], struct.unpack_from("<I", data, at + 4)[0]))
         at += 4 + size
+
+
+def shape_lines(data, at):
+    """The texts over the cells that are not in a comment. xlrd does not keep them, and POI only finds some."""
+    depth, number, comments, texts = 0, None, set(), []
+    while at + 4 <= len(data):
+        kind, size = struct.unpack_from("<HH", data, at)
+        body, at = data[at + 4 : at + 4 + size], at + 4 + size
+        depth += {0x809: 1, 0x0A: -1}.get(kind, 0)
+        if depth == 0:
+            break
+        if depth > 1:
+            continue
+        if kind == 0x5D and size >= 8:
+            is_comment, number = struct.unpack_from("<HH", body, 4)
+            comments |= {number} if is_comment == 0x19 else set()
+        elif kind == 0x1C and size >= 8:
+            comments.add(struct.unpack_from("<H", body, 6)[0])
+        elif kind == 0x1B6:
+            left, text = struct.unpack_from("<H", body, 10)[0], ""
+            while left > 0 and data[at : at + 2] == b"\x3c\0":
+                size = struct.unpack_from("<H", data, at + 2)[0]
+                part = data[at + 5 : at + 4 + size].decode("utf-16-le" if data[at + 4] & 1 else "latin-1")
+                text, left, at = text + part, left - len(part), at + 4 + size
+            texts.append((number, text.strip()))
+    for number, text in texts:
+        if text and number not in comments:
+            yield "[shape] " + "<br>".join(line.strip() for line in text.split("\n"))
 
 
 def reference(path):
@@ -46,7 +77,8 @@ def reference(path):
     found = {(kind, place): tidy(text) for kind, place, text in lines}
     book = xlrd.open_workbook(path, formatting_info=True, logfile=open(os.devnull, "w"))
     sheets = {sheet.name: sheet for sheet in book.sheets()}
-    for index, (state, kind) in enumerate(sheet_list(path)):
+    data = workbook(path)
+    for index, (state, kind, start) in enumerate(sheet_list(data)):
         name = found["sheet", str(index)]
         if index:
             yield ""
@@ -54,6 +86,7 @@ def reference(path):
         yield f"== Sheet: {name}" + (f" ({', '.join(notes)})" if notes else "")
         if kind == 0:
             yield from sheet_lines(book, sheets[name], {place: text for (kind, place), text in found.items() if kind == str(index)})
+            yield from shape_lines(data, start)
     names = []
     for number, item in enumerate(book.name_obj_list):
         where = f" ({book.sheet_by_index(item.scope).name})" if item.scope >= 0 else ""
