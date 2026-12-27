@@ -59,12 +59,12 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
   ```
 
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum.
+- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some.
 
 ## What it does not show
 
 - The views that somebody saved, with their own filters and pages.
-- Widths of columns, windows that are split but not frozen, pivot tables, SmartArt, what a filter hides, and the details of data bars. You only see that a part changed, not how.
+- Widths of columns, windows that are split but not frozen, pivot tables, SmartArt, what a filter hides, and the details of data bars. You only see that something changed, not where or how.
 - The colors and the rest of the formats of charts, the shapes added to them, and the series of the newest kinds, such as waterfall charts, which only show their title. The kinds have the names of the file: columns are `bar`, and bars are `bar, horizontal`.
 - Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
 - More than 50 groups of cells with the same format: it says how many are left. A new row moves the cells of the formats below it.

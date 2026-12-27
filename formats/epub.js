@@ -1,5 +1,6 @@
 import { Unreadable } from "../src/limits.js";
-import { child, isZip, listParts, required, section, textOf } from "../src/office.js";
+import { child, isZip, required, section, textOf } from "../src/office.js";
+import { listParts } from "../src/parts.js";
 import { XHTML_ENTITIES } from "../src/xhtml-entities.js";
 import { pageLines, resolve } from "../src/xhtml.js";
 import { readXmlTree } from "../src/xml.js";

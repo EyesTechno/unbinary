@@ -1,6 +1,7 @@
-import { child, listParts, section, withLabel } from "../src/office.js";
+import { child, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readTree } from "../src/opendocument.js";
 import { OpenDocumentFormats } from "../src/opendocument-formats.js";
+import { listOfficeParts } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 
 // LibreOffice writes these again on its own, for example in all the slides after a new one.
@@ -49,7 +50,7 @@ export default {
     }
     for (const { title, lines } of formats.sections(isDrawing ? "pages" : "slides")) yield* section(title, lines);
     yield* propertyLines(zip);
-    yield* listParts(zip);
+    yield* listOfficeParts(zip);
   },
 };
 

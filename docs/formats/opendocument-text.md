@@ -36,11 +36,11 @@ For `.odt` and `.ott` files, from LibreOffice and others.
   - `"Service" to "Price"` is all the text from one paragraph to the other. In a style with 10 paragraphs or more, what most of its text has is said once.
   - One line for each kind of page that the text uses, with its size, margins, columns and borders.
 - Title, author, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. If only a style changes, `styles.xml` is what you see.
+- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only a style changed, the first one is what you see.
 
 ## What it does not show
 
-- What the styles with a name say. You only see that `styles.xml` changed, not how.
+- What the styles with a name say. You only see that something changed, not where or how.
 - In the formats, what nobody would see or LibreOffice writes on its own: the language, the marks of each time that it was edited, how the text is cut in pieces, a format that is equal to the one of the style, spaces and commas, and the entries of a table of contents.
 - The width, borders and position of tables and images, the format of lists, and the height of headers.
 - The formats of documents with more than 50 MB of text once unpacked, or with more than 200,000 lines of formats.
@@ -48,7 +48,7 @@ For `.odt` and `.ott` files, from LibreOffice and others.
 - Text inside formulas and charts, other forms, and the alternative text of images.
 - The author and date of tracked changes, and changes of format.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
-- Files with a password: only the list of parts. `.fodt` files are text already, so git compares them on its own.
+- Files with a password: only the parts. `.fodt` files are text already, so git compares them on its own.
 
 LibreOffice writes `meta.xml`, `settings.xml` and the thumbnail again on every save, so their checksums change even if you only save the file.
 

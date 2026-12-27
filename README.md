@@ -23,9 +23,8 @@ $ git diff
 +Payment is due in 14 days.
 
  == Parts
-@@ -12,7 +12,7 @@ == Parts
--word/document.xml 1760 bytes 131f2bebab5912b5
-+word/document.xml 1760 bytes 89459477ea7d0a16
+-(text and formats) 342 bytes e2298005894088a1
++(text and formats) 342 bytes 3bcef06d87f03cae
 ```
 
 No git? [Compare two files on a page](https://eyestechno.github.io/unbinary/). It reads them in your browser and does not upload them.
@@ -36,7 +35,7 @@ It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, ma
 
 Word, PowerPoint and OpenDocument text and slides also have the formats, such as a word made bold or another margin, in their own section after the text.
 
-Every file ends with its size and checksum, and Office files also list their parts. A change that the text does not show, such as a new image, is still visible there. There is never an empty diff for a file that changed.
+Every file ends with its size and checksum, and Office files also list the parts that the text does not show, such as images. A change there is still visible. There is never an empty diff for a file that changed.
 
 ## Commands
 

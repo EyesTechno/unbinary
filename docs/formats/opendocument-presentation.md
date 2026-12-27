@@ -33,16 +33,16 @@ For `.odp`, `.otp`, `.odg` and `.otg` files, from LibreOffice and others. From v
   - What most of the text has, if there are 10 paragraphs or more of its kind, is said once in `== Formats`, with the size of the slides.
 - `[slide number]`, `[date]` and `[time]` for the ones that LibreOffice fills in on its own. A text box with nothing else is left out.
 - Title, author, keywords and the rest of the properties of the document, with the ones that its author added.
-- Every part of the file with its size and checksum. If only a position changes, `content.xml` is what you see.
+- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only a position changed, the first one is what you see.
 
 ## What it does not show
 
-- Shapes without text, positions, lines, animations and transitions, and what the styles with a name and the master slides say. You only see that a part changed, not how.
+- Shapes without text, positions, lines, animations and transitions, and what the styles with a name and the master slides say. You only see that something changed, not where or how.
 - In the formats, what LibreOffice writes on its own, such as the language, and the formats of notes and comments.
 - Text of the master slides, of charts and of formulas, and the alternative text of images.
 - What happens with a click on a shape, and the date that is the same in all the slides.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
-- Files with a password: only the list of parts. `.fodp` and `.fodg` files are text already, so git compares them on its own.
+- Files with a password: only the parts. `.fodp` and `.fodg` files are text already, so git compares them on its own.
 
 The text is in the order of the file, which is from the back of the slide to the front. It can be different from the order on the screen.
 

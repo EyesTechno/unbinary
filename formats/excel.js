@@ -6,15 +6,8 @@ import { shapeLines } from "../src/excel-shapes.js";
 import { sheetLines } from "../src/excel-sheet.js";
 import { Styles } from "../src/excel-styles.js";
 import { RichText } from "../src/excel-text.js";
-import {
-  findMainPart,
-  isTrue,
-  listParts,
-  propertyLines,
-  readOfficeXml,
-  relationships,
-  section,
-} from "../src/office.js";
+import { findMainPart, isTrue, propertyLines, readOfficeXml, relationships, section } from "../src/office.js";
+import { listOfficeParts } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 
 const KINDS = {
@@ -70,7 +63,7 @@ export default {
     yield* section("Protection", locks);
     yield* section("Normal format", book.styles.normal ? [book.styles.normal] : []);
     yield* propertyLines(zip);
-    yield* listParts(zip);
+    yield* listOfficeParts(zip);
   },
 };
 
