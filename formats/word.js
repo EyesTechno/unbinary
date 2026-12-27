@@ -1,6 +1,7 @@
 import { equation, isEquation } from "../src/equations.js";
 import { LARGEST_WITH_FORMATS, TOO_LARGE } from "../src/formatting.js";
 import { graphicLines } from "../src/graphics.js";
+import { withPlace } from "../src/links.js";
 import { withMerged } from "../src/merged-cells.js";
 import {
   checkBox,
@@ -14,9 +15,9 @@ import {
   section,
   withLabel,
 } from "../src/office.js";
-import { pageNumbersOf } from "../src/page-numbers.js";
 import { listOfficeParts } from "../src/parts.js";
 import { say } from "../src/phrase.js";
+import { shownFields } from "../src/word-fields.js";
 import { WordFormats } from "../src/word-formats.js";
 import { styleLines, stylesIn } from "../src/word-styles.js";
 import { readTable } from "../src/word-tables.js";
@@ -114,7 +115,7 @@ function* blocks(element, context) {
 function* paragraph(element, context) {
   // Text boxes hold their own paragraphs, which go after this one. So does the text of charts.
   const boxes = [];
-  let text = inline(element, { ...context, numbers: pageNumbersOf(element) }, boxes);
+  let text = inline(element, { ...context, fields: shownFields(element) }, boxes);
   const signs = signsOfMark(element);
   // A whole row that is new or deleted says it once.
   if (signs && signs !== context.signsOfRow) text = withMark(text, signs);
@@ -156,8 +157,9 @@ function inline(element, context, boxes) {
   let text = "";
   for (const item of contents(element, SKIP)) {
     const { name, attributes } = item;
+    text += context.fields?.before.get(item) ?? "";
     if (TEXT.has(name))
-      text += context.numbers?.get(item) ?? item.children.filter((part) => typeof part === "string").join("");
+      text += context.fields?.instead.get(item) ?? item.children.filter((part) => typeof part === "string").join("");
     else if (name === "w:tab" || name === "w:ptab") text += "\t";
     else if (BREAKS.has(name)) text += "\n";
     else if (name === "w:noBreakHyphen") text += "\u2011";
@@ -179,6 +181,7 @@ function inline(element, context, boxes) {
       }
       text += inline(item, context, boxes);
     }
+    text += context.fields?.after.get(item) ?? "";
   }
   return text;
 }
@@ -200,7 +203,7 @@ const marked = (text, [start, end]) => (text ? start + text + end : "");
 
 function hyperlink({ attributes }, text, { links }) {
   const url = links.find(({ id }) => id === attributes["r:id"])?.url;
-  return url === undefined ? text : `[${text}](${url})`;
+  return url === undefined ? text : `[${text}](${withPlace(url, attributes["w:anchor"])})`;
 }
 
 function paragraphPrefix(element, styles) {

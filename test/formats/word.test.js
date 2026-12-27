@@ -291,6 +291,38 @@ test("shows links, notes, comments, headers and images", async (t) => {
   ]);
 });
 
+test("shows where a link goes, also if it is a field", async (t) => {
+  const sign = (type) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const field = (code, result, tag = "instrText") =>
+    `<w:p>${sign("begin")}<w:r><w:${tag}> ${code} </w:${tag}></w:r>${sign("separate")}${result}${sign("end")}</w:p>`;
+  const words = (text) => `<w:r><w:t>${text}</w:t></w:r>`;
+  const picture = `<w:r><mc:AlternateContent><mc:Choice><w:drawing/></mc:Choice><mc:Fallback><w:pict/></mc:Fallback>
+    </mc:AlternateContent></w:r>`;
+  const body = [
+    `<w:p><w:hyperlink r:id="rId1" w:anchor="end">${words("whole")}</w:hyperlink></w:p>`,
+    field('HYPERLINK "https://example.com/a" \\l "top" \\t "_blank"', words("in ") + words("pieces")),
+    `<w:p><w:fldSimple w:instr=' HYPERLINK "https://example.com/b" '>${words("simple")}</w:fldSimple></w:p>`,
+    field('HYPERLINK \\l "_Toc1"', words("inside the document")),
+    field('HYPERLINK "https://example.com/c"', picture),
+    field('HYPERLINK "https://example.com/d"', ""),
+    field(
+      'HYPERLINK "https://example.com/e"',
+      '<w:del w:id="1"><w:r><w:delText>old</w:delText></w:r></w:del>',
+      "delInstrText",
+    ),
+  ];
+  const links = { rId1: ["hyperlink", "https://example.com/"] };
+  assert.deepEqual(await contentOf(t, makeWord(body.join(""), links)), [
+    "[whole](https://example.com/#end)",
+    "[in pieces](https://example.com/a#top)",
+    "[simple](https://example.com/b)",
+    "inside the document",
+    "[](https://example.com/c)",
+    "",
+    "[-[old](https://example.com/e)-]",
+  ]);
+});
+
 test("shows a text box once, after its paragraph", async (t) => {
   const box = `<w:drawing><w:txbxContent>${p("Box")}</w:txbxContent></w:drawing>`;
   const body = `<w:p><w:r><w:t>Before</w:t></w:r><w:r><mc:AlternateContent>

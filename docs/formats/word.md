@@ -26,7 +26,8 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - Tracked changes: `{+inserted+}` and `[-deleted-]`, like `git diff --word-diff`. A deleted paragraph mark, which joins a paragraph with the next one, is `[-¶-]`, and a new one, which cuts a paragraph in two, is `{+¶+}`.
 - What somebody chose in the check boxes and lists of forms: `☒`, `☐` or the text of the list.
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
-- Links, and the names of images, charts, SmartArt and embedded files. They go without their number, which changes when there is a new one before, and with the start of their checksum, as in `[image.png 5f8a2c31]`. If a picture changes, this is what you see.
+- Links, with the place of the page where they go, also the ones that are a field.
+- The names of images, charts, SmartArt and embedded files. They go without their number, which changes when there is a new one before, and with the start of their checksum, as in `[image.png 5f8a2c31]`. If a picture changes, this is what you see.
 - The titles, labels, values, kinds and axes of charts, and the text of SmartArt as a list, under their name:
 
   ```diff

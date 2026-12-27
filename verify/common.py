@@ -91,6 +91,15 @@ def page_number(code, text):
     return bool(is_page and re.fullmatch(r"\s*(\d+|[ivxlcdm]+)\s*", text, re.I))
 
 
+def link(code):
+    """Where the link of a field goes, or None if it is a place in the same document."""
+    found = re.match(r'\s*HYPERLINK\s+(?:\\[hn]\s+)*"([^"]+)"', code, re.I)
+    if not found:
+        return None
+    place = re.search(r'\\l\s+"([^"]+)"', code[found.end() :], re.I)
+    return found[1].replace("\\\\", "\\") + (f"#{place[1]}" if place else "")
+
+
 # The parts whose checksum is in the text of the file that is being read.
 NAMED = set()
 
