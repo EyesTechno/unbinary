@@ -9,6 +9,8 @@ import { columnName, columnNumber, emptyRows, quoteText, Ranges, showNumber, sor
 import { readElement } from "./xml.js";
 
 const WHOLE = new Set([...RULES, ...SETTINGS]);
+// How some person looked at the sheet, with filters and pages that are not the ones of the sheet.
+const VIEWS = "s:customSheetViews";
 
 // `book` has what the sheets share: { zip, date1904, strings, styles }.
 export const sheetLines = (book, part) => new Sheet(book, part).lines();
@@ -41,7 +43,8 @@ class Sheet {
     const { zip, styles } = this.#book;
     const events = readOfficeXml(zip, this.#part);
     for (const event of events) {
-      if (WHOLE.has(event.open)) this.#others.push(readElement(event, events));
+      if (event.open === VIEWS) readElement(event, events);
+      else if (WHOLE.has(event.open)) this.#others.push(readElement(event, events));
       else if (this.#cell) this.#readCell(event);
       else if (event.open) this.#open(event.open, event.attributes);
       else if (event.close === "s:row" && this.#cells.length > 0) yield* this.#rowLines();
