@@ -194,9 +194,11 @@ test("compares and shows a document in Spanish, and leaves its text as it is", a
       "styles",
       `<w:style w:type="paragraph" w:styleId="A"><w:name w:val="bold"/><w:rPr><w:b/><w:color w:val="${color}"/></w:rPr></w:style>`,
     );
+  // The mark of the paragraph has the style, so no text is bold because of it.
+  const mark = '<w:pPr><w:rPr><w:rStyle w:val="A"/></w:rPr></w:pPr>';
   const read = (color, ...runs) => {
     const file = makeWord(
-      `<w:p>${runs.join("")}</w:p><w:p>${run("[hidden] not bold")}</w:p><w:p>${run("[picture]")}</w:p>`,
+      `<w:p>${runs.join("")}</w:p><w:p>${run("[hidden] not bold")}</w:p><w:p>${mark}${run("[picture]")}</w:p>`,
       { rId1: ["styles", "styles.xml"] },
       { "word/styles.xml": styles(color) },
     );
