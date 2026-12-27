@@ -136,10 +136,9 @@ test("keeps the name of a picture when another one takes its number", async (t) 
   const before = await linesFor(["map", "team"]);
   const after = await linesFor(["cover", "map", "team"]);
   const added = after.filter((line) => !before.includes(line));
-  assert.equal(before.length, 4);
-  assert.equal(added.length, 2);
+  assert.equal(before.length, 2);
+  assert.equal(added.length, 1);
   assert.match(added[0], /^\[image\.png [\da-f]{8}\]$/);
-  assert.match(added[1], /^ppt\/media\/image\.png 5 bytes [\da-f]{16}$/);
 });
 
 test("says when a slide is missing", async (t) => {

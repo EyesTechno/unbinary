@@ -32,7 +32,8 @@ export function* listOfficeParts(zip) {
   const isSaved = (name) => isOneOf(SAVED, name);
   yield "";
   yield "== Parts";
-  const others = names.filter((name) => !isShown(name) && !isSaved(name));
+  const inText = named.get(zip) ?? new Set();
+  const others = names.filter((name) => !isShown(name) && !isSaved(name) && !inText.has(name));
   yield* others.map((name) => lineOf(zip, name, withoutNumber(name))).sort(compareTexts);
   yield* groupLine("text and formats", zip, names.filter(isShown));
   yield* groupLine("settings and properties", zip, names.filter(isSaved));
@@ -63,13 +64,19 @@ function hashOf(bytes) {
 // removed. So the name goes without it, and what tells apart two pictures is what they have inside.
 const withoutNumber = (name) => name.replace(/^((?:word|ppt|xl)\/.*[a-z_])\d+(\.\w+)$/i, "$1$2");
 
-// What the text shows in the place of a part with a number, such as "image.png 5f8a2c31". The checksum of a chart or a SmartArt would
-// only say that something changed, and their text is shown too.
+// The parts of each file whose checksum is in the text.
+const named = new WeakMap();
+
+// What the text shows in the place of a part with a number, such as "image.png 5f8a2c31". The checksum of a chart or a
+// SmartArt would only say that something changed, and their text is shown too.
 export function shortName(zip, part) {
   const name = withoutNumber(part);
   if (name === part || !zip.has(part)) return part;
   const short = posix.basename(name);
-  return short.endsWith(".xml") ? short : `${short} ${hashOf(zip.read(part)).slice(0, 8)}`;
+  if (short.endsWith(".xml")) return short;
+  if (!named.has(zip)) named.set(zip, new Set());
+  named.get(zip).add(part);
+  return `${short} ${hashOf(zip.read(part)).slice(0, 8)}`;
 }
 
 function* groupLine(title, zip, names) {

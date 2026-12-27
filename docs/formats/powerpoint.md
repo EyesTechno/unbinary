@@ -17,7 +17,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
 - One line for each paragraph, with two spaces for each level, and one for each table row.
 - Merged cells: `[2 columns]` before the text of a cell that takes the place of two, and `[merged above]` in the ones that are part of the cell above, as in [Word](word.md).
 - Equations in one line, such as `(a+b)/2`, `x^2`, `√(x)` and `x̂`.
-- Links, and the names of images, charts, SmartArt, videos and embedded files. They go without their number, which changes when there is a new one before, and with the start of their checksum, as in `[image.png 5f8a2c31]`. The list of parts has the same name and checksum.
+- Links, and the names of images, charts, SmartArt, videos and embedded files. They go without their number, which changes when there is a new one before, and with the start of their checksum, as in `[image.png 5f8a2c31]`. If a picture changes, this is what you see.
 - The titles, labels, values, kinds and axes of charts, and the text of SmartArt as a list, under their name:
 
   ```diff
@@ -43,7 +43,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
   - What most of the text has, in presentations with 10 paragraphs or more of its kind, is said once in `== Formats`, with the size of the slides.
 - `[slide number]` and `[date]` for the ones that PowerPoint fills in on its own. A text box with nothing else is left out.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only the position of a shape changes, the first one is what you see.
+- The parts of the file that the lines do not show, such as macros and the pictures of the layouts, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only the position of a shape changes, the first one is what you see.
 
 ## What it does not show
 
