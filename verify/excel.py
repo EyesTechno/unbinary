@@ -72,6 +72,8 @@ def name_lines(path):
     space = root.tag.split("}")[0] + "}"
     titles = [sheet.get("name") for sheet in root.iter(f"{space}sheet")]
     for name in root.iter(f"{space}definedName"):
+        if name.get("name") == "_xlnm._FilterDatabase" or ".wvu." in name.get("name"):
+            continue
         sheet = name.get("localSheetId")
         yield f"{name.get('name')}{f' ({titles[int(sheet)]})' if sheet else ''}: {name.text or ''}"
 

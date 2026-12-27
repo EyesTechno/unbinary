@@ -17,6 +17,10 @@ const KINDS = {
   xlIntlMacrosheet: "macros",
 };
 
+// The names that Excel gives to the cells of filters, such as "_xlnm._FilterDatabase" and "Z_56D3709D_.wvu.FilterData".
+// The filters of the sheets are shown on their own.
+const OWN_NAMES = /^_xlnm\._FilterDatabase$|\.wvu\.\w+$/;
+
 export default {
   id: "excel",
   title: "Excel",
@@ -78,7 +82,7 @@ function readWorkbook(zip, part) {
       name = { label: attributes.name, sheet: attributes.localSheetId, formula: "" };
     } else if (close === "s:definedName") {
       const sheet = name.sheet === undefined ? "" : ` (${sheets[name.sheet]?.name ?? name.sheet})`;
-      names.push(`${name.label}${sheet}: ${name.formula}`);
+      if (!OWN_NAMES.test(name.label)) names.push(`${name.label}${sheet}: ${name.formula}`);
       name = undefined;
     } else if (text && name) name.formula += text;
   }

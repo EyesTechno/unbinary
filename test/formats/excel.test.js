@@ -235,6 +235,16 @@ test("does not list all the ranges of a format when they are too many", async (t
   assert.match(formats, /^\[format A1 A3 .* A99 and 10 more\] bold$/);
 });
 
+test("does not take the filters and pages of the views that somebody saved for the ones of the sheet", async (t) => {
+  const view = `<customSheetViews><customSheetView guid="{1}" filter="1"><pane ySplit="1" state="frozen"/><printOptions gridLines="1"/>
+    <headerFooter><oddHeader>Ann</oddHeader></headerFooter><autoFilter ref="B1:B9"/></customSheetView></customSheetViews>`;
+  const own = '<definedName name="Z_1A2B_.wvu.FilterData" localSheetId="0" hidden="1">Budget!$B$1:$B$9</definedName>';
+  const filter = '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Budget!$A$1:$A$9</definedName>';
+  const workbook = `<sheets><sheet name="Budget" r:id="rId1"/></sheets><definedNames>${own}${filter}</definedNames>`;
+  const after = `<autoFilter ref="A1:A9"/>${view}`;
+  assert.deepEqual(await contentOf(t, makeExcel("", { after, workbook })), ["== Sheet: Budget", "[filter A1:A9]"]);
+});
+
 test("shows filters, conditional formats, validation rules and tables", async (t) => {
   const styles = `<dxfs><dxf><font><b/></font><fill><patternFill><bgColor rgb="FFFF0000"/></patternFill></fill></dxf></dxfs>`;
   const rule = (attributes, content = "") => `<cfRule ${attributes}>${content}</cfRule>`;

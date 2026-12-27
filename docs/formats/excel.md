@@ -63,6 +63,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 
 ## What it does not show
 
+- The views that somebody saved, with their own filters and pages.
 - Widths of columns, windows that are split but not frozen, pivot tables, SmartArt, what a filter hides, and the details of data bars. You only see that something changed, not where or how.
 - The colors and the rest of the formats of charts, the shapes added to them, and the series of the newest kinds, such as waterfall charts, which only show their title. The kinds have the names of the file: columns are `bar`, and bars are `bar, horizontal`.
 - Formats of a part of the text of a cell, and the names of styles. The colors of the theme have a number, such as `theme 4`.
