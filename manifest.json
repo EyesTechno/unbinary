@@ -3,7 +3,7 @@
   "manifest_version": "0.3",
   "name": "unbinary",
   "display_name": "unbinary",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Reads Office files, PDFs, databases and other binary files as text, and compares their versions",
   "long_description": "It reads Word, Excel, PowerPoint, OpenDocument, PDF, SQLite and other files as text, and shows what changed between two files or between two git commits. It only reads, only inside the folders that you choose, and never uses the network. To compare, it needs git on the computer.",
   "author": {

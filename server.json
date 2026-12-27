@@ -3,7 +3,7 @@
   "name": "io.github.EyesTechno/unbinary",
   "title": "unbinary",
   "description": "Reads Office files, PDFs, databases and other binary files as text, and compares their versions",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "websiteUrl": "https://eyestechno.github.io/unbinary/",
   "repository": {
     "url": "https://github.com/EyesTechno/unbinary",
@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/EyesTechno/unbinary/releases/download/v0.5.0/unbinary.mcpb",
-      "version": "0.5.0",
+      "identifier": "https://github.com/EyesTechno/unbinary/releases/download/v0.6.0/unbinary.mcpb",
+      "version": "0.6.0",
       "transport": {
         "type": "stdio"
       }
