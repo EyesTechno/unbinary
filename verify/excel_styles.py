@@ -97,6 +97,20 @@ def name(run, rows):
     return first if first == last else f"{first}:{last}"
 
 
+def code(text):
+    """With \\- and not "-", which is the same."""
+    shown, at = "", 0
+    while at < len(text):
+        end = text.find('"', at + 1)
+        if text[at] in "\\_*":
+            piece = text[at : at + 2]
+        else:
+            piece = text[at : end + 1] if text[at] == '"' and end > 0 else text[at]
+        at += len(piece)
+        shown += "\\" + piece[1] if len(piece) == 3 and piece[0] == '"' else piece
+    return shown
+
+
 def color(value):
     if value is None:
         return "auto"
@@ -112,7 +126,7 @@ def text(item, normal):
     font, fill, border, align = item.font, item.fill, item.border, item.alignment
     found = []
     if item.number_format.lower() != "general":
-        found.append(f"number format {item.number_format}")
+        found.append(f"number format {code(item.number_format)}")
     if font.name is not None and font.name != normal.name:
         found.append(f"font {font.name}")
     if font.sz is not None and font.sz != normal.sz:

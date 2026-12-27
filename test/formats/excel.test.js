@@ -283,6 +283,21 @@ test("shows the formats of cells, rows and columns, and which are merged or hidd
   ]);
 });
 
+test("shows a letter inside a number format as LibreOffice does, whoever saved it", async (t) => {
+  const formatOf = async (code, id = 164) => {
+    const styles = `<numFmts><numFmt numFmtId="164" formatCode='${code}'/></numFmts>
+      <cellXfs><xf/><xf numFmtId="${id}"/></cellXfs>`;
+    const [, , line] = await contentOf(t, makeExcel(`<row>${number("A1", 1, 1)}</row>`, { styles }));
+    return line.replace("[format A1] number format ", "");
+  };
+  assert.equal(await formatOf('0_-"-"??" kg";"x"'), String.raw`0_-\-??" kg";\x`);
+  assert.equal(await formatOf(String.raw`0_-\-??" kg";\x`), String.raw`0_-\-??" kg";\x`);
+  // A quote after one of these signs is only a quote.
+  assert.equal(await formatOf(String.raw`0\"a"b"`), String.raw`0\"a\b`);
+  // A format that the file does not explain only has its number.
+  assert.equal(await formatOf("0", 170), "number 170");
+});
+
 test("shows the color of a number, so it is the same if another program saves the color", async (t) => {
   const formatsOf = async (first, second, more = "") => {
     const fill = (color) => `<fill><patternFill patternType="solid"><fgColor ${color}/></patternFill></fill>`;

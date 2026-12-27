@@ -4,7 +4,7 @@ import posixpath
 import zipfile
 from xml.etree import ElementTree
 
-from excel_styles import color, text
+from excel_styles import code, color, text
 from openpyxl.cell import Cell
 from openpyxl.styles import Font
 from openpyxl.styles.differential import DifferentialStyle
@@ -95,7 +95,7 @@ def change_text(sheet, change):
         return ""
     plain = Font()
     plain.name = plain.sz = plain.color = None
-    found = [f"number format {change.numFmt.formatCode}"] if change.numFmt else []
+    found = [f"number format {code(change.numFmt.formatCode)}"] if change.numFmt else []
     for key in ("font", "fill", "border"):
         value = getattr(change, key)
         cell = Cell(sheet, 1, 1)

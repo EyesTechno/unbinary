@@ -84,7 +84,7 @@ export class Styles {
     const [font, fill, border, number] = ["font", "fill", "border", "numFmt"].map((name) =>
       format.children.find((item) => item.name === `s:${name}` || item.name === `x14:${name}`),
     );
-    const code = number ? say`number format ${number.attributes.formatCode}` : "";
+    const code = number ? say`number format ${showCode(number.attributes.formatCode)}` : "";
     return joined([code, describeFont(font), describeChangedFill(fill), describeBorder(border)]);
   }
 
@@ -99,7 +99,8 @@ export class Styles {
 
   #describe(format, normalFont) {
     const { numFmtId = "0", fillId = 0, borderId = 0 } = format.attributes;
-    const code = this.#numberFormats.get(numFmtId) ?? (numFmtId === "0" ? "General" : say`number ${numFmtId}`);
+    const known = this.#numberFormats.get(numFmtId) ?? (numFmtId === "0" ? "General" : undefined);
+    const code = known === undefined ? say`number ${numFmtId}` : showCode(known);
     return joined([
       /^general$/i.test(code) ? "" : say`number format ${code}`,
       describeFont(this.#fontOf(format), normalFont),
@@ -111,6 +112,11 @@ export class Styles {
     ]);
   }
 }
+
+// A letter that is there as it is can be "-" or \-, and LibreOffice changes the first one for the second. What goes after
+// a \, a _ or a * is not the start of a text.
+const showCode = (code = "") =>
+  code.replace(/[\\_*].|"([^"]*)"/gsu, (all, text) => (text && [...text].length === 1 ? `\\${text}` : all));
 
 const joined = (texts) => list(texts.filter(Boolean));
 const isOn = (value) => value !== "0" && value !== "false";
