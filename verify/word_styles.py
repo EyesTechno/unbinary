@@ -37,10 +37,31 @@ def decimal(value):
     return f"{value:.3f}".rstrip("0").rstrip(".") if value else "0"
 
 
-def style_lines(styles):
+def used_styles(root, parts):
+    """The styles of these parts, the ones that they are based on, and the ones of what has no style of its own."""
+    tags = [qn(tag) for tag in ("w:pStyle", "w:rStyle", "w:tblStyle")]
+    used = {item.get(qn("w:val")) for part in parts for item in part.iter(*tags)}
+    styles = {style.get(qn("w:styleId")): style for style in root.style_lst}
+    for name, style in styles.items():
+        if style.get(qn("w:type")) == "numbering" or style.get(qn("w:default")) in ("1", "true"):
+            used.add(name)
+    waiting = list(used)
+    while waiting:
+        style = styles.get(waiting.pop())
+        base = style.basedOn_val if style is not None else None
+        if base and base not in used:
+            used.add(base)
+            waiting.append(base)
+    return used
+
+
+def style_lines(styles, parts):
     root = styles.element
+    used = used_styles(root, parts)
     lines = []
     for element in root.style_lst:
+        if element.get(qn("w:styleId")) not in used:
+            continue
         base = element.basedOn_val
         parent = next((item for item in root.style_lst if item.get(qn("w:styleId")) == base), None)
         based = f", based on {base if parent is None else parent.name_val or base}" if base else ""

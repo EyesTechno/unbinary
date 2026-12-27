@@ -24,7 +24,7 @@ const DOCUMENT = {
 test("lists the parts that the text does not show, and the others in two lines", async (t) => {
   assert.deepEqual(without(await partsOf(t, "Hi", DOCUMENT)), [
     "customXml/item1.xml",
-    "word/media/image1.png",
+    "word/media/image.png",
     "word/vbaProject.bin",
     "(text and formats)",
     "(settings and properties)",
@@ -43,7 +43,7 @@ test("says once that the text changed, and once that somebody saved the file", a
 test("says which picture changed", async (t) => {
   const before = await partsOf(t, "Hi", DOCUMENT);
   const after = await partsOf(t, "Hi", { ...DOCUMENT, "word/media/image1.png": "another picture" });
-  assert.deepEqual(without(changed(before, after)), ["word/media/image1.png"]);
+  assert.deepEqual(without(changed(before, after)), ["word/media/image.png"]);
 });
 
 test("notices a name that moved from one part to another", async (t) => {

@@ -364,7 +364,7 @@ test("tells apart identical files and files where only a part is different", asy
   await expect(status(page)).toHaveText("The text is the same, but the files are not.");
   await expect(page.getByText("Also different: 1 picture. The page does not show what changed there.")).toBeVisible();
   await page.getByText("Technical details").click();
-  await expect(page.getByText("word/media/image1.png: picture")).toBeVisible();
+  await expect(page.getByText("word/media/image.png: picture")).toBeVisible();
   // Saving a file again changes its dates.
   const saved = (date) => makeWord(paragraph("a"), {}, { "docProps/core.xml": `<a>${date}</a>` });
   await choose(page, saved(1), saved(2));

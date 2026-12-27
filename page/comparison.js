@@ -67,16 +67,16 @@ function split(text, id) {
   const lines = text.split("\n");
   if (lines.at(-1) === "") lines.pop();
   // Files that already are text do not have a checksum.
-  if (lines.at(-2) !== "== File") return { id, lines, parts: new Map() };
+  if (lines.at(-2) !== "== File") return { id, lines, parts: [] };
   lines.splice(-3);
   const title = id in CHECKSUMS ? CHECKSUMS[id] : CHECKSUMS.default;
   const at = title === undefined ? -1 : lines.lastIndexOf(title);
-  if (at === -1) return { id, lines, parts: new Map() };
+  if (at === -1) return { id, lines, parts: [] };
   const parts = lines.splice(at).slice(1);
   if (lines.at(-1) === "") lines.pop();
   // The pages of a PDF have a number, and the parts of the others a name.
   const named = parts.map((line, index) => (id === "pdf" ? [index + 1, line] : cutName(line)));
-  return { id, lines, parts: new Map(named) };
+  return { id, lines, parts: named };
 }
 
 function cutName(line) {
@@ -571,14 +571,30 @@ function titlesOf(lines, titles) {
   };
 }
 
+// Several pictures can have the same name, and the ones that are equal in both files did not change.
 function compareParts(before, after) {
+  const old = new Map();
+  for (const [name] of notIn(after, before)) old.set(name, (old.get(name) ?? 0) + 1);
   const parts = [];
-  for (const [name, content] of after) {
-    if (!before.has(name)) parts.push({ name, kind: "added" });
-    else if (before.get(name) !== content) parts.push({ name, kind: "changed" });
+  for (const [name] of notIn(before, after)) {
+    const left = old.get(name) ?? 0;
+    old.set(name, left - 1);
+    parts.push({ name, kind: left > 0 ? "changed" : "added" });
   }
-  for (const name of before.keys()) {
-    if (!after.has(name)) parts.push({ name, kind: "removed" });
+  for (const [name, left] of old) {
+    for (let count = left; count > 0; count--) parts.push({ name, kind: "removed" });
   }
   return parts;
+}
+
+// The parts of the second list that are not in the first one.
+function notIn(others, parts) {
+  const keyOf = ([name, content]) => `${name} ${content}`;
+  const counts = new Map();
+  for (const part of others) counts.set(keyOf(part), (counts.get(keyOf(part)) ?? 0) + 1);
+  return parts.filter((part) => {
+    const left = counts.get(keyOf(part)) ?? 0;
+    counts.set(keyOf(part), left - 1);
+    return left <= 0;
+  });
 }

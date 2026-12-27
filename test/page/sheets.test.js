@@ -5,7 +5,7 @@ import { Moves, readSheets } from "../../page/sheets.js";
 import { makeRandom } from "../helpers.js";
 
 const compare = (before, after, id = "excel") =>
-  new Comparison(...[before, after].map((lines) => ({ id, lines, parts: new Map() })));
+  new Comparison(...[before, after].map((lines) => ({ id, lines, parts: [] })));
 const count = ({ changed, added, removed }) => ({ changed, added, removed });
 const show = (comparison) =>
   comparison
@@ -139,7 +139,7 @@ test("a format did not change if it only lost the cells of a row that is gone", 
   const sheet = (names, ...formats) => ({
     id: "excel",
     lines: ["== Sheet: A", ...names, ...formats],
-    parts: new Map(),
+    parts: [],
   });
   const before = sheet(
     rows,
