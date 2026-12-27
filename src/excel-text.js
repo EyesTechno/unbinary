@@ -5,10 +5,10 @@ export class RichText {
   #inPhonetic = false;
 
   add({ open, close, text }) {
-    if (open === "s:rPh") this.#inPhonetic = true;
-    else if (close === "s:rPh") this.#inPhonetic = false;
-    else if (open === "s:t") this.#inText = true;
-    else if (close === "s:t") this.#inText = false;
+    const name = open ?? close;
+    const isOpen = open !== undefined;
+    if (name === "s:rPh") this.#inPhonetic = isOpen;
+    else if (name === "s:t") this.#inText = isOpen;
     else if (text && this.#inText && !this.#inPhonetic) this.text += text;
   }
 }

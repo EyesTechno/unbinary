@@ -456,8 +456,8 @@ export class Comparison {
   }
 }
 
-// The lines of one side, with map(line, index) for the ones that changed. In a large file that is much less work than all
-// of them.
+// The lines of one side, with map(line, index) for the ones that changed. In a large file that is much less work than
+// all of them.
 function mapChanged(lines, changes, side, map) {
   const mapped = [...lines];
   const [start, end] = side === 0 ? ["from", "to"] : ["newFrom", "newTo"];

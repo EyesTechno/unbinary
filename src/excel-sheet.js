@@ -9,6 +9,8 @@ import { columnName, columnNumber, emptyRows, quoteText, Ranges, showNumber, sor
 import { readElement } from "./xml.js";
 
 const WHOLE = new Set([...RULES, ...SETTINGS]);
+// The texts that a cell can have, and what each one is.
+const TEXTS = { "s:v": "value", "s:f": "formula" };
 // How some person looked at the sheet, with filters and pages that are not the ones of the sheet.
 const VIEWS = "s:customSheetViews";
 
@@ -90,14 +92,10 @@ class Sheet {
   #readCell(event) {
     const { open, close, attributes, text } = event;
     const cell = this.#cell;
-    if (open === "s:v") this.#target = "value";
-    else if (open === "s:f") {
-      this.#target = "formula";
-      cell.formula = "";
-      cell.formulaAttributes = attributes;
-    } else if (close === "s:v" || close === "s:f") this.#target = undefined;
-    else if (open === "s:is") cell.inline = new RichText();
-    else if (close === "s:c") this.#closeCell();
+    if (open === "s:is") cell.inline = new RichText();
+    if (open === "s:f") Object.assign(cell, { formula: "", formulaAttributes: attributes });
+    if (close === "s:c") this.#closeCell();
+    else if (Object.hasOwn(TEXTS, open ?? close)) this.#target = TEXTS[open];
     else if (text && this.#target) cell[this.#target] = (cell[this.#target] ?? "") + text;
     else cell.inline?.add(event);
   }

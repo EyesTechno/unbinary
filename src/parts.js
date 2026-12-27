@@ -3,8 +3,8 @@ import { posix } from "node:path";
 import { shorten, sha256 } from "./checksum.js";
 import { compareTexts } from "./order.js";
 
-// The parts of Office files whose text and formats are in the lines, such as "word/document.xml", "xl/tables/table1.xml",
-// "ppt/slides/slide2.xml" and "content.xml".
+// The parts of Office files whose text and formats are in the lines, such as "word/document.xml",
+// "xl/tables/table1.xml", "ppt/slides/slide2.xml" and "content.xml".
 const SHOWN = [
   /^word\/(document|header|footer|footnotes|endnotes|numbering|styles|people|comments\w*?)\d*\.xml$/,
   /^xl\/(workbook|sharedStrings|styles|comments\d*)\.xml$/,
@@ -93,8 +93,8 @@ function hashOf(bytes) {
 }
 
 // Office gives a number to each picture, such as "ppt/media/image12.png", and changes it when others are added or
-// removed. LibreOffice gives them a long one, such as "Pictures/10000201000002930000010C41725253.png", and another when a
-// different version saves the file. So the name goes without it, and what tells apart two pictures is what they have
+// removed. LibreOffice gives them a long one, such as "Pictures/10000201000002930000010C41725253.png", and another when
+// a different version saves the file. So the name goes without it, and what tells apart two pictures is what they have
 // inside. The data in "customXml/item1.xml" can also have another number each time that Office saves the file.
 const withoutNumber = (name) =>
   name

@@ -169,6 +169,14 @@ const COMPLEX = { ascii: "csFont", size: "csSize", bold: "csBold", italic: "csIt
 // What is in the text without being letters.
 const SIGNS = { "w:tab": " ", "w:br": " ", "w:cr": " ", "w:noBreakHyphen": "\u2011" };
 
+// The number of a page changes on its own, so only that there is one goes in.
+function addRun(runs, text, properties, fields) {
+  const filled = fields.open.find((field) => isPageField(field.code));
+  if (!filled) runs.push({ text, properties });
+  else if (!filled.isShown) runs.push({ text: PAGE_NUMBER, properties });
+  if (filled) filled.isShown = true;
+}
+
 const valuesOf = (run, name) =>
   run.children
     .filter((item) => item.name === name)
@@ -274,21 +282,18 @@ export class WordFormats {
   #runs(element, runs, boxes, fields, properties) {
     for (const item of contents(element, SKIP)) {
       const { name, attributes } = item;
+      if (DELETED.has(name) || name.startsWith("m:")) continue;
       const text = name === "w:t" ? item.children.join("") : SIGNS[name];
       if (name === "w:p" || name === "w:tbl") boxes.push(item);
-      else if (text !== undefined) {
-        const filled = fields.open.find((field) => isPageField(field.code));
-        if (!filled) runs.push({ text, properties });
-        else if (!filled.isShown) runs.push({ text: PAGE_NUMBER, properties });
-        if (filled) filled.isShown = true;
-      } else if (name === "w:fldChar") {
+      else if (text !== undefined) addRun(runs, text, properties, fields);
+      else if (name === "w:fldChar") {
         if (attributes["w:fldCharType"] === "begin") fields.open.push({ code: "" });
         else if (attributes["w:fldCharType"] === "end") fields.open.pop();
       } else if (name === "w:fldSimple") {
         fields.open.push({ code: attributes["w:instr"] ?? "" });
         this.#runs(item, runs, boxes, fields, properties);
         fields.open.pop();
-      } else if (!DELETED.has(name) && !name.startsWith("m:")) {
+      } else {
         if (name === "w:r" && fields.open.length > 0) fields.open.at(-1).code += valuesOf(item, "w:instrText");
         this.#runs(item, runs, boxes, fields, name === "w:r" ? child(item, "w:rPr") : properties);
       }

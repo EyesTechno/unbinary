@@ -72,26 +72,33 @@ function* bookLines(file, showRows) {
   yield* listOfficeParts(zip);
 }
 
+// What each element says about the whole workbook.
+const SETTINGS = {
+  "s:workbookPr": (book, { date1904 }) => {
+    book.date1904 = isTrue(date1904);
+  },
+  "s:workbookProtection": (book, attributes) => {
+    book.locks = workbookLocks(attributes);
+  },
+  "s:sheet": (book, { name, state = "visible", "r:id": id }) => {
+    book.sheets.push({ name, state, id });
+  },
+};
+
 function readWorkbook(zip, part) {
-  const sheets = [];
-  const names = [];
-  let locks = [];
-  let date1904 = false;
+  const book = { sheets: [], names: [], locks: [], date1904: false };
   let name;
   for (const { open, close, attributes, text } of readOfficeXml(zip, part)) {
-    if (open === "s:workbookPr") date1904 = isTrue(attributes.date1904);
-    else if (open === "s:workbookProtection") locks = workbookLocks(attributes);
-    else if (open === "s:sheet") {
-      sheets.push({ name: attributes.name, state: attributes.state ?? "visible", id: attributes["r:id"] });
-    } else if (open === "s:definedName") {
+    if (Object.hasOwn(SETTINGS, open)) SETTINGS[open](book, attributes);
+    else if (open === "s:definedName") {
       name = { label: attributes.name, sheet: attributes.localSheetId, formula: "" };
     } else if (close === "s:definedName") {
-      const sheet = name.sheet === undefined ? "" : ` (${sheets[name.sheet]?.name ?? name.sheet})`;
-      if (!OWN_NAMES.test(name.label)) names.push(`${name.label}${sheet}: ${name.formula}`);
+      const sheet = name.sheet === undefined ? "" : ` (${book.sheets[name.sheet]?.name ?? name.sheet})`;
+      if (!OWN_NAMES.test(name.label)) book.names.push(`${name.label}${sheet}: ${name.formula}`);
       name = undefined;
     } else if (text && name) name.formula += text;
   }
-  return { sheets, names, locks, date1904 };
+  return book;
 }
 
 function readStrings(zip, part) {

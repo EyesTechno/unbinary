@@ -1,5 +1,5 @@
-// The equations of Office in one line, as people write them with a keyboard: (a+b)/2, x^2, √(x). Without the signs that
-// are only a shape on the page, 1/2 would look like 12.
+// The equations of Office in one line, as people write them with a keyboard: (a+b)/2, x^2, √(x). Without the signs
+// that are only a shape on the page, 1/2 would look like 12.
 import { child } from "./office.js";
 
 const HAT = "\u0302";

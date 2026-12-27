@@ -21,10 +21,9 @@ const SKIPPED = new Set([
   "svg:style",
 ]);
 const BLOCKS = new Set(
-  `address article aside blockquote body caption center dd details dialog div dl dt fieldset figcaption figure footer form
-  header hgroup html legend main menu nav ol p pre section summary table tbody tfoot thead ul svg:svg svg:text`.split(
-    /\s+/,
-  ),
+  `address article aside blockquote body caption center dd details dialog div dl dt fieldset figcaption figure footer
+  form header hgroup html legend main menu nav ol p pre section summary table tbody tfoot thead ul svg:svg
+  svg:text`.split(/\s+/),
 );
 const MEDIA = {
   img: "src",
@@ -76,31 +75,45 @@ class Reader {
   }
 
   #read(element) {
-    const { attributes } = element;
     const name = element.name.replace(/^html:/, "");
     if (SKIPPED.has(name)) return;
     if (/^h[1-6]$/.test(name)) this.#addBlock(element, (lines) => [`${"#".repeat(name[1])} ${lines.join("<br>")}`]);
-    else if (name === "li")
-      this.#addBlock(element, (lines) => lines.map((line, index) => `${index === 0 ? "- " : "  "}${line}`));
-    else if (name === "dd") this.#addBlock(element, (lines) => lines.map((line) => `  ${line}`));
-    else if (name === "tr") this.#readRow(element);
-    else if (name === "br") this.endLine();
-    else if (name === "hr") {
-      this.endLine();
-      this.lines.push("---");
-    } else if (name === "a" || name === "svg:a") this.#readLink(element, attributes.href ?? attributes["xlink:href"]);
-    else if (name === "rt") {
-      this.#text += "(";
-      this.readInside(element);
-      this.#text += ")";
-    } else if (name === "math:math") this.#text += attributes.alttext || formulaText(element);
-    else {
-      const target = attributes[MEDIA[name]] ?? (name === "svg:image" ? attributes.href : undefined);
-      if (target !== undefined)
-        this.#text += `[${resolve(target, this.#part)}${attributes.alt ? `: ${attributes.alt}` : ""}]`;
-      if (!BLOCKS.has(name)) this.readInside(element);
-      else this.#addBlock(element, (lines) => lines, this.#keepSpaces || name === "pre");
+    else if (Object.hasOwn(Reader.#elements, name)) Reader.#elements[name](this, element);
+    else this.#readOther(name, element);
+  }
+
+  // The elements with a way of their own to show what is inside.
+  static #elements = {
+    li: (reader, element) =>
+      reader.#addBlock(element, (lines) => lines.map((line, index) => `${index === 0 ? "- " : "  "}${line}`)),
+    dd: (reader, element) => reader.#addBlock(element, (lines) => lines.map((line) => `  ${line}`)),
+    tr: (reader, element) => reader.#readRow(element),
+    br: (reader) => reader.endLine(),
+    hr: (reader) => {
+      reader.endLine();
+      reader.lines.push("---");
+    },
+    a: (reader, element) => reader.#readLink(element),
+    "svg:a": (reader, element) => reader.#readLink(element),
+    rt: (reader, element) => {
+      reader.#text += "(";
+      reader.readInside(element);
+      reader.#text += ")";
+    },
+    "math:math": (reader, element) => {
+      reader.#text += element.attributes.alttext || formulaText(element);
+    },
+  };
+
+  #readOther(name, element) {
+    const { attributes } = element;
+    const target = attributes[MEDIA[name]] ?? (name === "svg:image" ? attributes.href : undefined);
+    if (target !== undefined) {
+      const description = attributes.alt ? `: ${attributes.alt}` : "";
+      this.#text += `[${resolve(target, this.#part)}${description}]`;
     }
+    if (!BLOCKS.has(name)) this.readInside(element);
+    else this.#addBlock(element, (lines) => lines, this.#keepSpaces || name === "pre");
   }
 
   // What is inside, on its own lines. `change` says how to show them.
@@ -116,7 +129,8 @@ class Reader {
     this.lines.push(`| ${cells.map((cell) => linesOf(cell, this.#part).join("<br>")).join(" | ")} |`);
   }
 
-  #readLink(element, target) {
+  #readLink(element) {
+    const target = element.attributes.href ?? element.attributes["xlink:href"];
     if (target === undefined) return this.readInside(element);
     const [before, count] = [this.#text, this.lines.length];
     this.readInside(element);

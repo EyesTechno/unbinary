@@ -1,8 +1,8 @@
 import { addMerged } from "./merged-cells.js";
 import { isTrue, textOf } from "./office.js";
 
-// The cells of each row of a table, as { element, merged }, where `merged` is a text such as "[2 columns]" if the cell is
-// joined with others.
+// The cells of each row of a table, as { element, merged }, where `merged` is a text such as "[2 columns]" if the cell
+// is joined with others.
 export function readTable(table) {
   const rows = table.children.filter(({ name }) => name === "a:tr");
   return addMerged(rows.map(readCells));

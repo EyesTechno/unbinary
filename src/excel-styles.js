@@ -14,9 +14,8 @@ const FIRST_COLORS = "000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF";
 const PALETTE = `${FIRST_COLORS} ${FIRST_COLORS}
   800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF
   000080 FF00FF FFFF00 00FFFF 800080 800000 008080 0000FF 00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99
-  3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333`.split(
-  /\s+/,
-);
+  3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399
+  333333`.split(/\s+/);
 
 // What the styles of a workbook say about the cells, which only have a number.
 export class Styles {
@@ -47,7 +46,8 @@ export class Styles {
       this.#numberFormats.set(attributes.numFmtId, attributes.formatCode ?? "");
   }
 
-  // Puts the colors inside an element in the place of their numbers, because LibreOffice saves the same ones without them.
+  // Puts the colors inside an element in the place of their numbers, because LibreOffice saves the same ones without
+  // them.
   nameColors(element) {
     for (const { attributes } of descendants(element)) {
       if (attributes.indexed !== undefined) attributes.rgb ??= this.#palette[Number(attributes.indexed)];
@@ -113,8 +113,8 @@ export class Styles {
   }
 }
 
-// A letter that is there as it is can be "-" or \-, and LibreOffice changes the first one for the second. What goes after
-// a \, a _ or a * is not the start of a text.
+// A letter that is there as it is can be "-" or \-, and LibreOffice changes the first one for the second. What goes
+// after a \, a _ or a * is not the start of a text.
 const showCode = (code = "") =>
   code.replace(/[\\_*].|"([^"]*)"/gsu, (all, text) => (text && [...text].length === 1 ? `\\${text}` : all));
 

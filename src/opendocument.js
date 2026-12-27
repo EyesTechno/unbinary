@@ -51,6 +51,8 @@ const SKIP = new Set([
 export const PAGE_FIELDS = { "text:page-number": PAGE_NUMBER, "text:page-count": PAGE_NUMBER };
 const REFERENCES = new Set(["text:bookmark-ref", "text:reference-ref", "text:sequence-ref", "text:note-ref"]);
 const PARAGRAPHS = new Set(["text:p", "text:h"]);
+// They have paragraphs of their own.
+const BLOCKS = new Set([...PARAGRAPHS, "text:list", "table:table"]);
 const SYMBOLS = { "text:tab": "\t", "text:line-break": "\n" };
 const MOST_SPACES = 100_000;
 const EMBEDDED = new Set(["draw:image", "draw:object", "draw:object-ole", "draw:plugin"]);
@@ -169,24 +171,34 @@ export class Reader {
     for (const item of element.children) {
       const { name } = item;
       if (!name || SKIP.has(name)) continue;
-      if (name === "text:h") {
-        const depth = Math.min(9, Math.max(1, Number(item.attributes["text:outline-level"]) || 1));
-        yield* this.#paragraph(item, `${"#".repeat(depth)} `);
-      } else if (name === "text:p") yield* this.#paragraph(item);
-      else if (name === "text:list") yield* this.#list(item, level);
-      else if (name === "text:numbered-paragraph") {
-        const depth = Math.min(10, Number(item.attributes["text:level"]) || 1);
-        yield* withLabel(`${"  ".repeat(depth - 1)}- `, this.blocks(item));
-      } else if (name === "table:table") yield* this.#table(item);
-      else if (name.startsWith("draw:") || name.startsWith("text:change")) {
-        const boxes = [];
-        const text = this.#inline([item], boxes);
-        if (text) yield* text.split("\n");
-        yield* boxes;
-      } else if (isHidden(item) && !this.#isInHidden) yield* this.#hiddenSection(item);
-      else if (name === "text:index-body") yield* this.#index(item);
+      if (Object.hasOwn(Reader.#blocks, name)) yield* Reader.#blocks[name](this, item, level);
+      else if (name.startsWith("draw:") || name.startsWith("text:change")) yield* this.#loose(item);
+      else if (isHidden(item) && !this.#isInHidden) yield* this.#hiddenSection(item);
       else yield* this.blocks(item, level);
     }
+  }
+
+  static #blocks = {
+    "text:h": (reader, item) => {
+      const depth = Math.min(9, Math.max(1, Number(item.attributes["text:outline-level"]) || 1));
+      return reader.#paragraph(item, `${"#".repeat(depth)} `);
+    },
+    "text:p": (reader, item) => reader.#paragraph(item),
+    "text:list": (reader, item, level) => reader.#list(item, level),
+    "text:numbered-paragraph": (reader, item) => {
+      const depth = Math.min(10, Number(item.attributes["text:level"]) || 1);
+      return withLabel(`${"  ".repeat(depth - 1)}- `, reader.blocks(item));
+    },
+    "table:table": (reader, item) => reader.#table(item),
+    "text:index-body": (reader, item) => reader.#index(item),
+  };
+
+  // A drawing or the mark of a change that is between two paragraphs.
+  *#loose(item) {
+    const boxes = [];
+    const text = this.#inline([item], boxes);
+    if (text) yield* text.split("\n");
+    yield* boxes;
   }
 
   // Every line says it, because in a diff the start of the section can be far away.
@@ -205,22 +217,26 @@ export class Reader {
 
   *#list(list, level) {
     for (const item of list.children) {
-      if (item.name !== "text:list-item" && item.name !== "text:list-header") continue;
-      let first = item.name === "text:list-item";
-      for (const block of item.children) {
-        if (!block.name || SKIP.has(block.name)) continue;
-        if (block.name === "text:list") yield* this.#list(block, level + 1);
-        // Some programs put the headings with a number inside lists.
-        else if (block.name === "text:h") yield* this.blocks({ children: [block] });
-        else {
-          const indent = "  ".repeat(level);
-          for (const line of this.blocks({ children: [block] }, level + 1)) {
-            yield `${indent}${first ? "- " : "  "}${line}`;
-            first = false;
-          }
+      if (item.name === "text:list-item") yield* this.#listItem(item, level, "- ");
+      else if (item.name === "text:list-header") yield* this.#listItem(item, level, "  ");
+    }
+  }
+
+  // `bullet` goes before the first line, if that one is not in another list.
+  *#listItem(item, level, bullet) {
+    let sign = bullet;
+    for (const block of item.children) {
+      if (!block.name || SKIP.has(block.name)) continue;
+      if (block.name === "text:list") yield* this.#list(block, level + 1);
+      // Some programs put the headings with a number inside lists.
+      else if (block.name === "text:h") yield* this.blocks({ children: [block] });
+      else {
+        for (const line of this.blocks({ children: [block] }, level + 1)) {
+          yield `${"  ".repeat(level)}${sign}${line}`;
+          sign = "  ";
         }
-        first = false;
       }
+      sign = "  ";
     }
   }
 
@@ -277,7 +293,7 @@ export class Reader {
     const read = (list) => {
       for (const item of list) {
         if (typeof item === "string") add(this.#text(item));
-        else if (!SKIP.has(item.name)) this.#piece(item, boxes, add, read);
+        else if (!SKIP.has(item.name)) this.#piece(item, { boxes, add, read });
       }
     };
     read(items);
@@ -285,42 +301,54 @@ export class Reader {
     return pieces.map(({ text, inserted }) => (inserted ? `{+${text}+}` : text)).join("");
   }
 
-  #piece(item, boxes, add, read) {
-    const { name, attributes, children } = item;
-    const change = attributes["text:change-id"];
+  // `place` is where it goes: add(text, inserted) for the paragraph, read(items) for what is inside it, and its boxes.
+  #piece(item, place) {
     const text = this.#ownText(item);
     if (text !== undefined) {
-      add(text);
+      place.add(text);
       this.#ignoreSpace = false;
-    } else if (name === "text:change-start") {
-      if (this.#kinds.get(change) === "text:insertion") this.#inserted.add(change);
-    } else if (name === "text:change-end") this.#inserted.delete(change);
-    else if (name === "text:change") add(this.#deletion(change), false);
-    else if (name === "text:a" || name === "draw:a") {
-      const url = attributes["xlink:href"] ?? "";
-      // The others go to a place in the same document.
-      if (url === "" || url.startsWith("#")) read(children);
-      else {
-        const link = this.#inline(children, boxes);
-        if (link) add(`[${link}](${url})`, false);
-      }
-    } else if (name === "draw:frame") {
+    } else if (Object.hasOwn(Reader.#pieces, item.name)) Reader.#pieces[item.name](this, item, place);
+    else if (BLOCKS.has(item.name) || isHidden(item)) this.#addBox(item, place.boxes);
+    else this.#readOther(item, place);
+  }
+
+  static #pieces = {
+    "text:change-start": (reader, { attributes: { "text:change-id": id } }) => {
+      if (reader.#kinds.get(id) === "text:insertion") reader.#inserted.add(id);
+    },
+    "text:change-end": (reader, { attributes }) => reader.#inserted.delete(attributes["text:change-id"]),
+    "text:change": (reader, { attributes }, { add }) => add(reader.#deletion(attributes["text:change-id"]), false),
+    "text:a": (reader, item, place) => reader.#link(item, place),
+    "draw:a": (reader, item, place) => reader.#link(item, place),
+    "draw:frame": (reader, { children }, { read }) => {
       // Each one is the same content, for programs that cannot show the one before.
       const content = children.find((part) => part.name?.startsWith("draw:") || part.name === "table:table");
       if (content) read([content]);
-    } else if (PARAGRAPHS.has(name) || name === "text:list" || name === "table:table" || isHidden(item)) {
-      const lines = this.#enclosed(() => [...this.blocks({ children: [item] })]);
-      // Every shape has a paragraph, even if nobody wrote in it.
-      if (lines.some((line) => line.trim())) boxes.push(...lines);
-    } else {
-      if (EMBEDDED.has(name) && attributes["xlink:href"]) {
-        const part = attributes["xlink:href"].replace(/^\.\//, "");
-        add(`[${this.#zip ? shortName(this.#zip, part) : part}]`);
-        this.#ignoreSpace = false;
-      }
-      // The rest of a drawing is only shapes and the text in them.
-      read(name.startsWith("draw:") ? children.filter((part) => part.name) : children);
+    },
+  };
+
+  #link({ attributes, children }, { boxes, add, read }) {
+    const url = attributes["xlink:href"] ?? "";
+    // The others go to a place in the same document.
+    if (url === "" || url.startsWith("#")) return read(children);
+    const link = this.#inline(children, boxes);
+    if (link) add(`[${link}](${url})`, false);
+  }
+
+  #addBox(item, boxes) {
+    const lines = this.#enclosed(() => [...this.blocks({ children: [item] })]);
+    // Every shape has a paragraph, even if nobody wrote in it.
+    if (lines.some((line) => line.trim())) boxes.push(...lines);
+  }
+
+  #readOther({ name, attributes, children }, { add, read }) {
+    if (EMBEDDED.has(name) && attributes["xlink:href"]) {
+      const part = attributes["xlink:href"].replace(/^\.\//, "");
+      add(`[${this.#zip ? shortName(this.#zip, part) : part}]`);
+      this.#ignoreSpace = false;
     }
+    // The rest of a drawing is only shapes and the text in them.
+    read(name.startsWith("draw:") ? children.filter((part) => part.name) : children);
   }
 
   // The text of what has one of its own, such as a tab, a field or a note. The spaces in it are always shown.
@@ -330,22 +358,25 @@ export class Reader {
     if (Object.hasOwn(this.#fields, name) && attributes["text:fixed"] !== "true") return this.#fields[name];
     const isPage = REFERENCES.has(name) && attributes["text:reference-format"] === "page";
     if (isPage && isPageNumber(item.children.join(""))) return PAGE_NUMBER;
-    if (name === "text:s") {
+    return Object.hasOwn(Reader.#texts, name) ? Reader.#texts[name](this, item) : undefined;
+  }
+
+  static #texts = {
+    "text:s": (reader, { attributes }) => {
       const count = Math.floor(Number(attributes["text:c"] ?? 1)) || 0;
       if (count > MOST_SPACES) throw new Unreadable("it has too much text");
       return " ".repeat(Math.max(0, count));
-    }
-    if (name === "text:note") {
-      const kind = attributes["text:note-class"] === "endnote" ? "endnote" : "footnote";
-      return `[${kind}: ${this.#joined(item)}]`;
-    }
-    if (name === "office:annotation") {
+    },
+    "text:note": (reader, item) => {
+      const kind = item.attributes["text:note-class"] === "endnote" ? "endnote" : "footnote";
+      return `[${kind}: ${reader.#joined(item)}]`;
+    },
+    "office:annotation": (reader, item) => {
       const author = child(item, "dc:creator")?.children.join("") ?? "";
-      return `[comment ${author}: ${this.#joined(item)}]`;
-    }
-    if (name === "field:fieldmark") return formField(item);
-    return undefined;
-  }
+      return `[comment ${author}: ${reader.#joined(item)}]`;
+    },
+    "field:fieldmark": (reader, item) => formField(item),
+  };
 
   #joined(element) {
     return this.#enclosed(() => [...this.blocks(element)].join("<br>"));

@@ -1,5 +1,5 @@
-// Joins the lines of a PDF that are one paragraph. A PDF only says where each letter goes, so a new word at the start of
-// a paragraph moves the ends of all its lines. When it is one line, only that word changes.
+// Joins the lines of a PDF that are one paragraph. A PDF only says where each letter goes, so a new word at the start
+// of a paragraph moves the ends of all its lines. When it is one line, only that word changes.
 import { PAGE_NUMBER } from "./page-numbers.js";
 import { hasRightToLeft } from "./right-to-left.js";
 
@@ -21,8 +21,8 @@ const NEAR_END = 0.85;
 // How many paragraphs there can be between the two halves of one.
 const MOST_BETWEEN = 20;
 
-// What starts another paragraph, with an example. Many files do not say what letter their bullets are, and then they are
-// "\ufffd".
+// What starts another paragraph, with an example. Many files do not say what letter their bullets are, and then they
+// are "\ufffd".
 const STARTS = [
   // "• Terms"
   /[-–—•◦▪‣●○■□*·\ufffd]/u,
@@ -41,9 +41,9 @@ const CONTENTS = /((?:[.·_…] ?){4,})(?:\d+|[ivxlc]+)$/;
 const WITHOUT_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff00-\uffef\ufffd]/u;
 const HYPHEN = /(\p{L}+)[-\u2010\u00ad]$/u;
 
-// `pages` has the lines of each page, as { text, place, edge }. Returns the paragraphs, each one as { text, page, lines,
-// edge }, with the number of the page where it starts and how many lines it had. The lines of the margins have an edge,
-// and they stay alone. The pages in `apart` never go on in the next one.
+// `pages` has the lines of each page, as { text, place, edge }. Returns the paragraphs, each one as
+// { text, page, lines, edge }, with the number of the page where it starts and how many lines it had. The lines of the
+// margins have an edge, and they stay alone. The pages in `apart` never go on in the next one.
 export function joinLines(pages, apart) {
   const spaces = spacesOf(pages);
   const paragraphs = [];

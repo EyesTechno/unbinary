@@ -387,15 +387,21 @@ export class OpenDocumentFormats {
   #inline(element, base, pieces, boxes) {
     for (const item of element.children) {
       const { name, attributes } = item;
-      if (typeof item === "string") this.#add(item.replace(/[ \t\n\r]+/g, " "), base, pieces);
-      else if (SIGNS[name]) this.#add(SIGNS[name], base, pieces);
-      else if (this.#fields[name] && attributes["text:fixed"] !== "true") this.#add(this.#fields[name], base, pieces);
+      const text = this.#ownText(item);
+      if (text !== undefined) this.#add(text, base, pieces);
       else if (BLOCKS.has(name)) boxes.push(item);
       else if (!SKIP.has(name) && !WRITTEN_BY_PROGRAM.has(name)) {
         const style = name === "text:span" || name === "text:a" ? attributes["text:style-name"] : undefined;
         this.#inline(item, style === undefined ? base : this.#words(base, style), pieces, boxes);
       }
     }
+  }
+
+  // The text of what has nothing else inside, or undefined.
+  #ownText(item) {
+    if (typeof item === "string") return item.replace(/[ \t\n\r]+/g, " ");
+    const { name, attributes } = item;
+    return SIGNS[name] ?? (attributes["text:fixed"] === "true" ? undefined : this.#fields[name]);
   }
 
   // The formats of some words, over the ones of what they are in.

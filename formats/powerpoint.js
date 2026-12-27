@@ -147,21 +147,28 @@ function inline(element, links) {
   // Text with one link can be in several pieces.
   const pieces = [];
   for (const item of contents(element, SKIP)) {
-    const { name, attributes } = item;
-    const type = attributes.type ?? "";
-    let text;
-    if (TEXT.has(name)) text = item.children.filter((part) => typeof part === "string").join("");
-    else if (name === "a:br") text = "\n";
-    else if (name === "a:fld" && type === "slidenum") text = SLIDE_NUMBER;
-    else if (name === "a:fld" && type.startsWith("datetime")) text = DATE;
-    else if (isEquation(name)) text = equation(item, (part) => inline(part, links));
-    else text = inline(item, links);
+    const text = textIn(item, links);
     const link = child(child(item, "a:rPr"), "a:hlinkClick")?.attributes["r:id"];
     const url = link && links.find(({ id }) => id === link)?.url;
     if (text && url && pieces.at(-1)?.url === url) pieces.at(-1).text += text;
     else if (text) pieces.push({ text, url });
   }
   return pieces.map(({ text, url }) => (url ? `[${text}](${url})` : text)).join("");
+}
+
+function textIn(item, links) {
+  const { name, attributes, children } = item;
+  if (TEXT.has(name)) return children.filter((part) => typeof part === "string").join("");
+  if (name === "a:br") return "\n";
+  if (isEquation(name)) return equation(item, (part) => inline(part, links));
+  const field = name === "a:fld" ? fieldText(attributes.type) : undefined;
+  return field ?? inline(item, links);
+}
+
+// What to show for a field that changes on its own, or undefined for the others.
+function fieldText(type = "") {
+  if (type === "slidenum") return SLIDE_NUMBER;
+  return type.startsWith("datetime") ? DATE : undefined;
 }
 
 function* notesLines(zip, part) {
