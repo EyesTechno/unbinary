@@ -20,7 +20,12 @@ const PREFIXES = {
   "http://purl.org/dc/elements/1.1/": "dc",
   "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0": "loext",
   "urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:field:1.0": "field",
+  // The ones of OpenOffice 1, from before OpenDocument.
+  ...Object.fromEntries(names.map((name) => [`http://openoffice.org/2000/${name}`, name])),
+  "http://openoffice.org/2000/drawing": "draw",
 };
+// The files of OpenOffice 1 have a DOCTYPE. It goes unread, and no name of a character comes from it.
+const NO_ENTITIES = {};
 
 const SKIP = new Set([
   "dc:creator",
@@ -50,8 +55,8 @@ const SYMBOLS = { "text:tab": "\t", "text:line-break": "\n" };
 const MOST_SPACES = 100_000;
 const EMBEDDED = new Set(["draw:image", "draw:object", "draw:object-ole", "draw:plugin"]);
 
-export const readTree = (zip, part) => readXmlTree(zip.read(part), PREFIXES);
-export const readParts = (zip, part, whole) => readXmlParts(zip.read(part), PREFIXES, whole);
+export const readTree = (zip, part) => readXmlTree(zip.read(part), PREFIXES, NO_ENTITIES);
+export const readParts = (zip, part, whole) => readXmlParts(zip.read(part), PREFIXES, whole, NO_ENTITIES);
 
 // If the document is of this kind, such as "office:text".
 export function hasBody(file, kind) {
@@ -60,8 +65,12 @@ export function hasBody(file, kind) {
   if (!zip.has("content.xml")) return false;
   let inBody = false;
   let first = true;
-  for (const { open } of readXml(zip.read("content.xml"), PREFIXES)) {
+  for (const { open, attributes } of readXml(zip.read("content.xml"), PREFIXES, NO_ENTITIES)) {
     if (first && open !== "office:document-content" && open !== "office:document") return false;
+    // OpenOffice 1 says it here, and its body has the sheets without anything around them. Its other documents have
+    // lists and images of their own, which are not read.
+    const oldKind = first && attributes["office:class"];
+    if (oldKind) return oldKind === "spreadsheet" && kind === "office:spreadsheet";
     first = false;
     if (open && inBody) return open === kind;
     if (open === "office:body") inBody = true;

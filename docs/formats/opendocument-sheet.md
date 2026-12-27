@@ -37,6 +37,7 @@ For `.ods` and `.ots` files, from LibreOffice and others.
   ```
 
 - A row or a cell that is repeated more than 1000 times only once, with the number.
+- The sheets of OpenOffice 1, from before OpenDocument, if the file has one of these extensions. Their charts do not show.
 - Title, author, keywords and the rest of the properties of the document, with the ones that its author added.
 - The parts of the file that the lines do not show, such as pictures and macros, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only the colors changed, the first one is what you see.
 

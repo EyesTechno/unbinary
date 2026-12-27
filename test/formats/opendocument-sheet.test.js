@@ -159,6 +159,40 @@ test("shows hidden sheets, names and comments, and the text of shapes", async (t
   ]);
 });
 
+test("shows the sheets of OpenOffice 1, from before OpenDocument", async (t) => {
+  const names = ["office", "text", "table", "style"].map(
+    (name) => `xmlns:${name}="http://openoffice.org/2000/${name}"`,
+  );
+  const makeOld = (kind) =>
+    makeZip({
+      mimetype: "application/vnd.sun.xml.calc",
+      "content.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE office:document-content PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "office.dtd">
+        <office:document-content ${names.join(" ")} office:class="${kind}"><office:automatic-styles>
+          <style:style style:name="ta2" style:family="table"><style:properties table:display="false"/></style:style>
+        </office:automatic-styles><office:body>
+          <table:table table:name="Budget">
+            ${row(cell('table:value-type="string"', "<text:p>Rent</text:p>") + cell('table:value-type="float" table:value="500"'))}
+            ${row(cell("", '<office:annotation office:author="Ann"><text:p>Why?</text:p></office:annotation>') + cell('table:value-type="date" table:date-value="2004-01-31"'))}
+            ${row(cell('table:value-type="float" table:formula="=SUM([.B1:.B2])" table:value="2"'))}
+          </table:table>
+          <table:table table:name="Old" table:style-name="ta2">${row(cell('table:value-type="boolean" table:boolean-value="true"'))}</table:table>
+        </office:body></office:document-content>`,
+    });
+  assert.deepEqual(await contentOf(t, makeOld("spreadsheet")), [
+    "== Sheet: Budget",
+    "A: Rent | B: 500",
+    "B: 2004-01-31",
+    "A: =SUM(B1:B[row-1]) -> 2",
+    "[comment A2] Ann: Why?",
+    "",
+    "== Sheet: Old (hidden)",
+    "A: TRUE",
+  ]);
+  // The other documents of OpenOffice 1 only have their parts.
+  assert.equal((await contentOf(t, makeOld("text")))[0], "== Parts");
+});
+
 const chartStyle = (name, properties) =>
   `<style:style style:name="${name}"><style:chart-properties ${properties}/></style:style>`;
 const chartXml = (kind, styles, content) =>
