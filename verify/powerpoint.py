@@ -127,7 +127,7 @@ class Reader:
     def add(self, found, name):
         rel = self.rels.get(name)
         if rel is not None:
-            found.append(rel.target_ref if rel.is_external else str(rel.target_part.partname)[1:])
+            found.append(rel.target_ref if rel.is_external else common.short_name(rel.target_part))
 
     def text(self, shape):
         body = shape.find(qn("p:txBody"))

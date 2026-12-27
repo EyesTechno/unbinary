@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contentOf, makeZip, relationshipsXml } from "../helpers.js";
+import { contentOf, convertBytes, makeZip, relationshipsXml } from "../helpers.js";
 
 const NAMESPACES = Object.entries({
   p: "http://schemas.openxmlformats.org/presentationml/2006/main",
@@ -126,6 +126,21 @@ test("shows notes and both kinds of comments", async (t) => {
   ]);
 });
 
+test("keeps the name of a picture when another one takes its number", async (t) => {
+  const picture = slide('<p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill></p:pic>');
+  const linesFor = async (pictures) => {
+    const slides = pictures.map((_, index) => [picture, { rId1: ["image", `../media/image${index + 1}.png`] }]);
+    const parts = Object.fromEntries(pictures.map((name, index) => [`ppt/media/image${index + 1}.png`, name]));
+    return (await convertBytes(t, makePowerPoint(slides, { parts }))).text.match(/^.*image.*$/gm);
+  };
+  const before = await linesFor(["map", "team"]);
+  const after = await linesFor(["cover", "map", "team"]);
+  const added = after.filter((line) => !before.includes(line));
+  assert.equal(before.length, 2);
+  assert.equal(added.length, 1);
+  assert.match(added[0], /^\[image\.png [\da-f]{8}\]$/);
+});
+
 test("says when a slide is missing", async (t) => {
   const parts = {
     "_rels/.rels": relationshipsXml({ rId1: ["officeDocument", "ppt/presentation.xml"] }),
@@ -140,7 +155,7 @@ test("shows the text of charts after their name", async (t) => {
   const file = makePowerPoint([[slide(frame), { rId1: ["chart", "../charts/chart1.xml"] }]], {
     parts: { "ppt/charts/chart1.xml": chart },
   });
-  assert.deepEqual(await contentOf(t, file), ["== Slide", "[ppt/charts/chart1.xml]", "  Sales"]);
+  assert.deepEqual(await contentOf(t, file), ["== Slide", "[chart.xml]", "  Sales"]);
 });
 
 const fill = (color) => `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>`;

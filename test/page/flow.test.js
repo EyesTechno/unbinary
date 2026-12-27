@@ -4,7 +4,7 @@ import { Comparison } from "../../page/comparison.js";
 import { makeRandom } from "../helpers.js";
 
 const compare = (before, after, id = "pdf") =>
-  new Comparison(...[before, after].map((lines, index) => ({ id: index === 0 ? "pdf" : id, lines, parts: new Map() })));
+  new Comparison(...[before, after].map((lines, index) => ({ id: index === 0 ? "pdf" : id, lines, parts: [] })));
 const rows = (comparison) => comparison.next(100_000).rows;
 const show = (comparison) =>
   rows(comparison)

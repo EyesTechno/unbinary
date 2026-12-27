@@ -166,7 +166,7 @@ test("shows links, notes, comments, headers and images", async (t) => {
     "word/media/image1.png": "image",
   };
   assert.deepEqual(await contentOf(t, makeWord(body, links, parts)), [
-    "[site](https://example.com/?a=1&b=2)[footnote 2][comment 0][word/media/image1.png]",
+    "[site](https://example.com/?a=1&b=2)[footnote 2][comment 0][image.png 6105d6cc]",
     "",
     "== Comments (word/comments.xml)",
     "[comment 0] Ann: Why?",
@@ -278,14 +278,14 @@ test("shows the text and the values of a chart after its paragraph", async (t) =
   };
   const links = { rId1: ["chart", "charts/chart1.xml"], rId2: ["chart", "charts/chart2.xml"] };
   assert.deepEqual(await contentOf(t, makeWord(drawing("rId1") + drawing("rId2"), links, parts)), [
-    "[word/charts/chart1.xml] after",
+    "[chart.xml] after",
     "  Sales",
     "  2023 (bar, 100% stacked): North = 1.5 | South = 2",
     "  2024 (bar, 100% stacked): South = 0.3",
     "  Best",
     "  Dots (scatter): G / a = 5 | G / b = 6",
     "  [y axis] Euros, up to 10",
-    "[word/charts/chart2.xml] after",
+    "[chart.xml] after",
     "  (not shown: its XML is damaged)",
   ]);
 });
@@ -307,7 +307,7 @@ test("shows the text of SmartArt as a list", async (t) => {
   const parts = { "word/diagrams/data1.xml": drawingXml("diagram", "dataModel", content) };
   assert.deepEqual(
     await contentOf(t, makeWord(drawing("rId1", "dm"), { rId1: ["diagramData", "diagrams/data1.xml"] }, parts)),
-    ["[word/diagrams/data1.xml] after", "  - Boss", "    - First", "    - Second<br>line", "  - Loose"],
+    ["[data.xml] after", "  - Boss", "    - First", "    - Second<br>line", "  - Loose"],
   );
 });
 
