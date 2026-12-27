@@ -138,7 +138,7 @@ class Formats:
                 if any(not has_result for _, has_result, _ in fields):
                     fields[-1][0] += letter
                     continue
-                counted = next((field for field in fields if re.match(r"\s*(page|numpages|sectionpages)\b", field[0], re.I)), None)
+                counted = next((field for field in fields if re.match(r"\s*(page|numpages|sectionpages|pageref)\b", field[0], re.I)), None)
                 if counted:
                     letter, counted[2] = "" if counted[2] else "[number]", True
                 letters += [(one, at) for one in letter]

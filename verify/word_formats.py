@@ -347,7 +347,7 @@ class Formats:
             if kind in ("p", "tbl"):
                 boxes.append(item)
             elif text is not None:
-                counted = next((field for field in fields if re.match(r"\s*(page|numpages|sectionpages)\b", field[0], re.I)), None)
+                counted = next((field for field in fields if re.match(r"\s*(page|numpages|sectionpages|pageref)\b", field[0], re.I)), None)
                 if counted:
                     text, counted[1] = "" if counted[1] else "[number]", True
                 letters.extend((letter, properties) for letter in text)

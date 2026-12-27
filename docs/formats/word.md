@@ -69,7 +69,8 @@ For `.docx`, `.docm`, `.dotx` and `.dotm` files.
 - The width, borders and vertical position of tables and cells, the format of the numbers of lists and of empty paragraphs, text effects such as glow, and the position of images. You only see that something changed, not where or how.
 - The formats of comments, and of documents with more than 50 MB of text once unpacked or 200,000 lines of formats.
 - What styles say about the menus of Word, and the styles that nothing in the document uses. Those are only shown in templates, `.dotx` and `.dotm`.
-- The numbers of lists, and fields such as page numbers beyond their last result.
+- The numbers of lists, and what fields do. You only see their last result.
+- The numbers of pages, also in the table of contents: they say `[number]`, because one new paragraph can change all of them.
 - The formats and shapes added to charts, the cells that their values come from, and the values of the newest kinds, such as waterfall charts. The values are the ones that the program saved for the chart, not the ones of the workbook inside.
 - The author and date of tracked changes.
 - The properties that change on every save: dates, the last user, and counts of words or versions.

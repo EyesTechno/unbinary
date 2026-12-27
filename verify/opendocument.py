@@ -77,6 +77,12 @@ def is_hidden(section):
     return display == "none" or display == "condition" and attribute(section, ns.TEXTNS, "is-hidden") == "true"
 
 
+def is_page_reference(node):
+    """If it says in which page something is, and not that it is not there."""
+    is_page = attribute(node, ns.TEXTNS, "reference-format") == "page" and name(node).endswith("-ref")
+    return is_page and re.fullmatch(r"\s*(\d+|[ivxlcdm]+)\s*", "".join(getattr(item, "data", "?") for item in node.childNodes), re.I)
+
+
 class Text:
     """Marks the inserted text with two characters that are not used, and splits it at the end."""
 
@@ -85,7 +91,7 @@ class Text:
     def __init__(self, body=None):
         # The insertions that are open here, and the ones around the note, the box or the cell of this text.
         self.changes, self.open, self.around = {}, set(), set()
-        self.is_hidden = False
+        self.is_hidden = self.is_index = False
         tracked = find(body, "text:tracked-changes") if body is not None else None
         for region in tracked.childNodes if tracked is not None else []:
             if name(region) == "text:changed-region":
@@ -117,6 +123,8 @@ class Text:
         if kind in ("text:p", "text:h"):
             depth = min(9, int(attribute(item, ns.TEXTNS, "outline-level", 1))) if kind == "text:h" else 0
             text, boxes = self.line(item.childNodes, is_paragraph=True)
+            if self.is_index:
+                text = re.sub(r"\t(\d+|[ivxlcdm]+)$", "\t[number]", text, flags=re.I)
             return [*(("#" * depth + " " if depth else "") + text).split("\n"), *boxes]
         if kind == "text:list":
             return self.list(item, level)
@@ -129,6 +137,11 @@ class Text:
             self.is_hidden = True
             lines = [f"[hidden] {line}" if line.strip() else line for line in self.blocks(item, level)]
             self.is_hidden = False
+            return lines
+        if kind == "text:index-body":
+            self.is_index = True
+            lines = self.blocks(item, level)
+            self.is_index = False
             return lines
         if kind.startswith("draw:") or kind.startswith("text:change"):
             text, boxes = self.line([item])
@@ -201,6 +214,8 @@ class Text:
             change = attribute(node, ns.TEXTNS, "change-id")
             if kind == "text:tab":
                 yield self.mark("\t")
+            elif kind in ("text:page-number", "text:page-count") or is_page_reference(node):
+                yield self.mark("[number]")
             elif kind == "text:line-break":
                 yield self.mark("\n")
             elif kind == "text:s":

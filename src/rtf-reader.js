@@ -2,6 +2,7 @@ import { checksum } from "./checksum.js";
 import { Decoder } from "./encoding.js";
 import { LIMITS, Unreadable } from "./limits.js";
 import { formChoice } from "./old-forms.js";
+import { isPageField, isPageNumber, PAGE_NUMBER } from "./page-numbers.js";
 import { Styles } from "./rtf-styles.js";
 import { Text } from "./rtf-text.js";
 
@@ -346,7 +347,7 @@ export class Reader {
     } else if (word === "field") state.field = { instruction: "" };
     else if (word === "fldinst" && state.field) state.key = "instruction";
     else if (word === "formfield" && state.field && !state.skipped) this.#startForm(state);
-    else if (word === "fldrslt" && state.field) this.#startLink(state);
+    else if (word === "fldrslt" && state.field) this.#startResult(state);
     else if (isOptional && !KEPT.has(word)) state.skipped = true;
     else return false;
     return true;
@@ -400,6 +401,21 @@ export class Reader {
     state.onEnd = () => {
       const choice = formChoice(form);
       if (choice) text.line += mark(choice, change);
+    };
+  }
+
+  #startResult(state) {
+    if (isPageField(state.field.instruction)) this.#startNumber(state);
+    else this.#startLink(state);
+  }
+
+  #startNumber(state) {
+    const { text } = state;
+    const start = text.line.length;
+    const count = text.lines.length;
+    state.onEnd = () => {
+      const isShort = text.lines.length === count && isPageNumber(text.line.slice(start));
+      if (isShort) text.line = text.line.slice(0, start) + PAGE_NUMBER;
     };
   }
 

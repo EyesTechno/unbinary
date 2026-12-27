@@ -25,6 +25,7 @@ RTF is text, so git compares it on its own, but among hundreds of codes such as 
 ## What it does not show
 
 - Fonts, colors, styles and the rest of the formats, except which paragraphs are headings. Only the checksum of the file changes.
+- The numbers of pages: they say `[number]`, because one new paragraph can change all of them.
 - The numbers of lists, and embedded files other than their picture.
 - The structure of formulas: only their text.
 - Symbols of fonts such as Wingdings, which show as the letter with the same number.

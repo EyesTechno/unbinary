@@ -14,6 +14,7 @@ import {
   section,
   withLabel,
 } from "../src/office.js";
+import { pageNumbersOf } from "../src/page-numbers.js";
 import { listOfficeParts } from "../src/parts.js";
 import { say } from "../src/phrase.js";
 import { WordFormats } from "../src/word-formats.js";
@@ -113,7 +114,7 @@ function* blocks(element, context) {
 function* paragraph(element, context) {
   // Text boxes hold their own paragraphs, which go after this one. So does the text of charts.
   const boxes = [];
-  let text = inline(element, context, boxes);
+  let text = inline(element, { ...context, numbers: pageNumbersOf(element) }, boxes);
   const signs = signsOfMark(element);
   // A whole row that is new or deleted says it once.
   if (signs && signs !== context.signsOfRow) text = withMark(text, signs);
@@ -155,7 +156,8 @@ function inline(element, context, boxes) {
   let text = "";
   for (const item of contents(element, SKIP)) {
     const { name, attributes } = item;
-    if (TEXT.has(name)) text += item.children.filter((part) => typeof part === "string").join("");
+    if (TEXT.has(name))
+      text += context.numbers?.get(item) ?? item.children.filter((part) => typeof part === "string").join("");
     else if (name === "w:tab" || name === "w:ptab") text += "\t";
     else if (BREAKS.has(name)) text += "\n";
     else if (name === "w:noBreakHyphen") text += "\u2011";

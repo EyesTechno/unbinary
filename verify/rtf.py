@@ -12,6 +12,8 @@ import common
 
 MARKS = re.compile(r"\]\([^()\s]*\)|(?<=\S)\(#?\S*\)$|\[(?:footnote|endnote|comment): |\[(?:\w+) \d+ bytes [\da-f]{16}\]|<br>(?:#{1,9} )?|(?<=\| )#{1,9} |\{\+|¶?\+\}|\[-|¶?-\]|\\[nr]|[\[\]|•◦▪·]")
 
+NUMBER = "\ue000"
+
 
 def letters(text):
     text = re.sub(r"\\u\{([\da-f]+)\}", lambda match: chr(int(match[1], 16)), re.sub(r"(?m)^(?:\s*- |#{1,9} )", "", MARKS.sub("", text)))
@@ -26,8 +28,9 @@ def compare(path):
             return "both could not read it", ""
         return f"only {'textutil' if ours.returncode else 'unbinary'} could read it", ""
     body = re.split(r"(?m)^== (?:Header|Footer|Properties|File)$", ours.stdout.decode())[0]
-    got, expected = letters(body), letters(theirs.stdout.decode())
-    if got == expected:
+    got, expected = letters(body.replace("[number]", NUMBER)), letters(theirs.stdout.decode())
+    # unbinary does not show the numbers of pages.
+    if re.fullmatch(re.escape(got).replace(NUMBER, r"(?:\d+|[ivxlcdm]+)"), expected, re.I):
         return "equal", ""
     rest = iter(got)
     kind = "unbinary has more" if all(letter in rest for letter in expected) else "different"
