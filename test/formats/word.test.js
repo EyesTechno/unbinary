@@ -272,6 +272,30 @@ test("shows the properties, but not the ones that change on every save", async (
   ]);
 });
 
+test("does not take what Office says about the file for a property of its author", async (t) => {
+  const property = (name, value) =>
+    `<property name="${name}"><v:lpwstr xmlns:v="${OFFICE}/docPropsVTypes">${value}</v:lpwstr></property>`;
+  const customOf = async (...properties) => {
+    const lines = await contentOf(t, wordWithProperties("<c/>", properties.map((pair) => property(...pair)).join("")));
+    return lines.filter((line) => line.includes("(custom)"));
+  };
+  const byLibreOffice = [
+    ["AppVersion", "16.0000"],
+    ["DocSecurity", "0"],
+    ["HyperlinksChanged", "false"],
+    ["LinksUpToDate", "0"],
+    ["ScaleCrop", "0"],
+    ["ShareDoc", "0"],
+  ];
+  assert.deepEqual(await customOf(...byLibreOffice), []);
+  // An author can use the same names, or ones that every object of JavaScript has.
+  assert.deepEqual(await customOf(["AppVersion", "2.6"], ["DocSecurity", "secret"], ["constructor", "Ann"]), [
+    "AppVersion (custom): 2.6",
+    "DocSecurity (custom): secret",
+    "constructor (custom): Ann",
+  ]);
+});
+
 test("still shows the text if the properties are damaged", async (t) => {
   const lines = await contentOf(t, wordWithProperties("<broken"));
   assert.deepEqual(lines.slice(0, 3), ["Text", "", "== Properties"]);

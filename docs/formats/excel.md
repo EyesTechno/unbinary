@@ -74,7 +74,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 - The passwords of protected sheets, or if one changed. You only see that there is one.
 - How Excel would show a number: it is `0.21`, not `21 %`.
 - The new result of a formula, if the program that changed the file did not calculate it.
-- The properties that change on every save: dates, the last user, and counts of words or versions.
+- The properties that change on every save: dates, the last user, and counts of words or versions. Nor the ones that LibreOffice adds to a file of Microsoft Office, such as `AppVersion`, if they have what Office writes there.
 - Binary `.xlsb` files and files with a password. Old `.xls` files have [their own page](excel-old.md).
 
 ## How it was checked

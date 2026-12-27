@@ -11,6 +11,9 @@ TITLES = """title:Title subject:Subject creator:Author Manager:Manager Company:C
 description:Description contentStatus:Status version:Version language:Language HyperlinkBase:Base_of_the_links"""
 OPEN_TITLES = "title:Title subject:Subject initial-creator:Author keyword:Keyword description:Description language:Language"
 
+# What LibreOffice adds to the custom ones when it saves a file of Microsoft Office.
+BY_OFFICE = r"AppVersion=\d+\.\d{4}|DocSecurity=0|(HyperlinksChanged|LinksUpToDate|ScaleCrop|ShareDoc)=(0|1|true|false)"
+
 
 def text(item):
     return re.sub(r"\s*[\r\n]\s*", "<br>", "".join(item.itertext()).strip())
@@ -40,7 +43,8 @@ def show(items, titles):
     for item in items:
         if local(item) in ("property", "user-defined") and text(item):
             name = next((value for key, value in item.attrib.items() if key.split("}")[-1] == "name"), "")
-            lines.append(f"{name} (custom): {text(item)}")
+            if not re.fullmatch(BY_OFFICE, f"{name}={text(item)}"):
+                lines.append(f"{name} (custom): {text(item)}")
     return lines
 
 
