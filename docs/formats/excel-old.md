@@ -7,8 +7,8 @@ For `.xls` and `.xlt` files, also the ones of Excel 5 and 95. From version 0.2.0
  A: Team | B: Cost | C: Since
 -A: Infra | B: 500 | C: 2024-01-31
 +A: Infra | B: 950 | C: 2024-01-31
--A: Total | B: =SUM(B2:B3) -> 1700
-+A: Total | B: =SUM(B2:B3) -> 2150
+-A: Total | B: =SUM(B2:B[row-1]) -> 1700
++A: Total | B: =SUM(B2:B[row-1]) -> 2150
  [frozen] 1 row
 ```
 
@@ -17,7 +17,7 @@ For `.xls` and `.xlt` files, also the ones of Excel 5 and 95. From version 0.2.0
 The lines are like the ones of [`.xlsx` files](excel.md):
 
 - One line for each row, with the letter of each column and without row numbers. Empty rows are counted.
-- Formulas, with the last value that Excel saved after `->`. The file stores them in pieces, and unbinary puts them together again.
+- Formulas, with the last value that Excel saved after `->`. The file stores them in pieces, and unbinary puts them together again. The rows next to a formula are said from its own one, such as `B[row-1]`.
 - Dates and times instead of the numbers that Excel stores.
 - Comments, names, links, merged cells, hidden rows and columns, frozen rows, and which sheets are hidden, protected, charts or have macros of Excel 4.
 - The text of shapes, text boxes and buttons, such as `[shape] Do not edit`, after the comments of each sheet.

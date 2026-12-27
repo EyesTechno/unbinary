@@ -1,3 +1,4 @@
+import { sayNearRows } from "../src/excel-references.js";
 import { child, section, withLabel } from "../src/office.js";
 import { hasBody, propertyLines, Reader, readParts } from "../src/opendocument.js";
 import { chartLines } from "../src/opendocument-charts.js";
@@ -25,36 +26,40 @@ export default {
 
   matches: (file) => hasBody(file, "office:spreadsheet"),
 
-  *lines({ zip }) {
-    const hidden = new Set();
-    const names = [];
-    let sheet;
-    let first = true;
-    for (const { open, close, attributes, element } of readParts(zip, "content.xml", WHOLE)) {
-      if (open === "table:table") {
-        if (!first) yield "";
-        first = false;
-        sheet = new Sheet(attributes["table:name"] ?? "", zip);
-        const note = hidden.has(attributes["table:style-name"]) ? " (hidden)" : "";
-        yield `== Sheet: ${sheet.name}${note}`;
-      } else if (open === "table:table-source" && sheet) yield "(a copy of a sheet of another file)";
-      else if (close === "table:table") {
-        if (sheet) yield* sheet.endLines();
-        sheet = undefined;
-      } else if (open === "table:table-column") {
-        sheet?.addColumns(attributes);
-      } else if (element?.name === "table:table-row" && sheet) yield* sheet.row(element);
-      else if (element?.name === "table:shapes") sheet?.addShapes(element);
-      else if (element?.name === "style:style") {
-        const properties = child(element, "style:table-properties");
-        if (properties?.attributes["table:display"] === "false") hidden.add(element.attributes["style:name"]);
-      } else if (NAMES.has(element?.name)) names.push(nameLine(element.attributes, sheet));
-    }
-    yield* section("Names", names);
-    yield* propertyLines(zip);
-    yield* listOfficeParts(zip);
-  },
+  lines: (file) => bookLines(file, sayNearRows),
+  linesInPlace: (file) => bookLines(file, (formula) => formula),
 };
+
+// `showRows` writes the rows of a formula, as sayNearRows.
+function* bookLines({ zip }, showRows) {
+  const hidden = new Set();
+  const names = [];
+  let sheet;
+  let first = true;
+  for (const { open, close, attributes, element } of readParts(zip, "content.xml", WHOLE)) {
+    if (open === "table:table") {
+      if (!first) yield "";
+      first = false;
+      sheet = new Sheet(attributes["table:name"] ?? "", zip, showRows);
+      const note = hidden.has(attributes["table:style-name"]) ? " (hidden)" : "";
+      yield `== Sheet: ${sheet.name}${note}`;
+    } else if (open === "table:table-source" && sheet) yield "(a copy of a sheet of another file)";
+    else if (close === "table:table") {
+      if (sheet) yield* sheet.endLines();
+      sheet = undefined;
+    } else if (open === "table:table-column") {
+      sheet?.addColumns(attributes);
+    } else if (element?.name === "table:table-row" && sheet) yield* sheet.row(element);
+    else if (element?.name === "table:shapes") sheet?.addShapes(element);
+    else if (element?.name === "style:style") {
+      const properties = child(element, "style:table-properties");
+      if (properties?.attributes["table:display"] === "false") hidden.add(element.attributes["style:name"]);
+    } else if (NAMES.has(element?.name)) names.push(nameLine(element.attributes, sheet));
+  }
+  yield* section("Names", names);
+  yield* propertyLines(zip);
+  yield* listOfficeParts(zip);
+}
 
 function nameLine(attributes, sheet) {
   const range = attributes["table:cell-range-address"];
@@ -77,10 +82,12 @@ class Sheet {
   #empty = 0;
   #reader = new Reader({ children: [] });
   #zip;
+  #showRows;
 
-  constructor(name, zip) {
+  constructor(name, zip, showRows) {
     this.name = name;
     this.#zip = zip;
+    this.#showRows = showRows;
   }
 
   addColumns(attributes) {
@@ -115,13 +122,15 @@ class Sheet {
   }
 
   *row(element) {
+    // The formulas of a row that is there several times are the same in all of them, so they are of no row.
+    const isRepeated = repeated(element, "rows").count > 1;
     const cells = [];
     let column = 1;
     for (const cell of tableItems(element, "table:table-cell", "table:covered-table-cell")) {
       const comment = child(cell, "office:annotation");
       if (comment) this.#addComment(comment, `${columnName(column)}${this.#row}`);
       this.addShapes(cell);
-      const shown = this.#showCell(cell);
+      const shown = this.#showCell(cell, isRepeated);
       this.#addMerged(cell, column);
       const { times, note, count } = repeated(cell, "columns");
       if (shown !== "") {
@@ -157,11 +166,12 @@ class Sheet {
     this.#comments.push(...withLabel(say`[comment ${cell}] ${author}: `, [text]));
   }
 
-  #showCell(cell) {
+  #showCell(cell, isRepeated) {
     const { attributes } = cell;
     if (attributes["table:formula"] === undefined) return this.#showValue(cell);
     const value = this.#showValue(cell, showResult);
     let formula = showFormula(attributes["table:formula"]);
+    if (!isRepeated) formula = this.#showRows(formula, this.#row);
     if (attributes["table:number-matrix-rows-spanned"]) formula = `{${formula}}`;
     return value === "" ? formula : `${formula} -> ${value}`;
   }

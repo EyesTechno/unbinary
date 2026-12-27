@@ -81,7 +81,7 @@ test("does not show the last digits of a long result, which change when it is ca
   const linesOf = (...values) => contentOf(t, makeSheet(row(values.map(result).join(""))));
   assert.deepEqual(await linesOf("0.322580645161291", "123456789012.34", "12345678901234567"), [
     "== Sheet: Budget",
-    "A: =1/A1 -> 0.3225806451613 | B: =1/A1 -> 123456789012.34 | C: =1/A1 -> 12345678901234567",
+    "A: =1/A[row] -> 0.3225806451613 | B: =1/A[row] -> 123456789012.34 | C: =1/A[row] -> 12345678901234567",
   ]);
   assert.deepEqual(await linesOf("0.322580645161291"), await linesOf("0.32258064516129"));
   assert.deepEqual(await contentOf(t, makeSheet(row(number("0.322580645161291")))), [
@@ -96,7 +96,19 @@ test("shows formulas with their last value", async (t) => {
     number("3", `table:formula='${formula}'`) + cell('table:formula="of:={1;2}" table:number-matrix-rows-spanned="1"');
   assert.deepEqual(await contentOf(t, makeSheet(row(cells))), [
     "== Sheet: Budget",
-    `A: =SUM(A1:B$2;$'My .x'.C3)&"[.A1]" -> 3 | B: {={1;2}}`,
+    `A: =SUM(A[row]:B$2;$'My .x'.C3)&"[.A1]" -> 3 | B: {={1;2}}`,
+  ]);
+});
+
+test("says the rows next to a formula from its own one, except in a row that is there several times", async (t) => {
+  const formula = (text) => number("3", `table:formula="of:=${text}"`);
+  const start = row(text("a"), 'table:number-rows-repeated="9"');
+  const rows =
+    row(formula("[.A10]+[.A9]+[$Costs.A10:.B10]")) + row(formula("[.A10]"), 'table:number-rows-repeated="2"');
+  assert.deepEqual((await contentOf(t, makeSheet(start + rows))).slice(10), [
+    "A: =A[row]+A[row-1]+$Costs.A10:B10 -> 3",
+    "A: =A10 -> 3",
+    "A: =A10 -> 3",
   ]);
 });
 

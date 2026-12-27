@@ -196,4 +196,4 @@ Element.__bool__ = lambda self: True
 
 
 if __name__ == "__main__":
-    common.main(reference)
+    common.main(reference, program=common.IN_PLACE)
