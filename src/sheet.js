@@ -51,8 +51,12 @@ export class Ranges {
   #current = new Map();
   #row = 0;
   #last;
+  // What each column with cells says as a whole, and the columns that have some cell that says something else.
+  #textOfColumns = new Map();
+  #mixedColumns = new Set();
 
   add(text, row, column) {
+    if (text !== this.#textOfColumn(column)) this.#mixedColumns.add(column);
     if (row !== this.#row) {
       this.#endRow();
       if (row !== this.#row + 1) this.#above.clear();
@@ -79,12 +83,34 @@ export class Ranges {
   *all() {
     this.#endRow();
     const order = [...this.#groups].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1));
-    for (const [text, ranges] of order) {
+    for (const [text, group] of order) {
+      const whole = group.filter((range) => range.type);
+      const cells = group.filter((range) => !range.type);
+      // All or none, because the ones that are left say which cells do not have it.
+      const ranges = cells.every((range) => this.#isInColumns(text, range)) ? whole : group;
       const sorted = ["column", "row", undefined].flatMap((type) => ranges.filter((range) => range.type === type));
       const shown = sorted.slice(0, MOST_RANGES).map(showRange).join(" ");
       const more = ranges.length - MOST_RANGES;
       yield [more > 0 ? say`${shown} and ${more} more` : shown, text];
     }
+  }
+
+  #textOfColumn(column) {
+    if (!this.#textOfColumns.has(column)) {
+      const isHere = ({ type, from, to }) => type === "column" && column >= from && column <= to;
+      const [text] = [...this.#groups].find(([, ranges]) => ranges.some(isHere)) ?? [""];
+      this.#textOfColumns.set(column, text);
+    }
+    return this.#textOfColumns.get(column);
+  }
+
+  // If the columns of some cells say the same, and no other cell of them says something else. Then the cells are not
+  // needed, and they would change with each new row.
+  #isInColumns(text, { left, right }) {
+    for (let column = left; column <= right; column++) {
+      if (this.#textOfColumn(column) !== text || this.#mixedColumns.has(column)) return false;
+    }
+    return true;
   }
 
   #group(text) {
