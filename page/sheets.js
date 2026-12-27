@@ -14,8 +14,12 @@ const QUOTED = String.raw`'(?:[^']|'')*'`;
 const EXCEL_SHEET = String.raw`\$?(${QUOTED}|[\p{L}\p{N}_.]+)!`;
 const OPENDOCUMENT_SHEET = String.raw`\$?(${QUOTED}|[\p{L}_][\p{L}\p{N}_]*)\.`;
 const PLACE = String.raw`${CELL}(?::${CELL})?|\$?\d+:\$?\d+`;
+// What cannot be next to a reference, because then it is a part of a name.
+const NOT_BEFORE = String.raw`(?<![\p{L}\p{N}_.$'])`;
+const NOT_AFTER = String.raw`(?![\p{L}\p{N}_.(!])`;
+// A text in quotes, which has no references, or one such as "Costs!A1:B2".
 const REFERENCE = new RegExp(
-  String.raw`"(?:[^"]|"")*"|(?<![\p{L}\p{N}_.$'])(?:${EXCEL_SHEET}|${OPENDOCUMENT_SHEET})?(${PLACE})(?![\p{L}\p{N}_.(!])`,
+  String.raw`"(?:[^"]|"")*"|${NOT_BEFORE}(?:${EXCEL_SHEET}|${OPENDOCUMENT_SHEET})?(${PLACE})${NOT_AFTER}`,
   "giu",
 );
 // "== Sheet: Costs (hidden)".

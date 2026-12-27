@@ -56,8 +56,8 @@ export function stylesIn(roots) {
   return used;
 }
 
-// One line for each style that is used, by name: "Title (paragraph, based on Normal): font Arial, 20 pt, bold". Programs
-// add and take away the others on their own. Without `used`, it shows all of them.
+// One line for each style that is used, by name: "Title (paragraph, based on Normal): font Arial, 20 pt, bold".
+// Programs add and take away the others on their own. Without `used`, it shows all of them.
 export function styleLines(root, used) {
   const all = root.children.filter(({ name }) => name === "w:style");
   const byId = new Map(all.map((style) => [style.attributes["w:styleId"], style]));
@@ -99,8 +99,8 @@ function familyOf(style, byId) {
   return [...family];
 }
 
-// With the ones that they are based on, and the ones of what has no style of its own. What uses the styles of lists is in
-// another part.
+// With the ones that they are based on, and the ones of what has no style of its own. What uses the styles of lists is
+// in another part.
 function onlyUsed(styles, byId, used) {
   const shown = new Set();
   for (const style of styles) {
@@ -132,39 +132,29 @@ function describe(item, parent) {
     if (pair && isOn(pair) === isOn(item) && pair.attributes["w:val"] === value) return [];
   }
   if (name in SWITCHES) return SWITCHES[name][isOn(item) ? 0 : 1];
-  switch (name) {
-    case "w:rFonts":
-      return fonts(attributes);
-    case "w:sz":
-      return points(value, 2);
-    case "w:szCs":
-      return say`cs ${points(value, 2)}`;
-    case "w:color":
-      return say`color ${color(value, attributes, "theme")}`;
-    case "w:shd":
-      return shade(attributes);
-    case "w:u":
-      return underline(value);
-    case "w:jc":
-      return say`align ${word(ALIGNMENTS[value] ?? value)}`;
-    case "w:outlineLvl":
-      return say`outline level ${Number(value) + 1}`;
-    case "w:numPr": {
-      const valueOf = (part) => child(item, part)?.attributes["w:val"];
-      return say`list ${valueOf("w:numId") ?? ""} level ${Number(valueOf("w:ilvl") ?? 0) + 1}`;
-    }
-    case "w:spacing":
-      return parent.name === "w:rPr" ? say`letter spacing ${points(value, 20)}` : lengths(attributes, SPACING);
-    case "w:ind":
-      return lengths(attributes, INDENTS);
-    case "w:tabs":
-      return elementsOf(item).map(tabStop);
-    case "w:tblStylePr":
-      return say`${word(attributes["w:type"])} [${describeAll(item)}]`;
-    default:
-      return other(item);
-  }
+  return Object.hasOwn(SETTINGS, name) ? SETTINGS[name](item, value, parent) : other(item);
 }
+
+// What to say of each element, from its value and the rest of it.
+const SETTINGS = {
+  "w:rFonts": ({ attributes }) => fonts(attributes),
+  "w:sz": (item, value) => points(value, 2),
+  "w:szCs": (item, value) => say`cs ${points(value, 2)}`,
+  "w:color": ({ attributes }, value) => say`color ${color(value, attributes, "theme")}`,
+  "w:shd": ({ attributes }) => shade(attributes),
+  "w:u": (item, value) => underline(value),
+  "w:jc": (item, value) => say`align ${word(ALIGNMENTS[value] ?? value)}`,
+  "w:outlineLvl": (item, value) => say`outline level ${Number(value) + 1}`,
+  "w:numPr": (item) => {
+    const valueOf = (part) => child(item, part)?.attributes["w:val"];
+    return say`list ${valueOf("w:numId") ?? ""} level ${Number(valueOf("w:ilvl") ?? 0) + 1}`;
+  },
+  "w:spacing": ({ attributes }, value, parent) =>
+    parent.name === "w:rPr" ? say`letter spacing ${points(value, 20)}` : lengths(attributes, SPACING),
+  "w:ind": ({ attributes }) => lengths(attributes, INDENTS),
+  "w:tabs": (item) => elementsOf(item).map(tabStop),
+  "w:tblStylePr": (item) => say`${word(item.attributes["w:type"])} [${describeAll(item)}]`,
+};
 
 function shade(attributes) {
   const pattern = attributes["w:val"];

@@ -176,43 +176,25 @@ class Document {
   }
 
   *#paragraphs(from, to) {
-    let text = "";
-    let last;
-    // If there is a picture, and not a person who wrote the same.
-    let isPicture = false;
     const fields = new Fields(this.#file, from, to);
-    const tracked = new Tracked();
-    for (const { text: letters, at: start, format, paragraphAt } of this.#file.runs(from, to)) {
+    let open = new Paragraph();
+    for (const { text, at: start, format, paragraphAt } of this.#file.runs(from, to)) {
       const change = changeOf(format);
-      const add = (part) => {
-        if (part) text += tracked.next(change) + part;
-      };
-      for (let index = 0; index < letters.length; index++) {
+      for (let index = 0; index < text.length; index++) {
         const at = start + index;
-        const letter = letters[index];
         const sign = fields.at(at);
-        if (sign !== undefined || fields.isHidden(at)) {
-          add(sign);
-          continue;
+        if (sign !== undefined || fields.isHidden(at)) open.add(sign, change);
+        else if (this.#isParagraphEnd(text[index], at)) {
+          yield open.end(text[index], change, paragraphAt(index));
+          open = new Paragraph();
+        } else {
+          open.place = () => paragraphAt(index);
+          open.add(this.#marks.get(at), change);
+          open.add(this.#showLetter(text[index], format), change);
         }
-        if (this.#isParagraphEnd(letter, at)) {
-          // A new mark cuts a paragraph in two, and without its mark one joins the next, even if all the words stay.
-          if (letter === "\r" && change) add("¶");
-          const isOnlyPicture = isPicture && text === PICTURE;
-          yield { text: text + tracked.next(), end: letter, isPicture: isOnlyPicture, ...paragraphAt(index) };
-          text = "";
-          isPicture = false;
-          last = undefined;
-          continue;
-        }
-        last = () => paragraphAt(index);
-        add(this.#marks.get(at));
-        const shown = this.#showLetter(letter, format);
-        add(shown);
-        if (shown === PICTURE) isPicture = true;
       }
     }
-    if (last) yield { text: text + tracked.next(), end: "", ...last() };
+    if (open.place) yield open.end("", undefined, open.place());
   }
 
   #isParagraphEnd(letter, at) {
@@ -278,6 +260,30 @@ class Tracked {
   }
 }
 
+// A paragraph while its letters are read.
+class Paragraph {
+  // Gives its formats, if it has any letter that is not of a field.
+  place;
+  #text = "";
+  // If there is a picture, and not a person who wrote the same.
+  #hasPicture = false;
+  #tracked = new Tracked();
+
+  add(part, change) {
+    if (!part) return;
+    this.#text += this.#tracked.next(change) + part;
+    if (part === PICTURE) this.#hasPicture = true;
+  }
+
+  // `letter` is the one that ends it, and `place` what the file says about it.
+  end(letter, change, place) {
+    // A new mark cuts a paragraph in two, and without its mark one joins the next, even if all the words stay.
+    if (letter === "\r" && change) this.add("¶", change);
+    const isPicture = this.#hasPicture && this.#text === PICTURE;
+    return { text: this.#text + this.#tracked.next(), end: letter, isPicture, ...place };
+  }
+}
+
 // A field has what it does, which is hidden, and its last result. Links and the ones of forms show more.
 class Fields {
   #signs = new Map();
@@ -286,30 +292,34 @@ class Fields {
   #end = 0;
 
   constructor(file, from, to) {
+    // The fields without their end, each one inside the one before.
     const open = [];
     for (const { text, at, format } of file.runs(from, to)) {
       for (const { index, 0: sign } of text.matchAll(/[\x01\x13-\x15]/g)) {
-        const place = at + index;
-        if (sign === PICTURE_SIGN) {
-          if (open.length > 0 && isOn(format, FORMAT.isData)) open.at(-1).choice ??= choiceIn(file, format);
-          continue;
-        }
-        this.#signs.set(place, "");
-        if (sign === FIELD) open.push({ start: place });
-        else if (sign === RESULT && open.length > 0) open.at(-1).result ??= place;
-        else if (sign === FIELD_END && open.length > 0) {
-          const { start, result = place, choice } = open.pop();
-          const code = textIn(file, start + 1, Math.min(result, start + 5000));
-          const isNumber = isPageField(code) && isPageNumber(textIn(file, result + 1, place));
-          this.#hidden.push([start, isNumber ? place : result]);
-          if (isNumber) this.#signs.set(place, PAGE_NUMBER);
-          if (choice) this.#signs.set(place, choice);
-          const url = linkOf(code);
-          if (url && result < place - 1) this.#signs.set(result, "[").set(place, `](${url})`);
-        }
+        if (sign !== PICTURE_SIGN) this.#readSign(sign, at + index, open, file);
+        else if (open.length > 0 && isOn(format, FORMAT.isData)) open.at(-1).choice ??= choiceIn(file, format);
       }
     }
     this.#hidden.sort(([a], [b]) => a - b);
+  }
+
+  #readSign(sign, place, open, file) {
+    this.#signs.set(place, "");
+    if (sign === FIELD) open.push({ start: place });
+    else if (sign === RESULT && open.length > 0) open.at(-1).result ??= place;
+    else if (sign === FIELD_END && open.length > 0) this.#close(open.pop(), place, file);
+  }
+
+  // `end` is the place where the field ends. The ones without a result are hidden until there.
+  #close({ start, result: ownResult, choice }, end, file) {
+    const result = ownResult ?? end;
+    const code = textIn(file, start + 1, Math.min(result, start + 5000));
+    const isNumber = isPageField(code) && isPageNumber(textIn(file, result + 1, end));
+    this.#hidden.push([start, isNumber ? end : result]);
+    if (isNumber) this.#signs.set(end, PAGE_NUMBER);
+    if (choice) this.#signs.set(end, choice);
+    const url = linkOf(code);
+    if (url && result < end - 1) this.#signs.set(result, "[").set(end, `](${url})`);
   }
 
   // What to show for the sign of a field, or undefined if there is none here.

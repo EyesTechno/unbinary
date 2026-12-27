@@ -67,8 +67,8 @@ export default {
     yield* section("Pages", contentLines(read));
   },
 
-  // The same with everything in the line and the page where the file has it, for a program that has the two versions and
-  // finds out on its own what moved.
+  // The same with everything in the line and the page where the file has it, for a program that has the two versions
+  // and finds out on its own what moved.
   *linesInPlace({ bytes }) {
     const pdf = new Pdf(bytes);
     const pages = pagesOf(pdf);

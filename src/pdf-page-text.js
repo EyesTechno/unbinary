@@ -11,7 +11,8 @@ const SAME_DIRECTION = 0.95;
 // Before a letter that is to the left of the others, with and without a space.
 const GAP_BACK = Symbol("a space, and back");
 const BACK = Symbol("back");
-// Before a letter that goes under the accent that was drawn before it, and how far back it starts, in halves of the size.
+// Before a letter that goes under the accent that was drawn before it, and how far back it starts, in halves of the
+// size.
 const UNDER = Symbol("under");
 const BELOW = -0.4;
 // The accents that TeX draws on their own, with the mark that goes after a letter for each one.

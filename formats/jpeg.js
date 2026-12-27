@@ -42,28 +42,44 @@ export default {
 const isApplication = (marker) => marker >= 0xe0 && marker <= 0xef;
 const isFrame = (marker) => marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
 
+// The parts for programs that are known: how each one starts, and where what it says goes.
+const APPLICATIONS = [
+  { marker: 0xe0, start: JFIF, least: 14, add: ({ details }, content) => details.push(...describeJfif(content)) },
+  {
+    marker: 0xe1,
+    start: EXIF,
+    add: ({ sections }, content) => sections.push(exifLines(content.subarray(EXIF.length))),
+  },
+  { marker: 0xe1, start: XMP, add: ({ sections }, content) => sections.push(xmpLines(content.subarray(XMP.length))) },
+  {
+    marker: 0xe2,
+    start: PROFILE,
+    add: ({ profiles }, content) => profiles.push(content.subarray(PROFILE.length)),
+  },
+];
+
 // What programs add to the image: its comments, the sections of EXIF and XMP, and its color profile.
 function readDetails(parts) {
-  const details = [];
-  const sections = [];
-  const profiles = [];
+  const found = { details: [], sections: [], profiles: [] };
   for (const { marker, content } of parts) {
-    const starts = (text) => content.toString("latin1", 0, text.length) === text;
-    if (marker === COMMENT) details.push(...`Comment: ${content.toString().replace(/\0+$/, "")}`.split(/\r?\n/));
-    else if (!isApplication(marker)) continue;
-    else if (marker === 0xe0 && starts(JFIF) && content.length >= 14) details.push(...describeJfif(content));
-    else if (marker === 0xe1 && starts(EXIF)) sections.push(exifLines(content.subarray(EXIF.length)));
-    else if (marker === 0xe1 && starts(XMP)) sections.push(xmpLines(content.subarray(XMP.length)));
-    else if (marker === 0xe2 && starts(PROFILE)) profiles.push(content.subarray(PROFILE.length));
-    else {
-      const [name] = /^[\x20-\x7e]*/.exec(content.toString("latin1", 0, 40));
-      details.push(`APP${marker - 0xe0}${name ? ` ${name}` : ""}: ${checksum(content)}`);
-    }
+    if (marker === COMMENT) found.details.push(...`Comment: ${content.toString().replace(/\0+$/, "")}`.split(/\r?\n/));
+    else if (isApplication(marker)) addApplication(found, marker, content);
   }
+  const { details, sections, profiles } = found;
   // A large profile is in several parts, each one with its number.
   profiles.sort(([a], [b]) => a - b);
   const profile = profiles.length > 0 ? Buffer.concat(profiles.map((part) => part.subarray(2))) : undefined;
   return { details, sections, profile };
+}
+
+function addApplication(found, marker, content) {
+  const starts = (text) => content.toString("latin1", 0, text.length) === text;
+  const known = APPLICATIONS.find(
+    (kind) => kind.marker === marker && starts(kind.start) && content.length >= (kind.least ?? 0),
+  );
+  if (known) return known.add(found, content);
+  const [name] = /^[\x20-\x7e]*/.exec(content.toString("latin1", 0, 40));
+  return found.details.push(`APP${marker - 0xe0}${name ? ` ${name}` : ""}: ${checksum(content)}`);
 }
 
 function* describeJfif(content) {

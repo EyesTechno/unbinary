@@ -57,15 +57,15 @@ const CHARACTERS = {
 const SKIPPED = new Set(
   `fonttbl colortbl stylesheet info filetbl listtable listoverridetable revtbl rsidtbl generator pict objdata shprslt
   nonshppict nonesttables sn sv sp pntxta pntxtb ftnsep ftnsepc ftncn aftnsep aftnsepc aftncn xe tc rxe txe comment
-  template bkmkstart bkmkend private pgdsctbl themedata colorschememapping latentstyles datastore xmlnstbl mmathPr mmathPict`.split(
-    /\s+/,
-  ),
+  template bkmkstart bkmkend private pgdsctbl themedata colorschememapping latentstyles datastore xmlnstbl mmathPr
+  mmathPict`.split(/\s+/),
 );
 const KEPT = new Set(["shpinst", "do", "ud", "shppict", "nesttableprops", "moMath", "moMathPara"]);
 
-const NOTES = { footnote: "footnote", annotation: "comment" };
-const BOXES = new Set(["shptxt", "dptxbxtext"]);
+const PAGE_PART = /^(header|footer)[lrf]?$/;
 const PAGE_PARTS = { header: "Header", footer: "Footer" };
+// These two have nothing to show inside a group that is skipped.
+const ONLY_IF_SHOWN = new Set(["pict", "formfield"]);
 export const PROPERTIES = {
   title: "Title",
   subject: "Subject",
@@ -75,6 +75,22 @@ export const PROPERTIES = {
   category: "Category",
   keywords: "Keywords",
   doccomm: "Description",
+};
+
+// Where the text of a group goes if it is not part of the document, by its key. The other keys are properties.
+const KEPT_TEXTS = {
+  instruction: ({ field }, text) => {
+    field.instruction += text;
+  },
+  label: ({ label }, text) => {
+    label.text += text;
+  },
+  entry: ({ form }, text) => {
+    form.entries[form.entries.length - 1] += text;
+  },
+  style: ({ style }, text) => {
+    style.name += text;
+  },
 };
 
 const CONTROL = /([a-z]+)(-?\d+)? ?/iy;
@@ -106,38 +122,47 @@ export class Reader {
   }
 
   read() {
-    const source = this.#source;
-    let state = { text: this.body, skipped: false, unicodeSkip: 1 };
-    const open = [];
+    // The state of each group that is open, after the one of the file.
+    const states = [{ text: this.body, skipped: false, unicodeSkip: 1 }];
     let at = 0;
-
-    while (at < source.length) {
-      const character = source[at];
+    while (at < this.#source.length) {
+      const character = this.#source[at];
       if (character === "{") {
-        this.#endPiece(state);
-        open.push(state);
-        if (open.length > LIMITS.depth) throw new Unreadable("it has too many groups inside others");
-        state = { ...state, isNew: true, onEnd: undefined, image: undefined };
+        this.#openGroup(states);
         at++;
       } else if (character === "}") {
-        this.#endPiece(state);
-        state.onEnd?.();
-        state = open.pop();
+        this.#closeGroup(states);
         at++;
         // What comes after the end is not part of the document.
-        if (open.length === 0) break;
-      } else if (character === "\r" || character === "\n") at++;
-      else if (character === "\\") at = this.#control(at + 1, state);
-      else {
-        PLAIN.lastIndex = at;
-        const text = PLAIN.exec(source)[0];
-        this.#addPlain(text, state);
-        state.isNew = false;
-        at += text.length;
-      }
+        if (states.length <= 1) break;
+      } else if (character === "\\") at = this.#control(at + 1, states.at(-1));
+      else at = this.#plain(at, states.at(-1));
     }
-    this.#flush(state);
+    this.#flush(states.at(-1));
     this.body.end();
+  }
+
+  #openGroup(states) {
+    const outer = states.at(-1);
+    this.#endPiece(outer);
+    if (states.length > LIMITS.depth) throw new Unreadable("it has too many groups inside others");
+    states.push({ ...outer, isNew: true, onEnd: undefined, image: undefined });
+  }
+
+  #closeGroup(states) {
+    const state = states.pop();
+    this.#endPiece(state);
+    state.onEnd?.();
+  }
+
+  // Reads the text until the next sign, and returns where it ends. The ends of the lines are not part of it.
+  #plain(at, state) {
+    PLAIN.lastIndex = at;
+    const text = PLAIN.exec(this.#source)?.[0];
+    if (text === undefined) return at + 1;
+    this.#addPlain(text, state);
+    state.isNew = false;
+    return at + text.length;
   }
 
   #endPiece(state) {
@@ -199,10 +224,12 @@ export class Reader {
     if (!Reader.#known.has(word) && !state.image) return;
     if (Object.hasOwn(Reader.#settings, word)) Reader.#settings[word](this, value, state, data);
     else if (state.image) state.image.type = imageType(word) ?? state.image.type;
-    else if (state.skipped) return;
-    else if (Object.hasOwn(CHARACTERS, word)) this.#add(CHARACTERS[word], state);
-    else if (state.key) return;
-    else if (Object.hasOwn(Reader.#words, word)) Reader.#words[word](this, value, state);
+    else if (!state.skipped) this.#shownWord(word, value, state);
+  }
+
+  #shownWord(word, value, state) {
+    if (Object.hasOwn(CHARACTERS, word)) this.#add(CHARACTERS[word], state);
+    else if (!state.key && Object.hasOwn(Reader.#words, word)) Reader.#words[word](this, value, state);
   }
 
   // What says how to read the text counts everywhere, also where there is nothing to show.
@@ -333,25 +360,41 @@ export class Reader {
   }
 
   #startPlace(word, state, isOptional) {
-    if (word === "pict" && !state.skipped) this.#startImage(state);
-    else if (SKIPPED.has(word) || /^m\w+Pr$/.test(word)) state.skipped = true;
-    else if (word === "listtext" || word === "pntext") this.#startLabel(state);
-    else if (Object.hasOwn(NOTES, word)) this.#startNote(NOTES[word], state);
-    else if (BOXES.has(word)) {
-      const { text } = state;
-      state.text = new Text();
-      state.onEnd = () => text.boxes.push(...state.text.end());
-    } else if (/^(header|footer)[lrf]?$/.test(word)) {
-      state.text = new Text();
-      state.onEnd = () => this.#addPagePart(PAGE_PARTS[word.slice(0, 6)], state.text.end());
-    } else if (word === "field") state.field = { instruction: "" };
-    else if (word === "fldinst" && state.field) state.key = "instruction";
-    else if (word === "formfield" && state.field && !state.skipped) this.#startForm(state);
-    else if (word === "fldrslt" && state.field) this.#startResult(state);
-    else if (isOptional && !KEPT.has(word)) state.skipped = true;
+    const start = Reader.#startOf(word, state);
+    if (start) start(this, state);
+    else if (PAGE_PART.test(word)) this.#startPagePart(PAGE_PARTS[word.slice(0, 6)], state);
+    else if (SKIPPED.has(word) || /^m\w+Pr$/.test(word) || (isOptional && !KEPT.has(word))) state.skipped = true;
     else return false;
     return true;
   }
+
+  static #startOf(word, state) {
+    if (state.skipped && ONLY_IF_SHOWN.has(word)) return undefined;
+    if (state.field && Object.hasOwn(Reader.#fieldPlaces, word)) return Reader.#fieldPlaces[word];
+    return Object.hasOwn(Reader.#places, word) ? Reader.#places[word] : undefined;
+  }
+
+  static #places = {
+    pict: (reader, state) => reader.#startImage(state),
+    listtext: (reader, state) => reader.#startLabel(state),
+    pntext: (reader, state) => reader.#startLabel(state),
+    footnote: (reader, state) => reader.#startNote("footnote", state),
+    annotation: (reader, state) => reader.#startNote("comment", state),
+    shptxt: (reader, state) => reader.#startBox(state),
+    dptxbxtext: (reader, state) => reader.#startBox(state),
+    field: (reader, state) => {
+      state.field = { instruction: "" };
+    },
+  };
+
+  // The ones that only mean something inside a field.
+  static #fieldPlaces = {
+    fldinst: (reader, state) => {
+      state.key = "instruction";
+    },
+    formfield: (reader, state) => reader.#startForm(state),
+    fldrslt: (reader, state) => reader.#startResult(state),
+  };
 
   // In the list of styles, where the text of each one is its name.
   #startStyle(number, state) {
@@ -391,6 +434,17 @@ export class Reader {
       const content = Buffer.concat([Buffer.from(digits, "hex"), ...image.binary]);
       text.line += `[${image.type} ${checksum(content)}]`;
     };
+  }
+
+  #startBox(state) {
+    const { text } = state;
+    state.text = new Text();
+    state.onEnd = () => text.boxes.push(...state.text.end());
+  }
+
+  #startPagePart(title, state) {
+    state.text = new Text();
+    state.onEnd = () => this.#addPagePart(title, state.text.end());
   }
 
   #startForm(state) {
@@ -481,10 +535,7 @@ export class Reader {
 
   #add(text, state) {
     if (state.skipped || text === "\0") return;
-    if (state.key === "instruction") state.field.instruction += text;
-    else if (state.key === "label") state.label.text += text;
-    else if (state.key === "entry") state.form.entries[state.form.entries.length - 1] += text;
-    else if (state.key === "style") state.style.name += text;
+    if (Object.hasOwn(KEPT_TEXTS, state.key)) KEPT_TEXTS[state.key](state, text);
     else if (state.key) this.properties[state.key] += text;
     else if (text === "\n") {
       state.text.breakLine(state.text.cells.length > 0 || (this.#inTable && state.text === this.body));

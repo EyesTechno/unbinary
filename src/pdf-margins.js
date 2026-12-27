@@ -95,8 +95,8 @@ function numbersByPlace(outer) {
   return groups.values();
 }
 
-// The pieces of a list where the number goes up one for each page. A slide that shows something new in several steps has
-// the same one in all of them, and others do not count. In other places, that could be the number of a chapter.
+// The pieces of a list where the number goes up one for each page. A slide that shows something new in several steps
+// has the same one in all of them, and others do not count. In other places, that could be the number of a chapter.
 function countingRuns(numbers, isOfSlide) {
   const runs = [];
   for (const number of numbers) {

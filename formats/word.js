@@ -148,8 +148,8 @@ function* paragraph(element, context) {
   yield* boxes;
 }
 
-// The signs for the mark that ends a paragraph, if it changed. A new one cuts a paragraph in two, and without its mark a
-// paragraph joins the next one, even if all the words stay.
+// The signs for the mark that ends a paragraph, if it changed. A new one cuts a paragraph in two, and without its mark
+// a paragraph joins the next one, even if all the words stay.
 function signsOfMark(element) {
   const changes = child(child(element, "w:pPr"), "w:rPr")?.children ?? [];
   // One that somebody inserted and somebody else deleted has both.

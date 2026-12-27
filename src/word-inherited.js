@@ -1,5 +1,5 @@
-// What a style says again, although it would be the same without it. Word only writes what is different from the style it
-// is based on, and LibreOffice writes much more, so each style changed from one to the other.
+// What a style says again, although it would be the same without it. Word only writes what is different from the style
+// it is based on, and LibreOffice writes much more, so each style changed from one to the other.
 import { child } from "./office.js";
 
 const GROUPS = { __proto__: null, paragraph: ["w:pPr", "w:rPr"], table: ["w:tblPr"] };
@@ -81,8 +81,8 @@ function eachAlone(attributes) {
 // In the text, "w:spacing" is the space between letters.
 const saysSeveral = (item, group) => item.name in SEVERAL && !(item.name === "w:spacing" && group === "w:rPr");
 
-// The style without what it repeats. `family` has the ones that it is based on, the nearest first, and then the defaults
-// of the document. `inTables` is what saidByTables gives.
+// The style without what it repeats. `family` has the ones that it is based on, the nearest first, and then the
+// defaults of the document. `inTables` is what saidByTables gives.
 export function withoutInherited(style, type, family, inTables) {
   const isInList = [style, ...family].some((item) => child(child(item, "w:pPr"), "w:numPr"));
   const children = style.children.map((group) => {
@@ -144,18 +144,16 @@ function withoutEmptyTabs(item, before) {
 // What the styles of tables say about their text. A paragraph in a table takes it, unless its style says something, so
 // there it is not the same without it.
 export function saidByTables(styles) {
-  const said = new Set();
-  for (const style of styles) {
-    if (style.attributes["w:type"] !== "table") continue;
-    for (const part of [style, ...style.children.filter(({ name }) => name === "w:tblStylePr")]) {
-      for (const group of GROUPS.paragraph) {
-        for (const item of child(part, group)?.children ?? []) {
-          if (!item.name) continue;
-          if (!saysSeveral(item, group)) said.add(item.name);
-          else for (const thing of Object.keys(SEVERAL[item.name](item.attributes))) said.add(`${item.name} ${thing}`);
-        }
-      }
-    }
-  }
-  return said;
+  const parts = styles
+    .filter(({ attributes }) => attributes["w:type"] === "table")
+    .flatMap((style) => [style, ...style.children.filter(({ name }) => name === "w:tblStylePr")]);
+  return new Set(parts.flatMap((part) => GROUPS.paragraph.flatMap((group) => thingsSaid(child(part, group), group))));
+}
+
+function thingsSaid(element, group) {
+  const items = (element?.children ?? []).filter(({ name }) => name);
+  return items.flatMap((item) => {
+    if (!saysSeveral(item, group)) return [item.name];
+    return Object.keys(SEVERAL[item.name](item.attributes)).map((thing) => `${item.name} ${thing}`);
+  });
 }

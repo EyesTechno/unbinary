@@ -26,39 +26,67 @@ export default {
 
   matches: (file) => hasBody(file, "office:spreadsheet"),
 
-  lines: (file) => bookLines(file, sayNearRows),
-  linesInPlace: (file) => bookLines(file, (formula) => formula),
+  lines: ({ zip }) => new Book(zip, sayNearRows).lines(),
+  linesInPlace: ({ zip }) => new Book(zip, (formula) => formula).lines(),
 };
 
-// `showRows` writes the rows of a formula, as sayNearRows.
-function* bookLines({ zip }, showRows) {
-  const hidden = new Set();
-  const names = [];
-  let sheet;
-  let first = true;
-  for (const { open, close, attributes, element } of readParts(zip, "content.xml", WHOLE)) {
-    if (open === "table:table") {
-      if (!first) yield "";
-      first = false;
-      sheet = new Sheet(attributes["table:name"] ?? "", zip, showRows);
-      const note = hidden.has(attributes["table:style-name"]) ? " (hidden)" : "";
-      yield `== Sheet: ${sheet.name}${note}`;
-    } else if (open === "table:table-source" && sheet) yield "(a copy of a sheet of another file)";
-    else if (close === "table:table") {
-      if (sheet) yield* sheet.endLines();
-      sheet = undefined;
-    } else if (open === "table:table-column") {
-      sheet?.addColumns(attributes);
-    } else if (element?.name === "table:table-row" && sheet) yield* sheet.row(element);
-    else if (element?.name === "table:shapes") sheet?.addShapes(element);
-    else if (element?.name === "style:style") {
-      const properties = child(element, "style:table-properties") ?? child(element, "style:properties");
-      if (properties?.attributes["table:display"] === "false") hidden.add(element.attributes["style:name"]);
-    } else if (NAMES.has(element?.name)) names.push(nameLine(element.attributes, sheet));
+class Book {
+  #names = [];
+  // The styles of the sheets that nobody sees.
+  #hidden = new Set();
+  // The sheet that is open.
+  #sheet;
+  #isFirst = true;
+  #zip;
+  #showRows;
+
+  // `showRows` writes the rows of a formula, as sayNearRows.
+  constructor(zip, showRows) {
+    this.#zip = zip;
+    this.#showRows = showRows;
   }
-  yield* section("Names", names);
-  yield* propertyLines(zip);
-  yield* listOfficeParts(zip);
+
+  *lines() {
+    for (const { open, close, attributes, element } of readParts(this.#zip, "content.xml", WHOLE)) {
+      if (open) yield* this.#open(open, attributes);
+      else if (element) yield* this.#read(element);
+      else if (close === "table:table") {
+        if (this.#sheet) yield* this.#sheet.endLines();
+        this.#sheet = undefined;
+      }
+    }
+    yield* section("Names", this.#names);
+    yield* propertyLines(this.#zip);
+    yield* listOfficeParts(this.#zip);
+  }
+
+  *#open(name, attributes) {
+    if (name === "table:table") yield* this.#openSheet(attributes);
+    else if (name === "table:table-source" && this.#sheet) yield "(a copy of a sheet of another file)";
+    else if (name === "table:table-column") this.#sheet?.addColumns(attributes);
+  }
+
+  *#openSheet(attributes) {
+    if (!this.#isFirst) yield "";
+    this.#isFirst = false;
+    this.#sheet = new Sheet(attributes["table:name"] ?? "", this.#zip, this.#showRows);
+    const note = this.#hidden.has(attributes["table:style-name"]) ? " (hidden)" : "";
+    yield `== Sheet: ${this.#sheet.name}${note}`;
+  }
+
+  // What is read at once.
+  *#read(element) {
+    const { name, attributes } = element;
+    if (name === "table:table-row" && this.#sheet) yield* this.#sheet.row(element);
+    else if (name === "table:shapes") this.#sheet?.addShapes(element);
+    else if (name === "style:style") this.#addStyle(element);
+    else if (NAMES.has(name)) this.#names.push(nameLine(attributes, this.#sheet));
+  }
+
+  #addStyle(style) {
+    const properties = child(style, "style:table-properties") ?? child(style, "style:properties");
+    if (properties?.attributes["table:display"] === "false") this.#hidden.add(style.attributes["style:name"]);
+  }
 }
 
 function nameLine(attributes, sheet) {
@@ -204,8 +232,8 @@ class Sheet {
   }
 }
 
-// LibreOffice calculates the formulas again when it saves the file, and the last digits of a long result can change with
-// the version or the computer.
+// LibreOffice calculates the formulas again when it saves the file, and the last digits of a long result can change
+// with the version or the computer.
 const RESULT_DIGITS = 13;
 function showResult(text) {
   const isLong = /\.\d{6,}/.test(text) && Number.isFinite(Number(text));

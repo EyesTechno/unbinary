@@ -94,6 +94,21 @@ function readWoff(bytes) {
 function readWoff2(bytes) {
   if (bytes.toString("latin1", 4, 8) === "ttcf")
     throw new Unreadable("it has several fonts in WOFF2, which is not supported");
+  const { entries, end } = readWoff2Entries(bytes);
+  const total = entries.reduce((sum, { size }) => sum + size, 0);
+  const packedContent = slice(bytes, end, bytes.readUInt32BE(20));
+  const content = unpack(brotliDecompressSync, packedContent, total, LIMITS.unpackedBytes - total);
+  const tables = new Map();
+  let from = 0;
+  for (const { tag, packed, size } of entries) {
+    tables.set(tag, { content: slice(content, from, size), packed });
+    from += size;
+  }
+  return tables;
+}
+
+// The name and the size of each table, and where the list of them ends.
+function readWoff2Entries(bytes) {
   const entries = [];
   const count = bytes.readUInt16BE(12);
   let at = 48;
@@ -118,20 +133,7 @@ function readWoff2(bytes) {
     const size = length();
     entries.push({ tag, packed, size: packed ? length() : size });
   }
-  const total = entries.reduce((sum, { size }) => sum + size, 0);
-  const content = unpack(
-    brotliDecompressSync,
-    slice(bytes, at, bytes.readUInt32BE(20)),
-    total,
-    LIMITS.unpackedBytes - total,
-  );
-  const tables = new Map();
-  let from = 0;
-  for (const { tag, packed, size } of entries) {
-    tables.set(tag, { content: slice(content, from, size), packed });
-    from += size;
-  }
-  return tables;
+  return { entries, end: at };
 }
 
 function unpack(method, packed, size, left) {

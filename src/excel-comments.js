@@ -25,11 +25,10 @@ function readNotes(zip, part) {
   let note;
   for (const event of readOfficeXml(zip, part)) {
     const { open, close, attributes, text } = event;
-    if (open === "s:author") {
-      inAuthor = true;
-      authors.push("");
-    } else if (close === "s:author") inAuthor = false;
-    else if (inAuthor && text) authors[authors.length - 1] += text;
+    if ((open ?? close) === "s:author") {
+      inAuthor = open !== undefined;
+      if (inAuthor) authors.push("");
+    } else if (inAuthor && text) authors[authors.length - 1] += text;
     else if (open === "s:comment") {
       note = { cell: attributes.ref, author: authors[Number(attributes.authorId)] ?? "", content: new RichText() };
     } else if (close === "s:comment") {

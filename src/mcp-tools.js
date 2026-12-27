@@ -41,8 +41,8 @@ const READ = {
   name: "read_binary_file",
   title: "Read a binary file as text",
   describe: (extensions) =>
-    `Returns the text of a file that is not plain text, such as a document, spreadsheet, presentation, PDF or database: ` +
-    `its paragraphs, cells, rows or settings, then its size and checksum. Extensions: ${extensions}. ` +
+    `Returns the text of a file that is not plain text, such as a document, spreadsheet, presentation, PDF or ` +
+    `database: its paragraphs, cells, rows or settings, then its size and checksum. Extensions: ${extensions}. ` +
     `Not for source code or other plain text, and not to see a page or a picture as it looks. ` +
     `To know what changed, use the other tools.`,
   properties: { path: path("The file."), ...PAGING },

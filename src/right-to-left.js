@@ -5,8 +5,8 @@ const RIGHT_TO_LEFT = new RegExp(`[${LETTERS}]`, "u");
 const MARKS = /^\p{M}+$/u;
 
 // One letter for what each piece of a line is, so that patterns can look for what goes together:
-// "R" for letters from right to left, "M" for the marks on them, "L" for other letters, "D" for digits, "S" for what can
-// be between digits, "T" for what can be next to a number, and "N" for the rest.
+// "R" for letters from right to left, "M" for the marks on them, "L" for other letters, "D" for digits, "S" for what
+// can be between digits, "T" for what can be next to a number, and "N" for the rest.
 function kindOf(piece) {
   if (MARKS.test(piece)) return "M";
   if (/\p{Nd}/u.test(piece)) return "D";
@@ -27,8 +27,8 @@ export const isRightToLeft = (text) => text.charCodeAt(0) >= FIRST && RIGHT_TO_L
 export const hasRightToLeft = (text) => RIGHT_TO_LEFT.test(text);
 
 // The lines of a page as text. Each one is text already, or `runs`: a list of pieces for each part of it that goes from
-// left to right in the page, where a piece is what the file draws at once, such as a letter or "fi". The runs are in the
-// order of the file.
+// left to right in the page, where a piece is what the file draws at once, such as a letter or "fi". The runs are in
+// the order of the file.
 export function inReadingOrder(lines) {
   if (lines.every((line) => typeof line === "string")) return lines;
   const isPageMostly = isMostly(lines.map((line) => (typeof line === "string" ? line : textOf(line))).join(""));
@@ -96,7 +96,8 @@ const OTHER_WAY = {
   "»": "«",
 };
 
-// A bracket that opens a text from right to left looks like one that closes. Files say what it is or what it looks like.
+// A bracket that opens a text from right to left looks like one that closes. Files say what it is or what it looks
+// like.
 function withRightBrackets(text) {
   if (isBalanced(text)) return text;
   const turned = text.replace(/[()[\]{}<>«»]/g, (bracket) => OTHER_WAY[bracket]);
