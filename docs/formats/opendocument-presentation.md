@@ -39,6 +39,7 @@ For `.odp`, `.otp`, `.odg` and `.otg` files, from LibreOffice and others. From v
 
 - Shapes without text, positions, lines, animations and transitions, and what the styles with a name and the master slides say. You only see that something changed, not where or how.
 - In the formats, what LibreOffice writes on its own, such as the language, and the formats of notes and comments.
+- Which text got another format, if that changes what most of the text of its kind has. Then the line `Most text` changes, and the lines of the rest of that kind too, also for text that nobody changed.
 - Text of the master slides, of charts and of formulas, and the alternative text of images.
 - What happens with a click on a shape, and the date that is the same in all the slides.
 - The properties that change on every save: dates, the last user, and counts of words or versions.
