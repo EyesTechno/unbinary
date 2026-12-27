@@ -15,84 +15,45 @@ const BACK = Symbol("back");
 // The text of a page. Letters go in the order of the file, and where they are says if there is a space or a new line
 // before them.
 export class PageText {
-  // The text after the last line from right to left, and where its last line starts.
-  #text = "";
-  #lineStart = 0;
+  #lines = [];
+  // The line that is being read, which is the last one.
+  #line;
+  #length = 0;
   #endsInSpace = false;
   // Where the last letter ends, with its shape.
   #end;
-  // The lines before #text, with several in the same text or one in pieces. See inReadingOrder.
-  #done = [];
-  #doneLength = 0;
-  // The last line in pieces, if it has letters from right to left.
-  #runs;
-  // Where the last run starts, or the line if it only has one.
-  #runStart;
 
   add(text, x, y, shape, width) {
-    if (this.#doneLength + this.#text.length > LIMITS.outputLength) throw tooMuchText();
+    if (this.#length > LIMITS.outputLength) throw tooMuchText();
     const shown = SPECIAL.test(text) ? readable(text) : text;
     const before = this.#end && text ? this.#separator(shown, x, y, shape, width) : "";
-    if (!this.#end || before === "\n") this.#runStart = { x, y };
-    if (this.#runs || isRightToLeft(shown)) this.#addToRuns(shown, before, x, y);
-    else {
-      if (before === "\n") this.#lineStart = this.#text.length + 1;
-      this.#text += before + shown;
-    }
+    const isNewLine = !this.#end || before === "\n";
+    if (isNewLine) this.#startLine(x, y);
+    this.#line.add(shown, isNewLine ? "" : before, x, y);
+    this.#length += shown.length + 1;
     // Looking for it in all the text of the page would take longer with each letter.
     if (before || shown) this.#endsInSpace = shown === "" || /\s$/.test(shown);
     // The marks on a letter do not take more place than the letter.
-    if (this.#runs && this.#end && before !== "\n" && width === 0) return;
+    if (this.#line.runs && !isNewLine && width === 0) return;
     this.#end = { x: x + shape.right * width, y: y + shape.up * width, shape };
+    if (shown.trim()) this.#line.measure(x, y, this.#end);
   }
 
+  // The lines that are not empty, each one as { text, place }.
   lines() {
-    return this.#all()
-      .split("\n")
-      .map((line) => line.trimEnd())
-      .filter(Boolean);
+    const texts = inReadingOrder(this.#lines.map(({ text, runs }) => runs ?? text));
+    return texts
+      .map((text, index) => ({ text: text.trimEnd(), place: this.#lines[index].place }))
+      .filter(({ text }) => text);
   }
 
   count(letter) {
-    return this.#all().split(letter).length - 1;
+    return this.#lines.reduce((count, line) => count + line.count(letter), 0);
   }
 
-  #all() {
-    this.#endRuns();
-    return [...inReadingOrder(this.#done), this.#text].join("\n");
-  }
-
-  #addToRuns(text, before, x, y) {
-    if (before === "\n") {
-      if (this.#runs) this.#endRuns();
-      else this.#text += "\n";
-      this.#lineStart = this.#text.length;
-      if (!isRightToLeft(text)) {
-        this.#text += text;
-        return;
-      }
-    }
-    if (!this.#runs) {
-      // Most lines never need their pieces, so they are made now.
-      this.#runs = [[...this.#text.slice(this.#lineStart)]];
-      this.#done.push(this.#text.slice(0, this.#lineStart));
-      this.#doneLength += this.#text.length;
-      this.#text = "";
-      this.#lineStart = 0;
-    }
-    if (before === GAP_BACK) this.#runs.push([" "]);
-    else if (before === " ") this.#runs.at(-1).push(" ");
-    if (before === GAP_BACK || before === BACK) {
-      this.#runs.push([]);
-      this.#runStart = { x, y };
-    }
-    if (text) this.#runs.at(-1).push(text);
-    this.#doneLength += text.length + 1;
-  }
-
-  #endRuns() {
-    if (this.#runs) this.#done.push(this.#runs);
-    this.#runs = undefined;
+  #startLine(x, y) {
+    this.#line = new Line(x, y);
+    this.#lines.push(this.#line);
   }
 
   // What goes before a letter: a space, a new line, nothing, or that the line goes back for it.
@@ -116,17 +77,69 @@ export class PageText {
 
   // From right to left, the line goes on at the left, if nothing is there yet.
   #goBack(text, x, y, { direction, size, right, up }, width) {
-    if (!this.#runs && !isRightToLeft(text)) return "\n";
+    if (!this.#line.runs && !isRightToLeft(text)) return "\n";
     const [across, down] = direction;
-    const free = across * (this.#runStart.x - x - right * width) + down * (this.#runStart.y - y - up * width);
+    const start = this.#line.runStart;
+    const free = across * (start.x - x - right * width) + down * (start.y - y - up * width);
     if (free < -size / 2) return "\n";
     return free > (size / 2) * SPACE && this.#needsSpace(text, width) ? GAP_BACK : BACK;
   }
 
   #needsSpace(text, width) {
     // Some files draw the mark of a letter before it, in the middle of its place.
-    const isMark = this.#runs && width === 0;
+    const isMark = this.#line.runs && width === 0;
     return !this.#endsInSpace && !isMark && !/^\s/.test(text);
+  }
+}
+
+class Line {
+  text = "";
+  // The text in pieces, if it has letters from right to left. See inReadingOrder.
+  runs;
+  // Where the last run starts, or the line if it only has one.
+  runStart;
+  // Where the letters are: { left, right, height, size, gap }. The first three are in the direction of the line, so a
+  // page that is turned has the same ones. `gap` is the largest one between two letters.
+  place;
+
+  constructor(x, y) {
+    this.runStart = { x, y };
+  }
+
+  // `before` is what the separator of a page gives, except a new line.
+  add(text, before, x, y) {
+    if (!this.runs && !isRightToLeft(text)) {
+      this.text += before + text;
+      return;
+    }
+    // Most lines never need their pieces, so they are made now.
+    this.runs ??= [[...this.text]];
+    if (before === GAP_BACK) this.runs.push([" "]);
+    else if (before === " ") this.runs.at(-1).push(" ");
+    if (before === GAP_BACK || before === BACK) {
+      this.runs.push([]);
+      this.runStart = { x, y };
+    }
+    if (text) this.runs.at(-1).push(text);
+  }
+
+  // A letter that starts in x and y and ends in `end`.
+  measure(x, y, { x: endX, y: endY, shape }) {
+    const [across, down] = shape.direction;
+    const left = across * x + down * y;
+    const right = across * endX + down * endY;
+    const height = across * y - down * x;
+    this.place ??= { left, right: left, height, size: 0, gap: 0, isVertical: shape.isVertical };
+    const { place } = this;
+    place.gap = Math.max(place.gap, left - place.right);
+    place.right = Math.max(place.right, right);
+    // Small letters above or below the others are not at the height of the line.
+    if (shape.size > place.size) Object.assign(place, { size: shape.size, height });
+  }
+
+  count(letter) {
+    const text = this.runs ? this.runs.flat().join("") : this.text;
+    return text.split(letter).length - 1;
   }
 }
 

@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pikepdf
-from common import main
+from common import IN_PLACE, main
 
 RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
 INVISIBLE = re.compile("[\0-\x1f\x7f-\x9f\xad\u200e\u200f\u202a-\u202e\u2066-\u2069]|\\s|\\\\u\\{[0-9a-f]+\\}")
@@ -175,4 +175,4 @@ def reference(path):
 
 
 if __name__ == "__main__":
-    main(reference, tidy)
+    main(reference, tidy, IN_PLACE)

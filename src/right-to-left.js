@@ -24,6 +24,7 @@ const PARTS = /R(?:[^L]*[RM])?|[^R]+/g;
 // Nearly all the text is below the first of these letters, and comparing numbers takes less than a pattern.
 const FIRST = 0x590;
 export const isRightToLeft = (text) => text.charCodeAt(0) >= FIRST && RIGHT_TO_LEFT.test(text);
+export const hasRightToLeft = (text) => RIGHT_TO_LEFT.test(text);
 
 // The lines of a page as text. Each one is text already, or `runs`: a list of pieces for each part of it that goes from
 // left to right in the page, where a piece is what the file draws at once, such as a letter or "fi". The runs are in the
