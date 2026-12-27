@@ -3,7 +3,7 @@
 Readable `git diff` for Office files, PDFs, databases and other files that git calls binary. [All the formats](docs/formats).
 
 ```bash
-npx github:EyesTechno/unbinary#v0.9.0 setup
+npx github:EyesTechno/unbinary#v1.0.0 setup
 ```
 
 Before:
@@ -41,7 +41,7 @@ Every file ends with its size and checksum, and Office files also list the parts
 
 ## Commands
 
-All of them go after `npx github:EyesTechno/unbinary#v0.9.0`.
+All of them go after `npx github:EyesTechno/unbinary#v1.0.0`.
 
 | Command | What it does |
 | --- | --- |
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - uses: EyesTechno/unbinary@v0.9.0
+      - uses: EyesTechno/unbinary@v1.0.0
 ```
 
 The summary has up to 100 kB for each file and 900 kB in total. To compare with another commit, set `base`, and `fetch-depth: 0` in the checkout.
@@ -109,7 +109,7 @@ Any MCP client can read and compare these files with it. It has three tools, whi
   "mcpServers": {
     "unbinary": {
       "command": "npx",
-      "args": ["-y", "github:EyesTechno/unbinary#v0.9.0", "mcp", "/path/to/folder"]
+      "args": ["-y", "github:EyesTechno/unbinary#v1.0.0", "mcp", "/path/to/folder"]
     }
   }
 }
