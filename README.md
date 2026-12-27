@@ -3,7 +3,7 @@
 Readable `git diff` for Office files, PDFs, databases and other files that git calls binary. [All the formats](docs/formats).
 
 ```bash
-npx github:EyesTechno/unbinary#v0.7.0 setup
+npx github:EyesTechno/unbinary#v0.8.0 setup
 ```
 
 Before:
@@ -33,7 +33,7 @@ It works with `git diff`, `git show`, `git log -p` and `git blame`, on Linux, ma
 
 [docs/formats](docs/formats) has a page for each format, with what it shows, what it does not, and how many real files gave the same result as another program. If something is not in version 0.1.0, it says from which one.
 
-On 77 real changes of Office files and PDFs from public repositories, not used to improve it, the diff showed the change and little else in 70. This was measured with the code after version 0.7.0, and that version had 67. The problem of the other 7 was extra lines, such as the formats of a sheet that move with a new row.
+On 77 real changes of Office files and PDFs from public repositories, not used to improve it, the diff showed the change and little else in 70. This was measured with version 0.8.0; version 0.7.0 had 67. The problem of the other 7 was extra lines, such as the formats of a sheet that move with a new row.
 
 Word, PowerPoint and OpenDocument text and slides also have the formats, such as a word made bold or another margin, in their own section after the text.
 
@@ -41,7 +41,7 @@ Every file ends with its size and checksum, and Office files also list the parts
 
 ## Commands
 
-All of them go after `npx github:EyesTechno/unbinary#v0.7.0`.
+All of them go after `npx github:EyesTechno/unbinary#v0.8.0`.
 
 | Command | What it does |
 | --- | --- |
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - uses: EyesTechno/unbinary@v0.7.0
+      - uses: EyesTechno/unbinary@v0.8.0
 ```
 
 The summary has up to 100 kB for each file and 900 kB in total. To compare with another commit, set `base`, and `fetch-depth: 0` in the checkout.
@@ -109,7 +109,7 @@ Any MCP client can read and compare these files with it. It has three tools, whi
   "mcpServers": {
     "unbinary": {
       "command": "npx",
-      "args": ["-y", "github:EyesTechno/unbinary#v0.7.0", "mcp", "/path/to/folder"]
+      "args": ["-y", "github:EyesTechno/unbinary#v0.8.0", "mcp", "/path/to/folder"]
     }
   }
 }
