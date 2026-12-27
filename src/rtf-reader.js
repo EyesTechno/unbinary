@@ -194,6 +194,8 @@ export class Reader {
       state.isOptional = false;
       if (this.#startGroup(word, state, isOptional)) return;
     }
+    // Almost all the words are about formats that do not show.
+    if (!Reader.#known.has(word) && !state.image) return;
     if (Object.hasOwn(Reader.#settings, word)) Reader.#settings[word](this, value, state, data);
     else if (state.image) state.image.type = imageType(word) ?? state.image.type;
     else if (state.skipped) return;
@@ -288,6 +290,8 @@ export class Reader {
     nestcell: (reader, value, state) => state.text.endLine(true),
     row: (reader, value, state) => state.text.endRow(),
   };
+
+  static #known = new Set([Reader.#settings, CHARACTERS, Reader.#words].flatMap(Object.keys));
 
   #endLine({ text, change }) {
     // A new mark cuts a paragraph in two, and without its mark one joins the next, even if all the words stay.
