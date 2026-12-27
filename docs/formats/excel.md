@@ -20,7 +20,7 @@ For `.xlsx`, `.xlsm`, `.xltx` and `.xltm` files.
 - All the digits of whole numbers, such as an account of 20, although Excel only shows 15. Decimals have 15, as in Excel, so `0.1+0.2` is `0.3` and not `0.30000000000000004`.
 - Text in quotes if it looks like something else, such as `"12"`.
 - Comments with their replies, notes, names, and which sheets are hidden, charts or have macros of Excel 4.
-- Formats after the rows of each sheet, with the cells that have them, merged cells, and hidden rows and columns. The format of the cells that have nothing special is at the end:
+- Formats after the rows of each sheet, with the cells that have them, merged cells, and hidden rows and columns. If a whole column has a format, as in `[format D:D]`, its cells are only listed when one of them has another. The format of the cells that have nothing special is at the end:
 
   ```diff
   -[format B2:B9] number format 0.00
