@@ -122,13 +122,13 @@ def with_checksum(name, content):
 
 def without_number(name):
     """The name without what the program puts in it. In OpenDocument that is all of it."""
-    name = re.sub(r"^((?:word|ppt|xl)/.*[a-z_])\d+(\.\w+)$", r"\1\2", name, flags=re.I)
+    name = re.sub(r"^((?:word|ppt|xl|customXml)/.*[a-z_])\d+(\.\w+)$", r"\1\2", name, flags=re.I)
     return re.sub(r"^(Pictures|media)/[^/]+?(\.\w+)$", r"\1/image\2", name)
 
 
 def office_parts(path):
-    """The parts that the text does not show, and then the others in two lines."""
-    groups = {"text and formats": [], "settings and properties": []}
+    """The parts that the text does not show, and then the others in one line for each group."""
+    groups = {"charts": [], "text and formats": [], "settings and properties": []}
     others = []
     yield from ["", "== Parts"]
     for name, content in read_parts(path):
@@ -136,6 +136,8 @@ def office_parts(path):
             groups["text and formats"].append((name, content))
         elif SAVED.fullmatch(name):
             groups["settings and properties"].append((name, content))
+        elif re.fullmatch(r"(word|ppt|xl)/charts/[^/]+\.xml", name):
+            groups["charts"].append((name, content))
         elif name not in NAMED:
             others.append(part_line(without_number(name), content))
     yield from sorted(others, key=lambda line: line.encode("utf-16-be"))

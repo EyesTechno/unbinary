@@ -43,7 +43,7 @@ For `.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx` and `.ppsm` files.
   - What most of the text has, in presentations with 10 paragraphs or more of its kind, is said once in `== Formats`, with the size of the slides.
 - `[slide number]` and `[date]` for the ones that PowerPoint fills in on its own. A text box with nothing else is left out.
 - Title, author, company, keywords and the rest of the properties of the document, with the ones that its author added.
-- The parts of the file that the lines do not show, such as macros and the pictures of the layouts, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only the position of a shape changes, the first one is what you see.
+- The parts of the file that the lines do not show, such as macros and the pictures of the layouts, with their size and checksum. All the others together have two lines, `(text and formats)` and `(settings and properties)`, because one change in the text changes many of them, and saving the file changes some. If only the position of a shape changes, the first one is what you see. If there are charts, they have another line, `(charts)`, which also changes with their colors.
 
 ## What it does not show
 

@@ -9,14 +9,14 @@ const MOST_PARTS = 200;
 const PARTS = [
   [/(^|\/)media\/|^Pictures\/|\.(png|jpe?g|gif|emf|wmf|svg)$/i, "picture"],
   [/(^|\/)theme\//, "theme"],
-  [/(^|\/)charts?\//, "chart"],
+  [/^\(charts\)$/, "charts"],
   [/vbaProject|^\(macros\)$/, "macros"],
   [/^\(text and formats\)$/, "shown"],
   [/^\(settings and properties\)$/, "saved"],
 ];
-const SEEN = ["picture", "chart", "theme", "macros"];
+const SEEN = ["picture", "charts", "theme", "macros"];
 // These are not the name of a file inside, but many of them together.
-const TOGETHER = /^\((text and formats|settings and properties|macros)\)$/;
+const TOGETHER = /^\((text and formats|settings and properties|charts|macros)\)$/;
 const partOf = (name) => PARTS.find(([pattern]) => pattern.test(name))?.[1];
 
 // The pages of a PDF are numbers, and the parts of the others are names.
