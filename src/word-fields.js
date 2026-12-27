@@ -35,31 +35,39 @@ function addLink({ before, after }, url, results) {
 }
 
 // The code of each field, such as "PAGEREF _Toc123 \h", and the elements of its last result.
-function* fieldsOf(paragraph) {
-  const open = [];
-  for (const item of piecesOf(paragraph)) {
-    const { name, attributes } = item;
-    if (name === "w:fldSimple") {
-      yield { code: attributes["w:instr"] ?? "", results: [...piecesOf(item)].filter(isResult) };
-    } else if (name === "w:fldChar") {
-      const closed = readSign(attributes["w:fldCharType"], open);
-      if (closed) yield closed;
-    } else if (CODES.has(name)) {
-      if (open.length > 0) open.at(-1).code += joined([item]);
-    } else if (isResult(item)) {
-      for (const field of open) if (field.isResult) field.results.push(item);
-    }
-  }
+function fieldsOf(paragraph) {
+  const open = new OpenFields();
+  return [...piecesOf(paragraph)].flatMap((item) => open.read(item) ?? []);
 }
 
 const isResult = ({ name }) => RESULTS.has(name);
 
-// Gives the field that ends here, if one does.
-function readSign(type, open) {
-  if (type === "begin") open.push({ code: "", results: [], isResult: false });
-  else if (type !== "separate") return open.pop();
-  else if (open.length > 0) open.at(-1).isResult = true;
-  return undefined;
+// The fields that did not end yet. A field can have others inside.
+class OpenFields {
+  #fields = [];
+
+  // Reads the next element of the paragraph. Gives the field that ends with it, if one does.
+  read(item) {
+    const { name, attributes } = item;
+    if (name === "w:fldSimple") {
+      return { code: attributes["w:instr"] ?? "", results: [...piecesOf(item)].filter(isResult) };
+    }
+    if (name === "w:fldChar") return this.#readSign(attributes["w:fldCharType"]);
+    if (CODES.has(name) && this.#fields.length > 0) this.#fields.at(-1).code += joined([item]);
+    if (isResult(item)) this.#addResult(item);
+    return undefined;
+  }
+
+  #readSign(type) {
+    if (type === "begin") this.#fields.push({ code: "", results: [], hasResult: false });
+    else if (type !== "separate") return this.#fields.pop();
+    else if (this.#fields.length > 0) this.#fields.at(-1).hasResult = true;
+    return undefined;
+  }
+
+  #addResult(item) {
+    for (const { hasResult, results } of this.#fields) if (hasResult) results.push(item);
+  }
 }
 
 function* piecesOf(element) {
