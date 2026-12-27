@@ -11,7 +11,7 @@ import common
 import openpyxl
 from excel_rules import rule_lines
 from excel_settings import setting_lines, workbook_lines
-from excel_styles import format_lines, normal_format, other_lines
+from excel_styles import format_lines, normal_format, other_lines, use_palette
 from graphics import chart
 from lxml import etree
 from openpyxl.chartsheet import Chartsheet
@@ -28,6 +28,7 @@ WorksheetReader.bind_merged_cells = lambda self: setattr(self.ws, "merged", self
 
 def reference(path):
     formulas = openpyxl.load_workbook(path)
+    use_palette(formulas)
     values = openpyxl.load_workbook(path, data_only=True)
     macros = macro_sheets(path)
     first = True

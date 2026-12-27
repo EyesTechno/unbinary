@@ -283,6 +283,26 @@ test("shows the formats of cells, rows and columns, and which are merged or hidd
   ]);
 });
 
+test("shows the color of a number, so it is the same if another program saves the color", async (t) => {
+  const formatsOf = async (first, second, more = "") => {
+    const fill = (color) => `<fill><patternFill patternType="solid"><fgColor ${color}/></patternFill></fill>`;
+    const styles = `<fills>${fill("")}${fill(first)}</fills><cellXfs><xf/><xf fillId="1"/></cellXfs>${more}`;
+    const after = `<conditionalFormatting sqref="A1"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/>
+      <cfvo type="max"/><color ${second}/></dataBar></cfRule></conditionalFormatting>`;
+    return (await contentOf(t, makeExcel(`<row>${number("A1", 1, 1)}</row>`, { styles, after }))).slice(2, 4);
+  };
+  const byNumber = await formatsOf('indexed="40"', 'indexed="10"');
+  assert.deepEqual(byNumber, ["[format A1] fill 00CCFF", "[conditional A1] bars min to max FF0000"]);
+  assert.deepEqual(await formatsOf('rgb="FF00CCFF"', 'rgb="FFFF0000"'), byNumber);
+  const own = '<colors><indexedColors><rgbColor rgb="00123456"/><rgbColor rgb="00ABCDEF"/></indexedColors></colors>';
+  assert.deepEqual(await formatsOf('indexed="1"', 'indexed="0"', own), [
+    "[format A1] fill ABCDEF",
+    "[conditional A1] bars min to max 123456",
+  ]);
+  // The last numbers are the colors of the window, which each computer has.
+  assert.equal((await formatsOf('indexed="2"', 'indexed="64"'))[1], "[conditional A1] bars min to max auto");
+});
+
 test("does not list all the ranges of a format when they are too many", async (t) => {
   const styles = '<fonts><font/><font><b/></font></fonts><cellXfs><xf/><xf fontId="1"/></cellXfs>';
   const rows = Array.from(
