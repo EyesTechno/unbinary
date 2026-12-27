@@ -52,7 +52,7 @@ function* bookLines({ zip }, showRows) {
     } else if (element?.name === "table:table-row" && sheet) yield* sheet.row(element);
     else if (element?.name === "table:shapes") sheet?.addShapes(element);
     else if (element?.name === "style:style") {
-      const properties = child(element, "style:table-properties");
+      const properties = child(element, "style:table-properties") ?? child(element, "style:properties");
       if (properties?.attributes["table:display"] === "false") hidden.add(element.attributes["style:name"]);
     } else if (NAMES.has(element?.name)) names.push(nameLine(element.attributes, sheet));
   }
@@ -160,7 +160,7 @@ class Sheet {
   }
 
   #addComment(comment, cell) {
-    const author = child(comment, "dc:creator")?.children.join("") ?? "";
+    const author = child(comment, "dc:creator")?.children.join("") ?? comment.attributes["office:author"] ?? "";
     // One line, like the comments of Excel.
     const text = withoutAuthor([...this.#reader.blocks(comment)].join("\n"), author);
     this.#comments.push(...withLabel(say`[comment ${cell}] ${author}: `, [text]));
@@ -183,19 +183,21 @@ class Sheet {
       const own = children.filter(({ name }) => name && !name.startsWith("draw:") && name !== "office:annotation");
       return [...this.#reader.blocks({ children: own })].join("\n");
     };
-    const words = () => quoteText(attributes["office:string-value"] ?? text());
+    // OpenOffice 1 had these names in another namespace.
+    const valueOf = (name) => attributes[`office:${name}`] ?? attributes[`table:${name}`];
+    const words = () => quoteText(valueOf("string-value") ?? text());
     if (attributes["calcext:value-type"] === "error") return text();
-    switch (attributes["office:value-type"]) {
+    switch (valueOf("value-type")) {
       case "float":
       case "percentage":
       case "currency":
-        return attributes["office:value"] === undefined ? words() : show(attributes["office:value"]);
+        return valueOf("value") === undefined ? words() : show(valueOf("value"));
       case "date":
-        return showDate(attributes["office:date-value"]) ?? words();
+        return showDate(valueOf("date-value")) ?? words();
       case "time":
-        return showTime(attributes["office:time-value"]) ?? words();
+        return showTime(valueOf("time-value")) ?? words();
       case "boolean":
-        return (attributes["office:boolean-value"] ?? text()).toUpperCase();
+        return (valueOf("boolean-value") ?? text()).toUpperCase();
       default:
         return words();
     }

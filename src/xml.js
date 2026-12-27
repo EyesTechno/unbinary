@@ -132,8 +132,8 @@ class XmlReader {
 
 // The same as readXml, but the elements in `whole` come at once, as { element: { name, attributes, children } }.
 // This way a large document does not have to be in memory.
-export function* readXmlParts(bytes, prefixes, whole) {
-  const events = readXml(bytes, prefixes);
+export function* readXmlParts(bytes, prefixes, whole, entities) {
+  const events = readXml(bytes, prefixes, entities);
   for (const event of events) yield whole.has(event.open) ? { element: readElement(event, events) } : event;
 }
 
